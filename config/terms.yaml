@@ -1,0 +1,40 @@
+# Search terms for finding AI candidate bills in GovInfo.
+#
+# term:  the label recorded in candidates.json as a matched term.
+# query: the exact GovInfo search string. The script adds
+#        "collection:BILLS congress:119" itself, so don't include it here.
+#
+# Query notes (checked against the live API, Oct 2026):
+# - Quoted text is an exact phrase.
+# - Search does NOT stem plurals ("deepfake" -> 7 packages, "deepfake*" -> 32),
+#   so multi-word phrases OR in their plural, and single words use a wildcard.
+# - "algorithmic" and "generative" stay exact: a wildcard would also match
+#   "algorithm" and "generate", which are far too broad.
+
+terms:
+  - term: artificial intelligence
+    query: '"artificial intelligence"'
+  - term: automated decision
+    query: '"automated decision" OR "automated decisions" OR "automated decision-making"'
+  - term: algorithmic
+    query: 'algorithmic'
+  - term: machine learning
+    query: '"machine learning"'
+  - term: generative
+    query: 'generative'
+  - term: large language model
+    query: '"large language model" OR "large language models"'
+  - term: deepfake
+    query: 'deepfake*'
+  - term: synthetic media
+    query: '"synthetic media"'
+  - term: digital replica
+    query: '"digital replica" OR "digital replicas"'
+  - term: chatbot
+    query: 'chatbot*'
+  - term: foundation model
+    query: '"foundation model" OR "foundation models"'
+  - term: frontier model
+    query: '"frontier model" OR "frontier models"'
+  - term: neural network
+    query: '"neural network" OR "neural networks"'

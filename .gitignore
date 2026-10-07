@@ -30,3 +30,9 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Data (raw downloads are immutable; processed outputs are regenerable)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
