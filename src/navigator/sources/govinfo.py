@@ -14,11 +14,11 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlencode, urlsplit
 
 from dotenv import load_dotenv
 
-from navigator.sources.http import HttpClient
+from navigator.sources.http import HttpClient, set_query_param
 
 BASE_URL = "https://api.govinfo.gov"
 MAX_PAGE_SIZE = 1000  # documented maximum for the search service
@@ -48,10 +48,7 @@ class GovInfoClient:
 
     def _with_key(self, url: str) -> str:
         """Return `url` with `api_key` set, replacing any existing value."""
-        parts = urlsplit(url)
-        query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "api_key"]
-        query.append(("api_key", self._api_key))
-        return urlunsplit(parts._replace(query=urlencode(query)))
+        return set_query_param(url, "api_key", self._api_key)
 
     def search(
         self,

@@ -29,6 +29,18 @@ def redact_url(url: str) -> str:
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
+def set_query_param(url: str, name: str, value: str) -> str:
+    """Return `url` with query parameter `name` set to `value`, replacing any existing value.
+
+    Used to add API keys to pagination URLs (GovInfo `nextPage`, Congress.gov
+    `pagination.next`), which the APIs return without the key.
+    """
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != name]
+    query.append((name, value))
+    return urlunsplit(parts._replace(query=urlencode(query)))
+
+
 class HttpError(RuntimeError):
     """Raised when a request fails after all retries. The message never contains secrets."""
 

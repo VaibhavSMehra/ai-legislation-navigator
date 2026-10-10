@@ -1,0 +1,89 @@
+{
+  "description": "Bills known to be about AI, used to measure recall of the GovInfo candidate search.",
+  "selection": "Seeded random sample (seed=119) of 9 H.R./S. bills whose Congress.gov title contains 'artificial intelligence', plus the NO FAKES Act.",
+  "source": "congress.gov",
+  "built_at": "2026-10-07T21:19:16Z",
+  "pool_size": 51,
+  "bills": [
+    {
+      "congress": 119,
+      "bill_type": "hr",
+      "number": 7151,
+      "title": "Artificial Intelligence Public Awareness and Education Campaign Act",
+      "congress_gov_url": "https://www.congress.gov/bill/119th-congress/house-bill/7151",
+      "reason": "title contains 'artificial intelligence' (seeded sample)"
+    },
+    {
+      "congress": 119,
+      "bill_type": "hr",
+      "number": 7226,
+      "title": "Leveraging Artificial Intelligence to Streamline the Code of Federal Regulations Act of 2026",
+      "congress_gov_url": "https://www.congress.gov/bill/119th-congress/house-bill/7226",
+      "reason": "title contains 'artificial intelligence' (seeded sample)"
+    },
+    {
+      "congress": 119,
+      "bill_type": "hr",
+      "number": 9323,
+      "title": "Department of Advanced Technology and Artificial Intelligence Act",
+      "congress_gov_url": "https://www.congress.gov/bill/119th-congress/house-bill/9323",
+      "reason": "title contains 'artificial intelligence' (seeded sample)"
+    },
+    {
+      "congress": 119,
+      "bill_type": "hr",
+      "number": 10594,
+      "title": "Reliable Artificial Intelligence Research Act of 2026",
+      "congress_gov_url": "https://www.congress.gov/bill/119th-congress/house-bill/10594",
+      "reason": "title contains 'artificial intelligence' (seeded sample)"
+    },
+    {
+      "congress": 119,
+      "bill_type": "s",
+      "number": 2606,
+      "title": "A bill to require the Commander of United States Cyber Command to complete development of a roadmap for industry collaboration on artificial intelligence-enabled cyber capabilities for cyberspace operations of the Department of Defense, and for other purposes.",
+      "congress_gov_url": "https://www.congress.gov/bill/119th-congress/senate-bill/2606",
+      "reason": "title contains 'artificial intelligence' (seeded sample)"
+    },
+    {
+      "congress": 119,
+      "bill_type": "s",
+      "number": 3495,
+      "title": "Artificial Intelligence Scam Prevention Act",
+      "congress_gov_url": "https://www.congress.gov/bill/119th-congress/senate-bill/3495",
+      "reason": "title contains 'artificial intelligence' (seeded sample)"
+    },
+    {
+      "congress": 119,
+      "bill_type": "s",
+      "number": 3888,
+      "title": "Small Business Artificial Intelligence Training Act of 2026",
+      "congress_gov_url": "https://www.congress.gov/bill/119th-congress/senate-bill/3888",
+      "reason": "title contains 'artificial intelligence' (seeded sample)"
+    },
+    {
+      "congress": 119,
+      "bill_type": "s",
+      "number": 4774,
+      "title": "Fraudulent Artificial Intelligence Regulations (FAIR) Elections Act of 2026",
+      "congress_gov_url": "https://www.congress.gov/bill/119th-congress/senate-bill/4774",
+      "reason": "title contains 'artificial intelligence' (seeded sample)"
+    },
+    {
+      "congress": 119,
+      "bill_type": "s",
+      "number": 5307,
+      "title": "Artificial Intelligence and Innovation Talent Act",
+      "congress_gov_url": "https://www.congress.gov/bill/119th-congress/senate-bill/5307",
+      "reason": "title contains 'artificial intelligence' (seeded sample)"
+    },
+    {
+      "congress": 119,
+      "bill_type": "hr",
+      "number": 2794,
+      "title": "NO FAKES Act of 2025",
+      "congress_gov_url": "https://www.congress.gov/bill/119th-congress/house-bill/2794",
+      "reason": "NO FAKES Act: AI bill whose title doesn't mention AI"
+    }
+  ]
+}
