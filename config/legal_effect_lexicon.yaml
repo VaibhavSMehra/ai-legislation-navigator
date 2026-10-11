@@ -1,0 +1,66 @@
+# Legal-effect lexicon for the rule-based tagger (scripts/tag_legal_effect.py).
+# Inspired by a teammate's TORF framework. UNCALIBRATED AND ILLUSTRATIVE:
+# these are keyword cues, not legal analysis, and have not been checked
+# against human labels.
+#
+# Pattern syntax is the same as config/terms.yaml: whole-word phrases,
+# case-insensitive, and a trailing * lets the last word continue
+# ("prohibit*" matches prohibits, prohibited, prohibition).
+# Longer phrases win over shorter ones at the same position, so "shall not"
+# and "may not" are never also counted as "shall" or "may".
+
+label: "UNCALIBRATED / ILLUSTRATIVE: rule-based keyword tags, not legal analysis; not validated against human labels."
+
+categories:
+  obligative: ["shall", "must", "is required to", "are required to"]
+  restrictive: ["may not", "shall not", "prohibit*", "unlawful"]
+  generative:
+    - "establish"
+    - "establishes"
+    - "authorize"
+    - "authorizes"
+    - "is authorized"
+    - "are authorized"
+    - "grant"
+    - "grants"
+    # Seed word "appropriate" narrowed to appropriations wording: bare "appropriate"
+    # mostly means "suitable" ("appropriate committees of Congress", "as appropriate").
+    - "authorized to be appropriated"
+    - "is authorized to be appropriated"  # else "is authorized" would match first
+    - "are authorized to be appropriated"
+    - "are appropriated"
+    - "is appropriated"
+    - "appropriated"
+    - "may"  # filtered by may_rule below
+  extinctive: ["repeal*", "terminate", "terminates", "rescind*"]
+  clarificative: ["means", "includes", "defined as"]
+  non_binding:
+    - "Congress finds"
+    - "Congress makes the following findings"
+    - "sense of Congress"
+    - "sense of the Congress"
+    - "sense of the Senate"
+    - "sense of the House"
+    - "should"
+
+# Phrases that mark a whole provision as non-binding, whatever else it contains.
+# ("should" alone doesn't: "shall ... and should consider" is still operative.)
+non_binding_markers:
+  - "Congress finds"
+  - "Congress makes the following findings"
+  - "sense of Congress"
+  - "sense of the Congress"
+  - "sense of the Senate"
+  - "sense of the House"
+
+# Headings that mark a section or subsection as non-binding.
+non_binding_headings: ["findings", "sense of*"]
+
+# "may" counts as generative only when it grants a power, not in phrases like
+# "as the Secretary may determine" or "as may be necessary". Matched
+# case-sensitively, so the month "May" is ignored.
+may_rule:
+  not_followed_by: ["be", "determine", "deem", "consider", "include", "require", "prescribe", "specify"]
+
+# Cues for provisions that only order a study or report.
+studies: ["study", "studies", "report*", "assess*", "evaluat*", "review*", "recommendation*", "pilot"]
