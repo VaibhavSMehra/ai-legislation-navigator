@@ -80,7 +80,8 @@ class HttpClient:
             self._wait_politely()
             try:
                 resp = self.session.request(method, url, **kwargs)
-            except (requests.ConnectionError, requests.Timeout) as exc:
+            # ChunkedEncodingError: the connection dropped mid-body (seen on large bulk zips).
+            except (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError) as exc:
                 # Don't chain the exception: its message can include the full URL with the key.
                 if attempt == self.max_retries:
                     raise HttpError(f"{method} {safe_url} failed: {type(exc).__name__}") from None

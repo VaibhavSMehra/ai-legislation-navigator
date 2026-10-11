@@ -1,40 +1,65 @@
-# Search terms for finding AI candidate bills in GovInfo.
+# Search terms for finding AI candidate bills.
 #
-# term:  the label recorded in candidates.json as a matched term.
-# query: the exact GovInfo search string. The script adds
-#        "collection:BILLS congress:119" itself, so don't include it here.
+# term:     the label recorded in candidates.json as a matched term.
+# patterns: used by scripts/scan_keywords.py to scan bulk bill text locally.
+#           Whole-word phrase matching; a trailing * lets the last word continue
+#           ("deepfake*" matches "deepfakes"). Case-insensitive unless
+#           case_sensitive: true (needed for short acronyms like "AI").
+# query:    the GovInfo search string used by scripts/fetch_candidates.py.
+#           That script adds "collection:BILLS congress:119" itself.
+#           GovInfo search turned out to index only part of the bill text,
+#           so bulk scanning is now the main discovery path.
 #
-# Query notes (checked against the live API, Oct 2026):
-# - Quoted text is an exact phrase.
-# - Search does NOT stem plurals ("deepfake" -> 7 packages, "deepfake*" -> 32),
-#   so multi-word phrases OR in their plural, and single words use a wildcard.
+# GovInfo query notes (checked against the live API, Oct 2026):
+# - Quoted text is an exact phrase; search does NOT stem plurals.
 # - "algorithmic" and "generative" stay exact: a wildcard would also match
 #   "algorithm" and "generate", which are far too broad.
 
 terms:
   - term: artificial intelligence
+    patterns: ["artificial intelligence"]
     query: '"artificial intelligence"'
+  # Case-sensitive, but still matches "AI" meaning artificial insemination or
+  # avian influenza. Expected noise; classification sorts it out later.
+  # "AI/AN" (American Indian / Alaska Native) is common enough to exclude outright.
+  - term: AI
+    case_sensitive: true
+    patterns: ["AI", "A.I."]
+    exclude: ["AI/AN"]
+    query: '"AI"'
   - term: automated decision
+    patterns: ["automated decision*"]
     query: '"automated decision" OR "automated decisions" OR "automated decision-making"'
   - term: algorithmic
+    patterns: ["algorithmic"]
     query: 'algorithmic'
   - term: machine learning
+    patterns: ["machine learning", "machine-learning"]
     query: '"machine learning"'
   - term: generative
+    patterns: ["generative"]
     query: 'generative'
   - term: large language model
+    patterns: ["large language model*"]
     query: '"large language model" OR "large language models"'
   - term: deepfake
+    patterns: ["deepfake*", "deep fake*", "deep-fake*"]
     query: 'deepfake*'
   - term: synthetic media
+    patterns: ["synthetic media"]
     query: '"synthetic media"'
   - term: digital replica
+    patterns: ["digital replica*"]
     query: '"digital replica" OR "digital replicas"'
   - term: chatbot
+    patterns: ["chatbot*", "chat bot*"]
     query: 'chatbot*'
   - term: foundation model
+    patterns: ["foundation model*"]
     query: '"foundation model" OR "foundation models"'
   - term: frontier model
+    patterns: ["frontier model*"]
     query: '"frontier model" OR "frontier models"'
   - term: neural network
+    patterns: ["neural network*"]
     query: '"neural network" OR "neural networks"'

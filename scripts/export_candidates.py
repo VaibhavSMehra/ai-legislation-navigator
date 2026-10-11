@@ -40,6 +40,15 @@ def parse_package_id(pid: str) -> tuple[int, str, int, str]:
     return int(m.group(1)), m.group(2), int(m.group(3)), m.group(4)
 
 
+VERSION_ORDER = ["ih", "is", "rh", "rs", "eh", "es", "enr"]
+
+
+def version_rank(pid: str) -> int:
+    """Sort key putting the earliest legislative stage first; unknown codes go last."""
+    version = parse_package_id(pid)[3]
+    return VERSION_ORDER.index(version) if version in VERSION_ORDER else len(VERSION_ORDER)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--in", dest="src", type=Path, default=ROOT / "data" / "processed" / "candidates.json")
@@ -58,7 +67,7 @@ def main() -> int:
     lines = [
         "# AI candidate bills, 119th Congress",
         "",
-        f"Generated from GovInfo search on {data['generated_at'][:10]}. "
+        f"Generated from {data['source'].split(' (')[0]} on {data['generated_at'][:10]}. "
         f"{len(bills)} bills ({len(data['packages'])} text versions).",
         "",
         "> **These are keyword candidates, not confirmed AI legislation.** A bill is listed if its "
@@ -75,7 +84,8 @@ def main() -> int:
     for (congress, btype, number), versions in sorted(bills.items(), key=lambda kv: (order.index(kv[0][1]), kv[0][2])):
         label, segment = BILL_TYPES[btype]
         terms = sorted({t for v in versions for t in v["matched_terms"]})
-        title = versions[0]["title"] or ""
+        # Later versions (e.g. Senate amendments) can carry a different title, so prefer the earliest stage.
+        title = min(versions, key=lambda v: version_rank(v["package_id"]))["title"] or ""
         congress_url = f"https://www.congress.gov/bill/{congress}th-congress/{segment}/{number}"
         version_links = ", ".join(
             f"[{v['package_id'].rsplit(str(number), 1)[1]}](https://www.govinfo.gov/app/details/{v['package_id']})"
