@@ -1,0 +1,86 @@
+# Rules for the AI-mention demo (scripts/build_demo.py).
+# PRELIMINARY, RULE-BASED, UNCALIBRATED. Every threshold here is a starting guess.
+
+label: "PRELIMINARY, RULE-BASED, UNCALIBRATED: keyword rules, not legal analysis; not validated against human labels."
+
+# Which text version represents a bill: highest rank wins, ties go to the latest date.
+# Codes not listed rank 1.
+version_rank:
+  enr: 6                   # enrolled (passed both chambers)
+  eah: 5                   # engrossed amendment, House
+  eas: 5                   # engrossed amendment, Senate
+  es: 4                    # engrossed (passed Senate)
+  eh: 4                    # engrossed (passed House)
+  rfs: 4                   # referred in Senate after passing the House
+  rfh: 4                   # referred in House after passing the Senate
+  cps: 4                   # considered and passed Senate
+  cph: 4                   # considered and passed House
+  ats: 4                   # agreed to Senate (simple resolution: final)
+  ath: 4                   # agreed to House (simple resolution: final)
+  rs: 3                    # reported in Senate
+  rh: 3                    # reported in House
+  pcs: 3                   # placed on calendar, Senate
+  pch: 3                   # placed on calendar, House
+  rcs: 3                   # reference change, Senate
+  rch: 3                   # reference change, House
+  is: 2                    # introduced in Senate
+  ih: 2                    # introduced in House
+  ris: 2                   # referral instructions, Senate
+
+window:
+  sentences_each_side: 2
+  max_chars: 1500          # a longer window falls back to chars_each_side around the mention
+  chars_each_side: 300
+
+# A mention is definitional if it's in a definitions provision, or one of these
+# appears within `definitional_distance` characters of the AI term.
+definitional_cues: ["means", "defined as", "has the meaning"]
+definitional_distance: 80
+
+# Sections skipped entirely: a table of contents repeats section headings, so its
+# entries ("Sec. 1532. Guidance and prohibition on use of ... AI") aren't legal effect.
+skip_section_headings: ["table of contents"]
+
+# Section or subsection headings that make a mention non-binding.
+non_binding_headings: ["findings", "purpose*", "sense of*"]
+
+# Technology terms for spotting list mentions ("quantum computing, artificial
+# intelligence, and 5G"). A mention is a list mention when the comma-separated
+# clause containing the AI term names at least `list_min_other_terms` of these.
+list_min_other_terms: 2
+technology_terms:
+  - "quantum*"
+  - "5G"
+  - "6G"
+  - "biotechnology"
+  - "synthetic biology"
+  - "robotics"
+  - "autonomous system*"
+  - "autonomous vehicle*"
+  - "hypersonic*"
+  - "semiconductor*"
+  - "microelectronics"
+  - "cybersecurity"
+  - "blockchain"
+  - "distributed ledger*"
+  - "cloud computing"
+  - "high-performance computing"
+  - "advanced manufacturing"
+  - "directed energy"
+  - "advanced communications"
+  - "internet of things"
+  - "data science"
+  - "space technolog*"
+  - "advanced materials"
+  - "nanotechnology"
+  - "fusion energy"
+  - "edge computing"
+  - "augmented reality"
+  - "virtual reality"
+  - "unmanned aircraft"
+
+tiers:
+  core_ai_share: 0.20      # share of provisions with an AI mention
+  focused_share: 0.20      # top_ai_focused.csv
+  buried_min_provisions: 200
+  buried_max_share: 0.05

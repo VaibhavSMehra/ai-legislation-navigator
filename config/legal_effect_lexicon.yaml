@@ -33,6 +33,8 @@ categories:
     - "appropriated"
     - "may"  # filtered by may_rule below
   extinctive: ["repeal*", "terminate", "terminates", "rescind*"]
+  # Limits on other provisions. Recorded for each mention; doesn't set operative or direction.
+  constraintive: ["subject to", "except", "unless", "notwithstanding"]
   clarificative: ["means", "includes", "defined as"]
   non_binding:
     - "Congress finds"

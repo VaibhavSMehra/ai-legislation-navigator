@@ -34,6 +34,16 @@ class Provision:
     text: str  # full provision text, including any quoted blocks
     kind: str  # section | subsection | appropriations | whereas | body
     definitions: bool
+    section: str = ""  # enclosing section label, e.g. "Sec. 3" (windows never cross sections)
+    body: str = ""  # text without this provision's own enum and heading
+
+    @property
+    def section_label(self) -> str:
+        return self.section or self.label
+
+    @property
+    def body_text(self) -> str:
+        return self.body or self.text
 
     @property
     def context(self) -> str:
@@ -59,14 +69,19 @@ def _division_prefix(el: etree._Element) -> str:
     return ""
 
 
-def _lead_text(section: etree._Element) -> str:
-    """Section text outside its enum, header, and subsections (e.g. an introductory sentence)."""
-    parts = [section.text or ""]
-    for child in section:
-        if child.tag not in ("enum", "header", "subsection"):
+def _own_text(el: etree._Element, skip: tuple[str, ...] = ("enum", "header")) -> str:
+    """Text of `el` without its direct children in `skip` (by default its own number and heading)."""
+    parts = [el.text or ""]
+    for child in el:
+        if child.tag not in skip:
             parts.append(" ".join(child.itertext()))
         parts.append(child.tail or "")
     return _clean(" ".join(parts))
+
+
+def _lead_text(section: etree._Element) -> str:
+    """Section text outside its enum, header, and subsections (e.g. an introductory sentence)."""
+    return _own_text(section, ("enum", "header", "subsection"))
 
 
 def _section_provisions(section: etree._Element) -> list[Provision]:
@@ -75,17 +90,17 @@ def _section_provisions(section: etree._Element) -> list[Provision]:
     is_defs = bool(DEFINITIONS_HEADING.search(heading))
     subsections = section.findall("subsection")
     if not subsections:
-        return [Provision(num, heading, "", full_text(section), "section", is_defs)]
+        return [Provision(num, heading, "", full_text(section), "section", is_defs, num, _own_text(section))]
 
     out = []
     lead = _lead_text(section)
     if lead:
-        out.append(Provision(num, heading, "", lead, "section", is_defs))
+        out.append(Provision(num, heading, "", lead, "section", is_defs, num, lead))
     for sub in subsections:
         subheading = _clean(sub.findtext("header"))
         out.append(Provision(
             f"{num}{_enum(sub)}", heading, subheading, full_text(sub), "subsection",
-            is_defs or bool(DEFINITIONS_HEADING.search(subheading)),
+            is_defs or bool(DEFINITIONS_HEADING.search(subheading)), num, _own_text(sub),
         ))
     return out
 
@@ -101,7 +116,8 @@ def _appropriations_provisions(body: etree._Element) -> list[Provision]:
         path = [_clean(a.findtext("header")) for a in reversed(list(el.iterancestors(*APPROPRIATIONS)))]
         path.append(_clean(el.findtext("header")))
         heading = " / ".join(p for p in path if p)
-        out.append(Provision(f"Approp.: {heading[:80]}", heading, "", full_text(el), "appropriations", False))
+        label = f"Approp.: {heading[:80]}"
+        out.append(Provision(label, heading, "", full_text(el), "appropriations", False, label, _own_text(el)))
     return out
 
 
