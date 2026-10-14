@@ -298,38 +298,53 @@ def write_report(path, label, bills, mentions, tier_counts, class_counts, dir_co
             for b, m in _examples(t, bills, by_bill))
         examples += f"<h3>{html.escape(t)} <span class=count>({tier_counts[t]} bills)</span></h3>{items or '<p>No examples.</p>'}"
 
-    page = f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Mentions Demo</title>
+    # Page content only: the Artifact publisher wraps it in a document skeleton, and browsers
+    # render it the same way when the file is opened locally.
+    page = f"""<title>119th Congress AI Bills</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
 <style>
-:root {{ --bg:#fbfaf7; --fg:#1d1d1b; --muted:#5f5e5a; --line:#dcd9d0; --card:#ffffff; --accent:#1f5f8b;
-        --mark:#ffe08a; --warn-bg:#fff1d6; --warn-fg:#6b4500; --rest:#b4532a; --enab:#2f7d5b; }}
-@media (prefers-color-scheme: dark) {{ :root {{ --bg:#17181a; --fg:#ecebe6; --muted:#a9a79f; --line:#34353a;
-        --card:#202125; --accent:#7fb6dd; --mark:#7a5d00; --warn-bg:#3a2c0c; --warn-fg:#ffd98a;
-        --rest:#e08a63; --enab:#6cc39b; }} }}
+/* Layout: one reading column for screen-sharing; summary first, then rankings, then verbatim bill text. */
+:root {{
+  --bg:#f7f8f6; --fg:#1b1f23; --muted:#58606a; --line:#d8ddd9; --card:#ffffff;
+  --mark:#ffe28c; --warn-bg:#fff0d4; --warn-fg:#6b4500; --rest:#b4532a; --enab:#2f7d5b;
+  --font-ui:"Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-law:"Source Serif 4", Georgia, "Times New Roman", serif;
+}}
+@media (prefers-color-scheme: dark) {{ :root:not([data-theme="light"]) {{
+  --bg:#15181b; --fg:#e9ece9; --muted:#a3aaa6; --line:#2f353a; --card:#1d2125;
+  --mark:#6e5500; --warn-bg:#3a2c0c; --warn-fg:#ffd98a; --rest:#e08a63; --enab:#6cc39b; color-scheme:dark; }} }}
+:root[data-theme="dark"] {{
+  --bg:#15181b; --fg:#e9ece9; --muted:#a3aaa6; --line:#2f353a; --card:#1d2125;
+  --mark:#6e5500; --warn-bg:#3a2c0c; --warn-fg:#ffd98a; --rest:#e08a63; --enab:#6cc39b; color-scheme:dark; }}
 * {{ box-sizing:border-box; }}
-body {{ margin:0; background:var(--bg); color:var(--fg); font:18px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }}
-main {{ max-width:1100px; margin:0 auto; padding:24px 16px 64px; }}
-h1 {{ font-size:2rem; margin:.2em 0; }} h2 {{ margin-top:2.2em; border-bottom:2px solid var(--line); padding-bottom:.2em; }}
+body {{ margin:0; background:var(--bg); color:var(--fg); font:17px/1.55 var(--font-ui); }}
+main {{ max-width:1100px; margin:0 auto; padding-inline:16px; padding-block:24px 64px; }}
+h1 {{ font-size:2rem; line-height:1.2; margin:.3em 0; text-wrap:balance; }}
+h2 {{ margin-top:2.2em; border-bottom:2px solid var(--line); padding-bottom:.2em; text-wrap:balance; }}
+h3 {{ text-wrap:balance; }}
 .banner {{ background:var(--warn-bg); color:var(--warn-fg); padding:12px 16px; border-radius:8px; font-weight:600; }}
-.sub {{ color:var(--muted); }}
-.cards {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }}
+.sub {{ color:var(--muted); max-width:70ch; }}
+.cards {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; }}
 .card {{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }}
 .num {{ font-size:2.2rem; font-weight:700; font-variant-numeric:tabular-nums; }} .cap {{ color:var(--muted); }}
-.split {{ display:flex; height:42px; border-radius:8px; overflow:hidden; margin:10px 0; font-weight:700; color:#fff; }}
-.split div {{ display:flex; align-items:center; padding:0 12px; white-space:nowrap; }}
-.wrap {{ overflow-x:auto; }}
+.split {{ display:flex; height:28px; border-radius:6px; overflow:hidden; margin:10px 0; }}
+.legend {{ display:flex; flex-wrap:wrap; gap:8px 24px; font-weight:600; font-variant-numeric:tabular-nums; }}
+.legend span::before {{ content:""; display:inline-block; width:12px; height:12px; border-radius:3px;
+  margin-right:8px; background:var(--swatch); vertical-align:-1px; }}
+.wrap {{ overflow-x:auto; min-width:0; }}
 table {{ border-collapse:collapse; width:100%; background:var(--card); font-size:.95rem; }}
 th,td {{ border-bottom:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }}
-th {{ font-size:.85rem; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }}
+th {{ font-size:.8rem; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }}
 .r {{ text-align:right; font-variant-numeric:tabular-nums; }} .nowrap {{ white-space:nowrap; }}
 figure {{ margin:14px 0; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; }}
-figcaption {{ color:var(--muted); }} .tag {{ margin-left:10px; font-size:.8rem; border:1px solid var(--line);
-        border-radius:99px; padding:1px 9px; }}
-blockquote {{ margin:8px 0 0; font-family:Georgia,serif; }} mark {{ background:var(--mark); color:inherit; padding:0 2px; }}
+figcaption {{ color:var(--muted); }}
+.tag {{ display:inline-block; margin-left:10px; font-size:.8rem; border:1px solid var(--line); border-radius:99px; padding:1px 9px; }}
+blockquote {{ margin:8px 0 0; font-family:var(--font-law); font-size:1.05rem; overflow-wrap:anywhere; }}
+mark {{ background:var(--mark); color:inherit; padding:0 2px; }}
 .readings {{ margin:6px 0 0; color:var(--warn-fg); font-weight:600; }} .count {{ color:var(--muted); font-weight:400; }}
-</style></head>
-<body><main>
+</style>
+<main>
 <p class="banner">{html.escape(label)}</p>
 <h1>Which bills really legislate AI?</h1>
 <p class="sub">119th Congress · {len(bills)} candidate bills · {len(mentions)} AI mentions, each classified from the text
@@ -339,10 +354,11 @@ around it with TORF-style legal-effect cues · generated {utc_now()[:10]}</p>
 
 <h2>Restrictive vs. enabling</h2>
 <p>Across {class_counts['operative']} operative AI mentions ({dir_counts['studies']} studies and {dir_counts['other']} other not shown):</p>
-<div class="split">
-<div style="width:{r_pct:.1f}%;background:var(--rest)">Restrictive {dir_counts['restrictive']} · {r_pct:.0f}%</div>
-<div style="width:{100 - r_pct:.1f}%;background:var(--enab)">Enabling {dir_counts['enabling']} · {100 - r_pct:.0f}%</div>
+<div class="split" role="img" aria-label="Restrictive {r_pct:.0f} percent, enabling {100 - r_pct:.0f} percent">
+<div style="width:{r_pct:.1f}%;background:var(--rest)"></div><div style="width:{100 - r_pct:.1f}%;background:var(--enab)"></div>
 </div>
+<div class="legend"><span style="--swatch:var(--rest)">Restrictive {dir_counts['restrictive']} · {r_pct:.0f}%</span>
+<span style="--swatch:var(--enab)">Enabling {dir_counts['enabling']} · {100 - r_pct:.0f}%</span></div>
 
 <h2>How mentions were classified</h2>
 <div class="wrap"><table><tr><th>Classification</th><th class=r>Mentions</th><th class=r>Share</th></tr>{class_rows}</table></div>
@@ -359,7 +375,7 @@ around it with TORF-style legal-effect cues · generated {utc_now()[:10]}</p>
 <p class="sub">AI terms highlighted. Text is verbatim from the bill.</p>
 {examples}
 <p class="banner" style="margin-top:2em">{html.escape(label)}</p>
-</main></body></html>
+</main>
 """
     path.write_text(page, encoding="utf-8")
 
