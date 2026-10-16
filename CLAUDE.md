@@ -8,16 +8,14 @@ and cite every output to the exact bill text and retrieval time.
 The client cares most about identification, filtering, and cross-jurisdiction synthesis.
 Basic bill tracking is NOT the goal; existing tools already do it.
 
-## Current milestone: federal slice
-
-Bills from the 119th Congress (2025-2026), via GovInfo and Congress.gov.
-Steps for this milestone:
-1. Find AI candidate bills with the GovInfo search API (one query per term in `config/terms.yaml`).
-2. Group packages by bill; keep the latest text version for classification, record all versions.
-3. Download bill XML; store raw files untouched with content hash and retrieval timestamp.
-4. Split XML into provisions (section/subsection), keeping the definitions section separately.
-
-State data (LegiScan) and LLM classification come later. Do not build them yet.
+## Current milestone: classification + knowledge graph (federal)
+Final deliverable: knowledge graph (ontology by Don, config/graph_schema.yaml) with
+hosted search and chat. The pipeline fills the graph:
+widened AI units -> local two-stage classification (Ollama) -> automated verification
+-> accepted labels become hasTopic edges; flagged labels go to review_queue.csv.
+Accuracy is scored against AAA's benchmark data (or fallback hand labels).
+Rules: no external model calls until AAA approves taxonomy use; taxonomy files stay
+gitignored; never read full bill files into context, use scripts and samples.
 
 ## Data sources and rules
 

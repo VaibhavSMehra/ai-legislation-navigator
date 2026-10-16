@@ -36,3 +36,10 @@ data/raw/*
 data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+
+# Confidential client material (AAA taxonomy) and anything derived from it
+client_docs/
+config/taxonomy.yaml
+
+# Local model-call cache
+data/cache/

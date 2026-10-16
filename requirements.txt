@@ -3,3 +3,4 @@ python-dotenv
 lxml
 pyyaml
 pytest
+openpyxl
