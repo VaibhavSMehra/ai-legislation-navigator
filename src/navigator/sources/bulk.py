@@ -34,7 +34,7 @@ class RemoteFile:
     name: str  # e.g. BILLS-119hr23ih.xml
     url: str
     size: int
-    session: int
+    session: int | None  # None for collections without session folders (BILLSTATUS)
     bill_type: str
 
     @property
@@ -43,15 +43,29 @@ class RemoteFile:
 
 
 class BulkClient:
-    """Lists and downloads BILLS bulk data for one Congress."""
+    """Lists and downloads bulk data (BILLS or BILLSTATUS) for one Congress.
 
-    def __init__(self, congress: int, http: HttpClient | None = None) -> None:
+    BILLS is organized congress/session/type; BILLSTATUS is congress/type.
+    """
+
+    def __init__(self, congress: int, http: HttpClient | None = None, collection: str = "BILLS") -> None:
         self.congress = congress
         self.http = http or HttpClient()
+        self.collection = collection
 
     def _list(self, path: str) -> list[dict]:
-        resp = self.http.get(f"{BULK_ROOT}/json/BILLS/{path}", headers={"Accept": "application/json"})
+        resp = self.http.get(f"{BULK_ROOT}/json/{self.collection}/{path}", headers={"Accept": "application/json"})
         return resp.json()["files"]
+
+    def type_folder(self, bill_type: str) -> tuple[list[RemoteFile], str | None]:
+        """(XML files, zip URL or None) for a congress/type folder (collections without sessions)."""
+        files, zip_url = [], None
+        for f in self._list(f"{self.congress}/{bill_type}"):
+            if f["name"].endswith(".xml"):
+                files.append(RemoteFile(f["name"], f["link"], int(f["size"]), None, bill_type))
+            elif f["name"].endswith(".zip"):
+                zip_url = f["link"]
+        return files, zip_url
 
     def sessions(self) -> list[int]:
         return sorted(int(f["name"]) for f in self._list(str(self.congress)) if f["folder"])
@@ -93,6 +107,8 @@ class RawStore:
                         self.records[rec["package_id"]] = rec
 
     def path_for(self, f: RemoteFile) -> Path:
+        if f.session is None:
+            return self.root / f.bill_type / f.name
         return self.root / str(f.session) / f.bill_type / f.name
 
     def has(self, f: RemoteFile) -> bool:

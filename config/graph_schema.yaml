@@ -1,0 +1,57 @@
+# Knowledge graph schema (ontology owner: Don). Edit this file to change node and edge
+# types, required properties, section roles, companion detection, and validation rules;
+# scripts/build_graph.py and scripts/validate_graph.py read it, no code changes needed.
+# Taxonomy nodes carry code and title only: never definitions, includes, or boundary text.
+
+version: 0.1
+
+node_types:
+  Bill:        {key: "bill:{congress}-{type}-{number}", required: [label, congress, bill_type, number, title, relevant]}
+  Version:     {key: "version:{package_id}", required: [package_id, version_code, content_hash, source_url, retrieved_at]}
+  Section:     {key: "section:{package_id}#{section_index}", required: [label, section_index, chars, text_sha256]}
+  Sponsor:     {key: "member:{bioguide_id}", required: [name, state]}
+  Committee:   {key: "committee:{system_code}", required: [name, chamber]}
+  DefinedTerm: {key: "term:{bill}#{name}", required: [name, ai_defined]}
+  AITerm:      {key: "aiterm:{term}", required: [name]}   # the keyword terms in config/terms.yaml
+  Topic:       {key: "topic:{code}", required: [code, title, cluster]}
+  Cluster:     {key: "cluster:{code}", required: [code, title]}
+
+edge_types:
+  hasVersion:     {from: Bill, to: Version}
+  hasSection:     {from: Version, to: Section}              # sections of the version used for classification
+  sponsoredBy:    {from: Bill, to: Sponsor, properties: [role, date, original]}   # role: sponsor | cosponsor
+  referredTo:     {from: Bill, to: Committee, properties: [activities]}
+  definesTerm:    {from: Section, to: DefinedTerm}
+  usesTerm:       {from: Section, to: DefinedTerm}
+  mentionsAI:     {from: Section, to: AITerm, properties: [count, classes]}
+  companionOf:    {from: Bill, to: Bill, symmetric: true, properties: [jaccard, containment, crs_identical]}
+  topicInCluster: {from: Topic, to: Cluster}
+  hasTopic:       {from: Section, to: Topic, properties: [evidence_quote, confidence, model, timestamp]}  # Phase 3
+
+# Section roles, from headings. Used by queries ("AI-defined terms in enforcement sections").
+section_roles:
+  enforcement: ["enforcement", "penalt*", "civil action*", "private right of action", "remed*",
+                "liabilit*", "violation*", "unlawful", "prohibited act*", "attorney general*", "fine*"]
+  definitions: ["definition*"]
+  findings: ["findings", "sense of*", "purpose*"]
+
+# Companions: near-identical House/Senate text. Similarity is Jaccard over 5-word shingles
+# of the chosen version's body text (word-level, lowercased, punctuation removed).
+companions:
+  shingle_words: 5
+  threshold: 0.80          # chosen from the similarity distribution and CRS "Identical bill" flags
+  candidate_min_shared: 20 # rare shingles two bills must share before the exact comparison
+  rare_shingle_max_bills: 10
+
+validation_rules:
+  - {id: endpoint_types, severity: error, description: "Every edge connects the node types its edge type declares."}
+  - {id: required_properties, severity: error, description: "Every node has its type's required properties."}
+  - {id: one_parent, severity: error, edge: hasVersion, description: "Each Version belongs to exactly one Bill."}
+  - {id: one_parent, severity: error, edge: hasSection, description: "Each Section belongs to exactly one Version."}
+  - {id: one_parent, severity: error, edge: topicInCluster, child: from, description: "Each Topic belongs to exactly one Cluster."}
+  - {id: defined_somewhere, severity: warning, description: "Each DefinedTerm has a definesTerm edge."}
+  - {id: companion_chambers, severity: error, description: "companionOf links a House bill with a Senate bill."}
+  - {id: topic_in_assigned_cluster, severity: error,
+     description: "A hasTopic code must belong to a cluster the section was assigned (Section.assigned_clusters)."}
+  - {id: companion_topic_overlap, severity: warning,
+     description: "Companion bills should share at least one topic."}

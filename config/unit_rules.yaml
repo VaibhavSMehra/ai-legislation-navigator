@@ -36,3 +36,5 @@ sample:
   seed: 119
   required: ["H.R. 2794", "S. 1071"]       # NO FAKES Act; FY2026 NDAA
   excluded_sample_size: 100
+  unit_caps:                               # seeded random subset of a bill's units
+    "S. 1071": 10

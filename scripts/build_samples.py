@@ -5,6 +5,7 @@ Run after scripts/build_units.py. Settings are in config/unit_rules.yaml (sample
 Outputs:
   data/processed/units/sample_45_bills.csv   45 bills: required bills plus a seeded draw
                                              stratified by tier x size band
+  data/processed/units/sample_units.jsonl    the sample's units after per-bill caps (unit_caps)
   data/processed/units/excluded_sample.csv   100 random AI sections that are not units, with reasons
   data/processed/share/labeling_sheet.xlsx   the sample's units with blank columns for two
                                              labelers and code dropdowns (code + title only)
@@ -83,6 +84,14 @@ def write_sample(sample: list[dict], units_by_bill: dict) -> None:
         for b in sample:
             w.writerow([b["bill"], b["package_id"], b["title"], b["tier"], b["size_band"],
                         b["total_provisions"], len(units_by_bill[b["bill"]])])
+
+
+def write_sample_units(sample: list[dict], units_by_bill: dict) -> None:
+    """The sample's units (after caps), one per line: what Phase 3 classifies and labelers label."""
+    with (UNITS / "sample_units.jsonl").open("w", encoding="utf-8", newline="\n") as f:
+        for b in sample:
+            for u in units_by_bill[b["bill"]]:
+                f.write(json.dumps(u, ensure_ascii=False) + "\n")
 
 
 def write_excluded_sample(cfg: dict) -> int:
@@ -230,6 +239,12 @@ def main() -> int:
         units_by_bill[u["bill"]].append(u)
 
     sample = pick_sample(bill_set, cfg)
+    # Per-bill unit caps keep one huge bill (an NDAA) from dominating labeling and model runs.
+    for bill, cap in (cfg.get("unit_caps") or {}).items():
+        if len(units_by_bill[bill]) > cap:
+            kept = random.Random(cfg["seed"]).sample(units_by_bill[bill], cap)
+            units_by_bill[bill] = sorted(kept, key=lambda u: u["section_index"])
+    write_sample_units(sample, units_by_bill)
     write_sample(sample, units_by_bill)
     n_excl = write_excluded_sample(cfg)
     n_rows = write_labeling_sheet(sample, units_by_bill, taxonomy)

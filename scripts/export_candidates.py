@@ -30,7 +30,8 @@ BILL_TYPES = {
 }
 
 # e.g. BILLS-119hr10210ih -> congress 119, type hr, number 10210, version ih
-PACKAGE_RE = re.compile(r"^BILLS-(\d+)([a-z]+?)(\d+)([a-z]+)$")
+# Version codes are letters, occasionally followed by digits and letters (e.g. "eh1s").
+PACKAGE_RE = re.compile(r"^BILLS-(\d+)([a-z]+?)(\d+)([a-z][a-z0-9]*)$")
 
 
 def parse_package_id(pid: str) -> tuple[int, str, int, str]:
