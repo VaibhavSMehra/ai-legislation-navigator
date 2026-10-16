@@ -31,6 +31,7 @@ from export_candidates import BILL_TYPES, parse_package_id, version_rank  # noqa
 from fetch_candidates import load_terms, utc_now, write_atomic  # noqa: E402
 from navigator.parse import text as bill_text  # noqa: E402
 from navigator.parse.keywords import compile_terms  # noqa: E402
+from navigator.parallel import default_workers, pmap  # noqa: E402
 from navigator.parse.provisions import provisions  # noqa: E402
 from navigator.sources.bulk import RawStore  # noqa: E402
 from navigator.tagging.legal_effect import Lexicon, tag  # noqa: E402
@@ -50,17 +51,44 @@ def latest_version(versions: list[dict], store: RawStore, raw: Path):
     return v, rec, root
 
 
+_W: dict = {}  # per-worker state
+
+
+def _init_worker(raw: str) -> None:
+    _W.update(lexicon=Lexicon.from_yaml(ROOT / "config" / "legal_effect_lexicon.yaml"),
+              ai_terms=compile_terms(load_terms(ROOT / "config" / "terms.yaml")),
+              raw=Path(raw), store=RawStore(Path(raw)))
+
+
+def tag_bill(job: tuple) -> dict:
+    """Tag the AI provisions of one bill's latest version."""
+    (congress, btype, number), versions = job
+    v, rec, root = latest_version(versions, _W["store"], _W["raw"])
+    tagged = [t for prov in provisions(root) if (t := tag(prov, _W["lexicon"], _W["ai_terms"]))]
+    return {
+        "bill": f"{BILL_TYPES[btype][0]} {number}",
+        "congress": congress,
+        "package_id": v["package_id"],
+        # Same rule as the export: later versions (e.g. Senate amendments) can carry another title.
+        "title": min(versions, key=lambda x: version_rank(x["package_id"]))["title"],
+        "source_url": rec["source_url"],
+        "content_hash": "sha256:" + rec["sha256"],
+        "operative_ai_provisions": sum(t["operative"] for t in tagged),
+        "ai_provisions": len(tagged),
+        "provisions": tagged,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--top", type=int, default=25, help="bills to export to CSV (default 25)")
     parser.add_argument("--limit", type=int, default=None, help="tag only the first N bills (test runs)")
     parser.add_argument("--raw", type=Path, default=ROOT / "data" / "raw" / "bills")
     parser.add_argument("--out-dir", type=Path, default=ROOT / "data" / "processed")
+    parser.add_argument("--workers", type=int, default=default_workers(), help="processes (1 = serial)")
     args = parser.parse_args()
 
     lexicon = Lexicon.from_yaml(ROOT / "config" / "legal_effect_lexicon.yaml")
-    ai_terms = compile_terms(load_terms(ROOT / "config" / "terms.yaml"))
-    store = RawStore(args.raw)
     candidates = json.loads((args.out_dir / "candidates.json").read_text(encoding="utf-8"))
 
     bills: dict[tuple, list[dict]] = defaultdict(list)
@@ -68,25 +96,9 @@ def main() -> int:
         bills[parse_package_id(p["package_id"])[:3]].append(p)
     keys = sorted(bills, key=lambda k: (list(BILL_TYPES).index(k[1]), k[2]))[: args.limit]
 
-    results = []
-    for i, key in enumerate(keys, 1):
-        congress, btype, number = key
-        v, rec, root = latest_version(bills[key], store, args.raw)
-        tagged = [t for prov in provisions(root) if (t := tag(prov, lexicon, ai_terms))]
-        results.append({
-            "bill": f"{BILL_TYPES[btype][0]} {number}",
-            "congress": congress,
-            "package_id": v["package_id"],
-            # Same rule as the export: later versions (e.g. Senate amendments) can carry another title.
-            "title": min(bills[key], key=lambda x: version_rank(x["package_id"]))["title"],
-            "source_url": rec["source_url"],
-            "content_hash": "sha256:" + rec["sha256"],
-            "operative_ai_provisions": sum(t["operative"] for t in tagged),
-            "ai_provisions": len(tagged),
-            "provisions": tagged,
-        })
-        if i % 100 == 0:
-            print(f"  tagged {i}/{len(keys)} bills", flush=True)
+    # One bill per task; results return in input order, so outputs match a serial run.
+    results = pmap(tag_bill, [(key, bills[key]) for key in keys], workers=args.workers,
+                   initializer=_init_worker, initargs=(str(args.raw),))
 
     # Rank: operative AI provisions, then all AI provisions, then bill order.
     order = {k: i for i, k in enumerate(keys)}
@@ -134,7 +146,7 @@ def main() -> int:
     for r in ranked[: args.top]:
         print(f"  {r['rank']:>3}. {r['bill']:<12} {r['operative_ai_provisions']:>4} operative / "
               f"{r['ai_provisions']:>4} AI   {(r['title'] or '')[:60]}")
-    print(f"\nSaved {(args.out_dir / 'provision_effects.json').relative_to(ROOT)} and {csv_path.relative_to(ROOT)}")
+    print(f"\nSaved provision_effects.json and {csv_path.name} in {args.out_dir}")
     return 0
 
 

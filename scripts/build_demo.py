@@ -34,6 +34,7 @@ from export_candidates import BILL_TYPES, parse_package_id, version_rank as stag
 from fetch_candidates import load_terms, utc_now  # noqa: E402
 from navigator.parse import text as bill_text  # noqa: E402
 from navigator.parse.keywords import compile_terms  # noqa: E402
+from navigator.parallel import default_workers, pmap  # noqa: E402
 from navigator.parse.provisions import provisions  # noqa: E402
 from navigator.sources.bulk import RawStore  # noqa: E402
 from navigator.tagging.legal_effect import Lexicon  # noqa: E402
@@ -71,18 +72,54 @@ def fmt_cats(cats: dict[str, list[str]]) -> str:
     return "; ".join(f"{c}: {', '.join(ws)}" for c, ws in cats.items())
 
 
+_W: dict = {}  # per-worker state
+
+
+def _init_worker(raw: str) -> None:
+    rules = yaml.safe_load((ROOT / "config" / "demo_rules.yaml").read_text(encoding="utf-8"))
+    ai_terms = compile_terms(load_terms(ROOT / "config" / "terms.yaml"))
+    _W.update(rules=rules, ai_terms=ai_terms, raw=Path(raw), store=RawStore(Path(raw)),
+              finder=MentionFinder(ai_terms, Lexicon.from_yaml(ROOT / "config" / "legal_effect_lexicon.yaml"), rules))
+
+
+def demo_bill(job: tuple) -> tuple[dict, list[dict]]:
+    """Pick one bill's version, find and classify its AI mentions, and tier it."""
+    (_, btype, number), versions = job
+    rules, ai_terms = _W["rules"], _W["ai_terms"]
+    pid, rec, root = pick_version(versions, _W["store"], _W["raw"], rules["version_rank"])
+    provs = provisions(root)
+    ms = _W["finder"].find(provs)
+    title = min(versions, key=lambda x: stage_rank(x["package_id"]))["title"] or ""
+    title_text = " ".join(filter(None, [title, bill_text.title(root), root.findtext(".//official-title")]))
+    title_has_ai = any(True for t in ai_terms for _ in t.finditer(title_text))
+    ai_provs = len({m["provision"] for m in ms})
+    share = ai_provs / len(provs) if provs else 0.0
+    classes = [m["classification"] for m in ms]
+    bill = {
+        "bill": f"{BILL_TYPES[btype][0]} {number}", "package_id": pid, "version": parse_package_id(pid)[3],
+        "title": title, "title_has_ai": title_has_ai, "total_provisions": len(provs),
+        "ai_provisions": ai_provs, "ai_share": share, "mentions": len(ms),
+        "operative": classes.count("operative"),
+        "competing": classes.count("competing_interpretations"),
+        "directions": Counter(m["direction"] for m in ms if m["classification"] == "operative"),
+        "tier": tier(classes, title_has_ai, share, rules["tiers"]["core_ai_share"]),
+        "source_url": rec["source_url"],
+    }
+    for m in ms:
+        m["bill"], m["package_id"], m["title"] = bill["bill"], pid, title
+    return bill, ms
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--limit", type=int, default=None, help="process only the first N bills (test runs)")
     parser.add_argument("--raw", type=Path, default=ROOT / "data" / "raw" / "bills")
     parser.add_argument("--out", type=Path, default=ROOT / "data" / "processed" / "demo")
+    parser.add_argument("--workers", type=int, default=default_workers(), help="processes (1 = serial)")
     args = parser.parse_args()
 
     rules = yaml.safe_load((ROOT / "config" / "demo_rules.yaml").read_text(encoding="utf-8"))
     label, tcfg = rules["label"], rules["tiers"]
-    ai_terms = compile_terms(load_terms(ROOT / "config" / "terms.yaml"))
-    finder = MentionFinder(ai_terms, Lexicon.from_yaml(ROOT / "config" / "legal_effect_lexicon.yaml"), rules)
-    store = RawStore(args.raw)
     candidates = json.loads((ROOT / "data" / "processed" / "candidates.json").read_text(encoding="utf-8"))
 
     grouped: dict[tuple, list[dict]] = defaultdict(list)
@@ -90,34 +127,11 @@ def main() -> int:
         grouped[parse_package_id(p["package_id"])[:3]].append(p)
     keys = sorted(grouped, key=lambda k: (list(BILL_TYPES).index(k[1]), k[2]))[: args.limit]
 
-    bills, mentions = [], []
-    for n, key in enumerate(keys, 1):
-        _, btype, number = key
-        pid, rec, root = pick_version(grouped[key], store, args.raw, rules["version_rank"])
-        provs = provisions(root)
-        ms = finder.find(provs)
-        title = min(grouped[key], key=lambda x: stage_rank(x["package_id"]))["title"] or ""
-        title_text = " ".join(filter(None, [title, bill_text.title(root), root.findtext(".//official-title")]))
-        title_has_ai = any(True for t in ai_terms for _ in t.finditer(title_text))
-        ai_provs = len({m["provision"] for m in ms})
-        share = ai_provs / len(provs) if provs else 0.0
-        classes = [m["classification"] for m in ms]
-        bill = {
-            "bill": f"{BILL_TYPES[btype][0]} {number}", "package_id": pid, "version": parse_package_id(pid)[3],
-            "title": title, "title_has_ai": title_has_ai, "total_provisions": len(provs),
-            "ai_provisions": ai_provs, "ai_share": share, "mentions": len(ms),
-            "operative": classes.count("operative"),
-            "competing": classes.count("competing_interpretations"),
-            "directions": Counter(m["direction"] for m in ms if m["classification"] == "operative"),
-            "tier": tier(classes, title_has_ai, share, tcfg["core_ai_share"]),
-            "source_url": rec["source_url"],
-        }
-        bills.append(bill)
-        for m in ms:
-            m["bill"], m["package_id"], m["title"] = bill["bill"], pid, title
-        mentions.extend(ms)
-        if n % 100 == 0:
-            print(f"  processed {n}/{len(keys)} bills", flush=True)
+    # One bill per task; results return in input order, so outputs match a serial run.
+    results = pmap(demo_bill, [(key, grouped[key]) for key in keys], workers=args.workers,
+                   initializer=_init_worker, initargs=(str(args.raw),))
+    bills = [b for b, _ in results]
+    mentions = [m for _, ms in results for m in ms]
 
     args.out.mkdir(parents=True, exist_ok=True)
 
@@ -233,7 +247,7 @@ def main() -> int:
     if re_total:
         print(f"Restrictive vs. enabling: {100 * dir_counts['restrictive'] / re_total:.1f}% / "
               f"{100 * dir_counts['enabling'] / re_total:.1f}%")
-    print(f"\nSaved to {args.out.relative_to(ROOT)}")
+    print(f"\nSaved to {args.out.relative_to(ROOT) if args.out.is_relative_to(ROOT) else args.out}")
     return 0
 
 

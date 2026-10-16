@@ -1,0 +1,38 @@
+# Rules for widened AI units (scripts/build_units.py). Settings here override
+# config/demo_rules.yaml for unit building only. PRELIMINARY, RULE-BASED, UNCALIBRATED.
+
+# Amendments to existing law count as operative wording.
+binding_categories: [obligative, restrictive, generative, extinctive, amendatory]
+
+# Carry a list's lead-in ("The report shall include the following:") through to its
+# numbered items, even when the items end with periods.
+lead_in_carry: true
+
+# A mention is excluded when every AI term in it sits inside a capitalized proper name
+# ending in one of these words ("National Artificial Intelligence Initiative Act",
+# "AI Horizon Fund", "Joint Artificial Intelligence Center").
+name_words: [Act, Initiative, Office, Center, Centre, Institute, Fund, Program, Programme,
+             Commission, Force, Council, Board, Agency, Administration, Corps, Directorate,
+             Laboratory, Consortium, Partnership, Network, Hub]
+
+# Sections never used as units (on top of demo_rules.yaml skip_section_headings).
+exclude_section_headings: ["short title*", "table of contents", "definitions*", "findings*",
+                           "sense of*", "purpose*"]
+
+# Defined-term propagation: a term the bill defines with an AI term in its definition
+# ("covered algorithm means ... machine learning ...") counts as an AI term in that bill.
+defined_terms:
+  min_chars: 4
+  max_words: 8
+  max_definition_chars: 2000
+  # Generic actors and places that would pull in whole bills if propagated.
+  stoplist: [technology, technologies, Secretary, Director, Administrator, Commission, Commissioner, State, States, agency,
+             Federal agency, executive agency, person, entity, United States, Department, Board,
+             Committee, appropriate committees of Congress, institution of higher education]
+
+# Fixed samples
+sample:
+  bills: 45
+  seed: 119
+  required: ["H.R. 2794", "S. 1071"]       # NO FAKES Act; FY2026 NDAA
+  excluded_sample_size: 100

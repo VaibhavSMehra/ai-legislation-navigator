@@ -33,6 +33,18 @@ categories:
     - "appropriated"
     - "may"  # filtered by may_rule below
   extinctive: ["repeal*", "terminate", "terminates", "rescind*"]
+  # Amendments to existing law ("Section 5 of title 15 is amended by adding ..."). Operative
+  # only where a rules file lists it in binding_categories (config/unit_rules.yaml does).
+  amendatory:
+    - "is amended"
+    - "are amended"
+    - "is further amended"
+    - "are further amended"
+    - "by striking"
+    - "by inserting"
+    - "by adding"
+    - "is redesignated"
+    - "are redesignated"
   # Limits on other provisions. Recorded for each mention; doesn't set operative or direction.
   constraintive: ["subject to", "except", "unless", "notwithstanding"]
   clarificative: ["means", "includes", "defined as"]

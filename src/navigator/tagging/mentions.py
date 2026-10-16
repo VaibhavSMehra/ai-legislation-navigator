@@ -47,6 +47,9 @@ _ABBREVIATIONS = {
 _CANDIDATE_END = re.compile(r"\.\s+(?=[A-Z(\"“‘'])")
 _INITIALISM = re.compile(r"(?:[A-Za-z]\.)*[A-Za-z]")  # U.S, e.g, i.e, U.S.C, single initials
 _CLAUSE_BREAK = re.compile(r"[;:—–]")
+_ENUMERATOR = re.compile(r"^\(\w{1,6}\)")  # "(1)", "(A)", "(iii)", "(aa)"
+_NAME_TOKEN = r"(?:[A-Z][\w'’.&-]*|of|and|for|the|on|in|to)"
+_CONNECTORS = {"of", "and", "for", "the", "on", "in", "to"}
 
 
 def sentence_spans(text: str, start: int = 0, end: int | None = None) -> list[tuple[int, int]]:
@@ -142,10 +145,32 @@ class MentionFinder:
         self.list_min = rules["list_min_other_terms"]
         skip = rules.get("skip_section_headings") or []
         self.skip_heading = re.compile("|".join(compile_pattern(p) for p in skip), re.IGNORECASE) if skip else None
+        # Options used by the widened units (all off by default, so the demo output is unchanged):
+        self.binding = tuple(rules.get("binding_categories") or BINDING)
+        self.lead_in = bool(rules.get("lead_in_carry"))
+        self.name_words = {w.lower() for w in rules.get("name_words") or []}
 
-    def ai_matches(self, text: str, start: int = 0, end: int | None = None) -> list[tuple[int, int, str]]:
+    def is_name_only(self, text: str, start: int, end: int) -> bool:
+        """True if the AI term at text[start:end] sits inside a capitalized proper name ending in a
+        name word, e.g. "National Artificial Intelligence Initiative Act of 2020", "AI Horizon Fund"."""
+        if not self.name_words:
+            return False
+        lo, hi = max(0, start - 120), min(len(text), end + 120)
+        for m in re.finditer(rf"{_NAME_TOKEN}(?:\s+{_NAME_TOKEN})*", text[lo:hi]):
+            s, e = lo + m.start(), lo + m.end()
+            if not (s <= start and end <= e):
+                continue
+            tail = [w.strip(".,;:'’") for w in text[end:e].split()]  # words after the term in the run
+            while tail and tail[-1].lower() in _CONNECTORS:
+                tail.pop()
+            return any(w.lower() in self.name_words for w in tail)
+        return False
+
+    def ai_matches(self, text: str, start: int = 0, end: int | None = None,
+                   terms: list[Term] | None = None) -> list[tuple[int, int, str]]:
         chunk = text[start:end]
-        found = sorted((start + m.start(), start + m.end(), t.term) for t in self.ai_terms for m in t.finditer(chunk))
+        terms = self.ai_terms if terms is None else terms
+        found = sorted((start + m.start(), start + m.end(), t.term) for t in terms for m in t.finditer(chunk))
         merged: list[tuple[int, int, str]] = []
         for s, e, term in found:  # drop matches nested inside an earlier one
             if merged and s < merged[-1][1]:
@@ -166,18 +191,60 @@ class MentionFinder:
                 return terms
         return []
 
-    def find(self, provs: list[Provision]) -> list[dict]:
+    def find(self, provs: list[Provision], extra_terms: list[Term] | None = None) -> list[dict]:
+        """Mentions in document order. `extra_terms` adds per-bill terms (AI-defined terms).
+
+        With name detection on, a sentence whose AI matches all sit inside proper names comes
+        back classified "name_only", so callers can count what was excluded.
+        """
         out = []
-        for sec in group_sections(provs):
+        terms = self.ai_terms + list(extra_terms or [])
+        # section_index identifies the section even when bills reuse a label (two "Sec. 101"s).
+        for idx, sec in enumerate(group_sections(provs)):
             if self.skip_heading and self.skip_heading.search(sec.heading):
                 continue
             spans = sec.sentences
             for i, (s0, s1) in enumerate(spans):
-                matches = self.ai_matches(sec.text, s0, s1)
+                matches = self.ai_matches(sec.text, s0, s1, terms)
                 if not matches:
                     continue
-                out.append(self._mention(sec, spans, i, matches))
+                if self.name_words and all(self.is_name_only(sec.text, s, e) for s, e, _ in matches):
+                    out.append(self._name_only(sec, i, matches))
+                else:
+                    out.append(self._mention(sec, spans, i, matches))
+                out[-1]["section_index"] = idx
         return out
+
+    def _name_only(self, sec: Section, i: int, matches) -> dict:
+        s0, s1 = sec.sentences[i]
+        return {
+            "section": sec.label, "section_heading": sec.heading,
+            "provision": sec.provision_at(matches[0][0]).label,
+            "matched_terms": sorted({t for _, _, t in matches}), "classification": "name_only",
+            "readings": ["name_only"], "evidence": {}, "review": False, "direction": "",
+            "sentence_categories": {}, "window_categories": {}, "via_lead_in": False,
+            "snippet": sec.text[s0:s1].strip()[:600], "same_sentence_conflict": False, "nb_strong": False,
+            "spans": list(matches),
+        }
+
+    def _lead_in_categories(self, sec: Section, spans, i: int) -> dict[str, list[str]] | None:
+        """Binding categories of the lead-in governing a numbered item, if sentence i is one.
+
+        Items such as "(2) The use of artificial intelligence." often end with periods, which splits
+        them from "The report shall include the following:". Walk back over earlier items to the
+        lead-in (a sentence with a colon or dash) and use its binding wording.
+        """
+        s0, s1 = spans[i]
+        if not _ENUMERATOR.match(sec.text[s0:s1]):
+            return None
+        for j in range(i - 1, max(-1, i - 40), -1):
+            sj = sec.text[spans[j][0]:spans[j][1]]
+            cats = _categories(self.lexicon, sj)
+            if any(c in cats for c in self.binding) and (":" in sj or "—" in sj):
+                return cats
+            if not _ENUMERATOR.match(sj):
+                return None
+        return None
 
     def _mention(self, sec: Section, spans, i: int, matches) -> dict:
         s0, s1 = spans[i]
@@ -193,14 +260,22 @@ class MentionFinder:
 
         sent_cats = _categories(self.lexicon, sentence)
         win_cats = _categories(self.lexicon, window)
-        op_sentence = any(c in sent_cats for c in BINDING)
-        op_window = any(c in win_cats for c in BINDING)
+        op_sentence = any(c in sent_cats for c in self.binding)
+        op_window = any(c in win_cats for c in self.binding)
+        via_lead_in = False
+        if not op_sentence and self.lead_in:
+            lead = self._lead_in_categories(sec, spans, i)
+            if lead:
+                via_lead_in = op_sentence = True
+                for c, ws in lead.items():
+                    sent_cats[c] = sorted(set(sent_cats.get(c, [])) | set(ws))
 
         evidence: dict[str, str] = {}
         if op_sentence:
-            evidence["operative"] = "sentence has: " + ", ".join(w for c in BINDING for w in sent_cats.get(c, []))
+            where = "lead-in has: " if via_lead_in else "sentence has: "
+            evidence["operative"] = where + ", ".join(w for c in self.binding for w in sent_cats.get(c, []))
         elif op_window:
-            evidence[NEARBY_OPERATIVE] = "window has: " + ", ".join(w for c in BINDING for w in win_cats.get(c, []))
+            evidence[NEARBY_OPERATIVE] = "window has: " + ", ".join(w for c in self.binding for w in win_cats.get(c, []))
 
         local = [(s - s0, e - s0, t) for s, e, t in matches]
         near_def = [m.group(0) for m in self.def_cue.finditer(sentence)
@@ -244,6 +319,8 @@ class MentionFinder:
             "window_categories": win_cats,
             "snippet": ("…" if clipped_left else "") + snippet.strip() + ("…" if clipped_right else ""),
             "same_sentence_conflict": cls == "competing_interpretations" and op_sentence,
+            "via_lead_in": via_lead_in,
+            "spans": list(matches),
             "nb_strong": bool(heading_hit or prov.kind == "whereas"
                               or set(win_cats.get("non_binding", [])) - {"should"}),
         }

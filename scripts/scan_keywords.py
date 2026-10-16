@@ -26,7 +26,34 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from fetch_candidates import load_terms, utc_now, write_atomic  # noqa: E402
 from navigator.parse import text as bill_text  # noqa: E402
 from navigator.parse.keywords import compile_terms, match_counts  # noqa: E402
+from navigator.parallel import default_workers, pmap  # noqa: E402
 from navigator.sources.bulk import RawStore  # noqa: E402
+
+_TERMS = None  # compiled once per worker process
+
+
+def _init_worker(terms_path: str) -> None:
+    global _TERMS
+    _TERMS = compile_terms(load_terms(Path(terms_path)))
+
+
+def scan_one(job: tuple[str, dict]) -> dict | None:
+    """Scan one file; return its candidate record, or None if no term matches."""
+    raw, rec = job
+    root = bill_text.parse((Path(raw) / rec["path"]).read_bytes())
+    counts = match_counts(bill_text.full_text(root), _TERMS)
+    if not counts:
+        return None
+    return {
+        "package_id": rec["package_id"],
+        "title": bill_text.title(root),
+        "matched_terms": sorted(counts),
+        "match_counts": counts,
+        "retrieved_at": rec["retrieved_at"],
+        "source": rec["source"],
+        "source_url": rec["source_url"],
+        "content_hash": "sha256:" + rec["sha256"],
+    }
 
 
 def main() -> int:
@@ -35,31 +62,18 @@ def main() -> int:
     parser.add_argument("--terms", type=Path, default=ROOT / "config" / "terms.yaml")
     parser.add_argument("--out", type=Path, default=ROOT / "data" / "processed" / "candidates.json")
     parser.add_argument("--limit", type=int, default=None, help="scan only the first N files")
+    parser.add_argument("--workers", type=int, default=default_workers(), help="processes (1 = serial)")
     args = parser.parse_args()
 
     entries = load_terms(args.terms)
-    terms = compile_terms(entries)
     store = RawStore(args.raw)
     records = sorted(store.iter_records(), key=lambda r: r["package_id"])[: args.limit]
 
-    packages, hits = [], Counter()
-    for i, rec in enumerate(records, 1):
-        root = bill_text.parse((args.raw / rec["path"]).read_bytes())
-        counts = match_counts(bill_text.full_text(root), terms)
-        if counts:
-            hits.update(counts.keys())
-            packages.append({
-                "package_id": rec["package_id"],
-                "title": bill_text.title(root),
-                "matched_terms": sorted(counts),
-                "match_counts": counts,
-                "retrieved_at": rec["retrieved_at"],
-                "source": rec["source"],
-                "source_url": rec["source_url"],
-                "content_hash": "sha256:" + rec["sha256"],
-            })
-        if i % 2000 == 0:
-            print(f"  scanned {i}/{len(records)}", flush=True)
+    # Results come back in input order, so the output matches a serial run exactly.
+    results = pmap(scan_one, [(str(args.raw), r) for r in records], workers=args.workers,
+                   initializer=_init_worker, initargs=(str(args.terms),))
+    packages = [p for p in results if p]
+    hits = Counter(t for p in packages for t in p["matched_terms"])
 
     # Keep the old search-based output around once, for comparison.
     if args.out.exists():
@@ -89,7 +103,7 @@ def main() -> int:
         print(f"{e['term']:<26} {hits[e['term']]:>9}")
     print("-" * 36)
     print(f"Scanned {len(records)} files; {len(packages)} matched at least one term.")
-    print(f"Saved to {args.out.relative_to(ROOT)}")
+    print(f"Saved to {args.out.relative_to(ROOT) if args.out.is_relative_to(ROOT) else args.out}")
     return 0
 
 

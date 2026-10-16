@@ -1,0 +1,13 @@
+# Structure of config/taxonomy.yaml (the real file is CONFIDENTIAL and gitignored).
+# Generate it locally: python scripts/build_taxonomy_config.py
+# Placeholder values only; no client content.
+version: "YYYY-MM-DD"
+source: client_docs/<taxonomy>.docx (CONFIDENTIAL)
+clusters:
+  - {code: A, title: "<cluster title>", description: "<cluster description>"}
+topics:
+  - {code: A01, cluster: A, title: "<topic title>", definition: "<definition>", includes: "<includes>", boundary: "<boundary>"}
+other_codes:
+  - {code: A99, cluster: A, title: "Other <cluster title> provision", definition: "...", includes: "", boundary: "..."}
+watchlist:
+  - {code: W01, title: "<theme>", definition: "<definition>", boundary: "<boundary>", promotion_trigger: "<trigger>", related: [C, G, B02]}
