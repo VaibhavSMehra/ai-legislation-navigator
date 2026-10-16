@@ -1,0 +1,30 @@
+# Model settings for taxonomy classification (scripts/classify_units.py).
+# Local only: no external model calls until AAA approves taxonomy use (see CLAUDE.md).
+
+provider: ollama
+
+ollama:
+  base_url: http://localhost:11434
+  model: qwen3:8b
+  num_ctx: 8192
+  temperature: 0
+  seed: 0
+  think: false            # qwen3 "thinking" adds long hidden output; answers are schema-constrained JSON
+  keep_alive: 30m
+  concurrency: 1          # client-side parallel requests; set from the concurrency test
+  timeout_seconds: 300
+  ctx_warn_fraction: 0.85 # warn when prompt + max output tokens exceed this share of num_ctx
+  max_output_tokens:
+    stage1: 300
+    stage2: 900
+
+# Model names containing any of these are refused (hosted models would send text off this machine).
+refuse_model_substrings: [cloud]
+
+prompt_version: "p1"      # bump when prompts change, so the cache doesn't reuse old answers
+
+units:
+  max_section_chars: 6000   # longer sections keep the text around AI mentions
+  window_chars: 800         # kept on each side of an AI mention when trimming
+  max_definition_chars: 1500
+  max_clusters: 3           # stage-1 cluster cap

@@ -210,6 +210,25 @@ def main() -> int:
             if defined_in is not None:
                 edge(f"section:{b['package_id']}#{defined_in}", tid, "definesTerm")
 
+    # Taxonomy labels from scripts/classify_units.py: stage-1 clusters on sections, accepted
+    # stage-2 labels as hasTopic edges (Section -> Topic) with their evidence.
+    tax_out = ROOT / "data" / "processed" / "taxonomy"
+    if (tax_out / "stage1.jsonl").exists():
+        for line in (tax_out / "stage1.jsonl").open(encoding="utf-8"):
+            r = json.loads(line)
+            sid = f"section:{r['package_id']}#{r['section_index']}"
+            if sid in g:
+                g.nodes[sid]["assigned_clusters"] = r["clusters"] if r["qualifies"] else []
+    if (tax_out / "accepted_labels.jsonl").exists():
+        for line in (tax_out / "accepted_labels.jsonl").open(encoding="utf-8"):
+            lab = json.loads(line)
+            sid, tid = f"section:{lab['package_id']}#{lab['section_index']}", f"topic:{lab['code']}"
+            if sid in g and tid in g:
+                edge(sid, tid, "hasTopic", evidence_quote=lab["evidence_quote"], confidence=lab["confidence"],
+                     legal_effect=lab["legal_effect"], model=lab["model"], timestamp=lab["timestamp"],
+                     prompt_version=lab["prompt_version"], taxonomy_version=lab["taxonomy_version"],
+                     unit_id=lab["unit_id"])
+
     # Companions: House/Senate pairs with near-identical text.
     shingle_sets = {p["bill"]: p["shingles"] for p in parts.values()}
     label_to_id = {g.nodes[n]["label"]: n for n, d in g.nodes(data=True) if d["type"] == "Bill"}
