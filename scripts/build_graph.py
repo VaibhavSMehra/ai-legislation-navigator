@@ -218,7 +218,8 @@ def main() -> int:
             r = json.loads(line)
             sid = f"section:{r['package_id']}#{r['section_index']}"
             if sid in g:
-                g.nodes[sid]["assigned_clusters"] = r["clusters"] if r["qualifies"] else []
+                # p3 runs record final_clusters (stage 1, retry, and cross-cutting clusters that produced labels).
+                g.nodes[sid]["assigned_clusters"] = r.get("final_clusters", r["clusters"] if r["qualifies"] else [])
     if (tax_out / "accepted_labels.jsonl").exists():
         for line in (tax_out / "accepted_labels.jsonl").open(encoding="utf-8"):
             lab = json.loads(line)

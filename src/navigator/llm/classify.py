@@ -59,22 +59,49 @@ def _context(bill_title: str, label: str, heading: str, definitions: str, text: 
     return "\n\n".join(parts)
 
 
-def stage1_prompt(ctx: dict, clusters: list[dict], max_clusters: int) -> tuple[str, dict]:
+def stage1_prompt(ctx: dict, clusters: list[dict], max_clusters: int,
+                  excluded: list[str] | None = None) -> tuple[str, dict]:
+    # p2: one cluster by default; extra clusters only with their own quote from the section.
+    # p3: a retry passes `excluded`, the clusters stage 2 already found no topic in.
+    if excluded:
+        clusters = [c for c in clusters if c["code"] not in excluded]
     lines = "\n".join(f"{c['code']}: {c['title']}. {c['description']}" for c in clusters)
-    user = (f"{QUALIFY_TEST}\n\n{_context(**ctx)}\n\nClusters:\n{lines}\n\n"
-            f"Return qualifies (true or false); clusters: the 1 to {max_clusters} cluster codes the section "
-            f"addresses, most important first (empty if it does not qualify); reason: one sentence.")
+    retry_note = (f"\nClusters {', '.join(excluded)} were checked and have no topic that fits this section; "
+                  "choose among the clusters below, or answer that the section does not qualify.\n"
+                  if excluded else "")
+    user = (f"{QUALIFY_TEST}\n{retry_note}\n{_context(**ctx)}\n\nClusters:\n{lines}\n\n"
+            "Return qualifies (true or false) and reason (one sentence).\n"
+            "main_cluster: the ONE cluster whose subject the section mainly acts on, with main_quote: 5 to 30 "
+            "words copied verbatim from the section that show it.\n"
+            f"extra_clusters: usually empty. Add a cluster (at most {max_clusters - 1}) only if the section ALSO "
+            "contains a separate provision that itself acts on that cluster's subject; a topic mentioned in "
+            "passing, a research area, or a list item is not enough. Each needs its own verbatim quote.\n"
+            "If the section does not qualify, still name the closest main_cluster; it will be ignored.")
+    codes = [c["code"] for c in clusters]
     schema = {
         "type": "object",
         "properties": {
             "qualifies": {"type": "boolean"},
-            "clusters": {"type": "array", "items": {"type": "string", "enum": [c["code"] for c in clusters]},
-                         "maxItems": max_clusters},
             "reason": {"type": "string"},
+            "main_cluster": {"type": "string", "enum": codes},
+            "main_quote": {"type": "string"},
+            "extra_clusters": {"type": "array", "maxItems": max_clusters - 1, "items": {
+                "type": "object",
+                "properties": {"code": {"type": "string", "enum": codes}, "quote": {"type": "string"}},
+                "required": ["code", "quote"]}},
         },
-        "required": ["qualifies", "clusters", "reason"],
+        "required": ["qualifies", "reason", "main_cluster", "main_quote", "extra_clusters"],
     }
     return user, schema
+
+
+def stage1_clusters(data: dict | None) -> list[dict]:
+    """[{code, quote}] from a stage-1 answer, main cluster first (p2 shape or p1's flat list)."""
+    if not data:
+        return []
+    if "main_cluster" in data:
+        return [{"code": data["main_cluster"], "quote": data.get("main_quote", "")}] + list(data.get("extra_clusters") or [])
+    return [c if isinstance(c, dict) else {"code": c, "quote": ""} for c in data.get("clusters") or []]
 
 
 def stage2_prompt(ctx: dict, cluster: dict, topics: list[dict], other: dict, watch: list[dict]) -> tuple[str, dict]:
@@ -87,16 +114,24 @@ def stage2_prompt(ctx: dict, cluster: dict, topics: list[dict], other: dict, wat
         f"{other['code']} {other['title']}: use only if the section fits this cluster but no topic above.\n"
         + (f"\nWatchlist themes (flag only if the section itself directly addresses one):\n{watch_lines}\n"
            if watch else "")
-        + "\nReturn labels: every topic code that applies (at least one). For each: evidence_quote, an exact "
-          "quote of 5 to 40 words copied verbatim from the section text that supports the code; confidence "
-          "(high, medium, low); legal_effect (requires, prohibits, permits, funds, studies, other). "
-          "Also return watchlist: the watchlist codes that apply (usually none)."
+        + "\nfits_cluster: false if, read closely, the section does not act on this cluster's subject at all; "
+          "then return no labels.\n"
+          "labels: each topic code the section acts on (usually one; add another only if a different part of "
+          "the section acts on that topic). Respect each topic's Boundary. "
+          "For each: evidence_quote, 5 to 40 words copied verbatim from the section text that support the code "
+          "(each code needs its own quote; do not reuse one quote for several codes); "
+          "confidence: high if the quoted text directly does what the topic describes, medium if it is related "
+          "but partial or indirect, low if it is a stretch; legal_effect of the quoted text: requires (a duty), "
+          "prohibits (shall not / may not / unlawful), permits (an authority or option), funds (money), "
+          "studies (a study, report, or assessment), or other.\n"
+          "watchlist: the watchlist codes the section itself directly addresses (usually none)."
     )
     codes = [t["code"] for t in topics] + [other["code"]]
     schema = {
         "type": "object",
         "properties": {
-            "labels": {"type": "array", "minItems": 1, "maxItems": 4, "items": {
+            "fits_cluster": {"type": "boolean"},
+            "labels": {"type": "array", "minItems": 0, "maxItems": 3, "items": {
                 "type": "object",
                 "properties": {"code": {"type": "string", "enum": codes},
                                "evidence_quote": {"type": "string"},
@@ -105,7 +140,7 @@ def stage2_prompt(ctx: dict, cluster: dict, topics: list[dict], other: dict, wat
                 "required": ["code", "evidence_quote", "confidence", "legal_effect"]}},
             "watchlist": {"type": "array", "items": {"type": "string", "enum": [w["code"] for w in watch] or ["none"]}},
         },
-        "required": ["labels", "watchlist"],
+        "required": ["fits_cluster", "labels", "watchlist"],
     }
     return user, schema
 
@@ -135,7 +170,7 @@ def check_stage1(data: dict | None, cluster_codes: set[str], max_clusters: int) 
     problems = []
     if not isinstance(data.get("qualifies"), bool):
         problems.append("qualifies missing")
-    cl = data.get("clusters") or []
+    cl = [c["code"] for c in stage1_clusters(data)] if data.get("qualifies") else []
     if any(c not in cluster_codes for c in cl):
         problems.append(f"unknown cluster in {cl}")
     if len(cl) > max_clusters:

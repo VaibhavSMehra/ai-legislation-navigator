@@ -149,36 +149,55 @@ def main() -> int:
         return {"bill_title": titles.get(u["bill"], ""), "label": u["section"], "heading": u["heading"],
                 "definitions": "\n".join(lines), "text": text}
 
-    def stage1(u: dict) -> dict:
-        user, schema = C.stage1_prompt(ctx_for(u), clusters, ucfg["max_clusters"])
-        data, cached = call("stage1", {"text_sha256": u["text_sha256"]}, user, schema, ocfg["max_output_tokens"]["stage1"])
+    def stage1(u: dict, excluded: list[str] | None = None) -> dict:
+        user, schema = C.stage1_prompt(ctx_for(u), clusters, ucfg["max_clusters"], excluded)
+        key = {"text_sha256": u["text_sha256"], **({"excluded": sorted(excluded)} if excluded else {})}
+        data, cached = call("stage1", key, user, schema, ocfg["max_output_tokens"]["stage1"])
         problems = C.check_stage1(data, cluster_codes, ucfg["max_clusters"])
+        # p2: each cluster comes with a quote. Extra clusters need a verbatim quote to stay; the first
+        # (main) cluster stays either way, so a misquote doesn't drop a qualifying section.
+        chosen, dropped, seen = [], [], set()
+        for k, c in enumerate(C.stage1_clusters(data) if data and data.get("qualifies") else []):
+            if c["code"] in seen or c["code"] not in cluster_codes:
+                continue
+            seen.add(c["code"])
+            ok = C.quote_ok(c.get("quote", ""), u["text"])
+            (chosen if ok or k == 0 else dropped).append({"code": c["code"], "quote": c.get("quote", ""), "quote_ok": ok})
         return {"unit_id": u["unit_id"], "bill": u["bill"], "package_id": u["package_id"],
                 "section": u["section"], "section_index": u["section_index"],
-                "qualifies": bool(data and data.get("qualifies")) and not problems,
-                "clusters": list(dict.fromkeys((data or {}).get("clusters") or []))[: ucfg["max_clusters"]],
+                "qualifies": bool(data and data.get("qualifies")) and not problems and bool(chosen),
+                "clusters": [c["code"] for c in chosen][: ucfg["max_clusters"]],
+                "cluster_quotes": chosen, "dropped_clusters": dropped, "excluded": excluded or [],
                 "reason": (data or {}).get("reason", ""), "problems": problems, "cached": cached}
 
-    def stage2(job: tuple[dict, str]) -> list[dict]:
-        u, cl = job
+    def stage2(job: tuple[dict, str, str]) -> list[dict]:
+        u, cl, via = job  # via: stage1 | cross_cutting | retry
         cluster = next(c for c in clusters if c["code"] == cl)
         watch = C.watch_for_cluster(tax["watchlist"], cl)
         user, schema = C.stage2_prompt(ctx_for(u), cluster, topics_by_cluster[cl], other_by_cluster[cl], watch)
         data, _ = call("stage2", {"text_sha256": u["text_sha256"], "cluster": cl}, user, schema,
                        ocfg["max_output_tokens"]["stage2"])
         base = {"unit_id": u["unit_id"], "bill": u["bill"], "package_id": u["package_id"], "section": u["section"],
-                "section_index": u["section_index"], "cluster": cl, "model": ocfg["model"],
+                "section_index": u["section_index"], "cluster": cl, "via": via, "model": ocfg["model"],
                 "prompt_version": llm["prompt_version"], "taxonomy_version": tax["version"], "timestamp": utc_now()}
         if data is None:
             return [{**base, "code": "", "status": "review", "problems": ["invalid JSON after retry"]}]
+        if data.get("fits_cluster") is False or not data.get("labels"):
+            # Stage 2 disagrees with stage 1 about this cluster: no label, recorded for review.
+            return [{**base, "code": "", "status": "no_topic",
+                     "problems": ["stage 2 found no topic in this cluster (disagrees with stage 1)"]}]
         allowed = {t["code"] for t in topics_by_cluster[cl]} | {other_by_cluster[cl]["code"]}
-        out = []
+        out, quotes_seen = [], set()
         for lab in C.strip_dupes(data.get("labels") or []):
             problems = []
             if lab.get("code") not in allowed:
                 problems.append(f"code {lab.get('code')!r} not in cluster {cl}")
             if not C.quote_ok(lab.get("evidence_quote", ""), u["text"]):
                 problems.append("evidence quote not found verbatim in section")
+            q = C.normalize(lab.get("evidence_quote", ""))
+            if q in quotes_seen:  # p3: one quote reused for several codes supports only the first
+                problems.append("evidence quote reused for another code")
+            quotes_seen.add(q)
             if lab.get("confidence") == "low":
                 problems.append("low confidence")
             out.append({**base, **lab, "watchlist": [w for w in data.get("watchlist") or [] if w != "none"],
@@ -189,8 +208,35 @@ def main() -> int:
     with GpuMonitor() as gpu, ThreadPoolExecutor(max_workers=concurrency) as pool:
         s1 = list(pool.map(stage1, units))
         by_id = {u["unit_id"]: u for u in units}
-        jobs = [(by_id[r["unit_id"]], cl) for r in s1 if r["qualifies"] for cl in r["clusters"]]
+        cross = ucfg.get("cross_cutting_cluster")
+        # p3: every qualifying unit also gets the cross-cutting cluster (A), whose topics apply alongside
+        # sector topics (enforcement, governance institutions, audits, ...).
+        jobs = []
+        for r in s1:
+            if r["qualifies"]:
+                jobs += [(by_id[r["unit_id"]], cl, "stage1") for cl in r["clusters"]]
+                if cross and cross not in r["clusters"]:
+                    jobs.append((by_id[r["unit_id"]], cross, "cross_cutting"))
         labels = [lab for labs in pool.map(stage2, jobs) for lab in labs]
+
+        # p3: if stage 2 found no topic in every cluster stage 1 chose, ask stage 1 again without them.
+        retries = []
+        if ucfg.get("stage1_retry"):
+            for r in s1:
+                rows = [l for l in labels if l["unit_id"] == r["unit_id"] and l["via"] == "stage1"]
+                if r["qualifies"] and rows and all(l["status"] == "no_topic" for l in rows):
+                    retries.append((by_id[r["unit_id"]], r["clusters"]))
+        s1_retry = list(pool.map(lambda a: stage1(*a), retries))
+        retry_jobs = [(by_id[r["unit_id"]], cl, "retry") for r in s1_retry if r["qualifies"]
+                      for cl in r["clusters"] if cl != cross]
+        labels += [lab for labs in pool.map(stage2, retry_jobs) for lab in labs]
+        jobs += retry_jobs
+        retry_by_id = {r["unit_id"]: r for r in s1_retry}
+        for r in s1:
+            r["retry"] = retry_by_id.get(r["unit_id"])
+            # Clusters that ended with at least one label: what the graph records as assigned.
+            r["final_clusters"] = sorted({l["cluster"] for l in labels
+                                          if l["unit_id"] == r["unit_id"] and l["status"] != "no_topic"})
     wall = time.perf_counter() - t0
     loaded = client.loaded()
 
@@ -204,7 +250,9 @@ def main() -> int:
     run = {
         "generated_at": utc_now(), "model": info, "num_ctx": ocfg["num_ctx"], "concurrency": concurrency,
         "units": len(units), "qualifying_units": sum(r["qualifies"] for r in s1),
-        "stage2_calls_needed": len(jobs), "model_calls": stats["calls"], "cache_hits": stats["cached"],
+        "stage2_calls_needed": len(jobs), "stage1_retries": len(retries),
+        "cross_cutting_calls": sum(1 for j in jobs if j[2] == "cross_cutting"),
+        "model_calls": stats["calls"], "cache_hits": stats["cached"],
         "wall_seconds": round(wall, 1),
         "seconds_per_call_mean": round(sum(secs) / len(secs), 2) if secs else None,
         "seconds_per_call_median": round(secs[len(secs) // 2], 2) if secs else None,

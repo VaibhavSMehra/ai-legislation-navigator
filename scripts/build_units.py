@@ -6,12 +6,13 @@ A unit is one section. Rules are applied cumulatively, and each unit records the
 step that included it:
 
   0  base        operative or competing mention under the demo rules
-  1  name_only   ...minus mentions whose AI terms only appear inside a proper name
-  2  amendatory  + "is amended", "by inserting", ... count as operative
-  3  lead_in     + numbered items inherit their lead-in's operative wording
-  4  other       + sections whose remaining mentions are "other" (short titles skipped)
-  5  defined     + sections using a term the bill defines with an AI term
-  6  core_op     + every operative section of a core AI bill (no AI term needed)
+  1  headings    ...minus definitions, findings, sense-of, purpose, short-title sections
+  2  name_only   ...minus mentions whose AI terms only appear inside a proper name
+  3  amendatory  + "is amended", "by inserting", ... count as operative
+  4  lead_in     + numbered items inherit their lead-in's operative wording
+  5  other       + sections whose remaining mentions are "other" (short titles skipped)
+  6  defined     + sections using a term the bill defines with an AI term
+  7  core_op     + every operative section of a core AI bill (no AI term needed)
 
 Also checks the other candidate bills under the final rules and reports how many would
 join the relevant set (they are not added; the bill set stays fixed).
@@ -59,7 +60,7 @@ from navigator.tagging.legal_effect import Lexicon  # noqa: E402
 from navigator.tagging.mentions import MentionFinder, _categories, group_sections, tier  # noqa: E402
 
 UNITS = ROOT / "data" / "processed" / "units"
-STEPS = ["base", "name_only", "amendatory", "lead_in", "other", "defined", "core_op"]
+STEPS = ["base", "headings", "name_only", "amendatory", "lead_in", "other", "defined", "core_op"]
 OP = {"operative", "competing_interpretations"}
 RELEVANT = {"core AI bill", "qualifying AI provision"}
 
@@ -111,7 +112,11 @@ def process_bill(job: dict) -> dict:
                            is_name_only=w["f_final"].is_name_only)
     m_defined = w["f_final"].find(provs, defs.propagation_terms(defined, w["ai"]))
 
-    steps = [_units_from(m_base, OP), _units_from(m_name, OP), _units_from(m_amend, OP), _units_from(m_final, OP)]
+    # Excluded headings (definitions, findings, sense of, purposes, short title) apply from step 1 on:
+    # those sections are context, not provisions to classify.
+    base = _units_from(m_base, OP)
+    steps = [base, base - excluded_heading, _units_from(m_name, OP) - excluded_heading,
+             _units_from(m_amend, OP) - excluded_heading, _units_from(m_final, OP) - excluded_heading]
     steps.append(steps[-1] | (_units_from(m_final, {"other"}) - excluded_heading))
     steps.append(steps[-1] | (_units_from(m_defined, OP | {"other"}) - excluded_heading))
     core_op = set()

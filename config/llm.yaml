@@ -21,10 +21,12 @@ ollama:
 # Model names containing any of these are refused (hosted models would send text off this machine).
 refuse_model_substrings: [cloud]
 
-prompt_version: "p1"      # bump when prompts change, so the cache doesn't reuse old answers
+prompt_version: "p3"      # bump when prompts change, so the cache doesn't reuse old answers
 
 units:
   max_section_chars: 6000   # longer sections keep the text around AI mentions
   window_chars: 800         # kept on each side of an AI mention when trimming
   max_definition_chars: 1500
   max_clusters: 3           # stage-1 cluster cap
+  cross_cutting_cluster: A  # always checked in stage 2: its topics apply alongside sector topics
+  stage1_retry: true        # re-ask stage 1 when stage 2 finds no topic in any chosen cluster

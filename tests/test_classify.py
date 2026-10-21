@@ -37,8 +37,12 @@ def test_stage1_checks():
 def test_prompts_constrain_codes():
     ctx = {"bill_title": "t", "label": "Sec. 1", "heading": "h", "definitions": "", "text": "body"}
     _, s1 = C.stage1_prompt(ctx, CLUSTERS, 3)
-    assert s1["properties"]["clusters"]["items"]["enum"] == ["A", "B"]
-    assert s1["properties"]["clusters"]["maxItems"] == 3
+    assert s1["properties"]["main_cluster"]["enum"] == ["A", "B"]
+    assert s1["properties"]["extra_clusters"]["maxItems"] == 2  # main + 2 extra = 3-cluster cap
+    answer = {"qualifies": True, "reason": "r", "main_cluster": "B", "main_quote": "q",
+              "extra_clusters": [{"code": "A", "quote": "q2"}]}
+    assert [c["code"] for c in C.stage1_clusters(answer)] == ["B", "A"]
+    assert C.check_stage1(answer, {"A", "B"}, 3) == []
     topics = [{"code": "A01", "title": "t", "definition": "d", "includes": "i", "boundary": "b"}]
     _, s2 = C.stage2_prompt(ctx, CLUSTERS[0], topics, {"code": "A99", "title": "Other"}, [])
     assert s2["properties"]["labels"]["items"]["properties"]["code"]["enum"] == ["A01", "A99"]

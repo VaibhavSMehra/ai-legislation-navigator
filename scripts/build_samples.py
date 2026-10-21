@@ -19,6 +19,7 @@ Usage:
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import random
 import sys
@@ -242,7 +243,9 @@ def main() -> int:
     # Per-bill unit caps keep one huge bill (an NDAA) from dominating labeling and model runs.
     for bill, cap in (cfg.get("unit_caps") or {}).items():
         if len(units_by_bill[bill]) > cap:
-            kept = random.Random(cfg["seed"]).sample(units_by_bill[bill], cap)
+            # Rank by a seeded hash of the unit ID, so removing one unit doesn't reshuffle the rest.
+            rank = lambda u: hashlib.sha1(f"{cfg['seed']}|{u['unit_id']}".encode()).hexdigest()  # noqa: E731
+            kept = sorted(units_by_bill[bill], key=rank)[:cap]
             units_by_bill[bill] = sorted(kept, key=lambda u: u["section_index"])
     write_sample_units(sample, units_by_bill)
     write_sample(sample, units_by_bill)
