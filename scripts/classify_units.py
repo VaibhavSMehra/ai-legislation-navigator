@@ -39,6 +39,7 @@ from fetch_candidates import utc_now  # noqa: E402
 from navigator.llm import classify as C  # noqa: E402
 from navigator.llm.cache import DiskCache  # noqa: E402
 from navigator.llm.ollama_client import OllamaClient  # noqa: E402
+from navigator.tagging.legal_effect import Lexicon  # noqa: E402
 
 UNITS = ROOT / "data" / "processed" / "units"
 
@@ -107,6 +108,16 @@ def main() -> int:
     key_base = {"prompt_version": llm["prompt_version"], "taxonomy_version": tax["version"],
                 "provider": llm["provider"], "model": ocfg["model"]}
     definitions = load_definitions()
+
+    # Cross-cutting cluster settings: p3 used a bare cluster code; p4 a dict that narrows the check.
+    cc = ucfg.get("cross_cutting") or ({"cluster": ucfg["cross_cutting_cluster"]} if ucfg.get("cross_cutting_cluster") else {})
+    cross, cross_topics, cross_max = cc.get("cluster"), set(cc.get("topics") or []), cc.get("max_labels")
+    cross_requires = set(cc.get("require_categories") or [])
+    lexicon = Lexicon.from_yaml(ROOT / "config" / "legal_effect_lexicon.yaml")
+
+    def has_operative(u: dict) -> bool:
+        """True if the section has operative wording (a duty, prohibition, authority, repeal, amendment)."""
+        return any(m.category in cross_requires for m in lexicon.find(u["text"]))
     units = [json.loads(l) for l in args.units.open(encoding="utf-8")][: args.limit]
     titles = {r["bill"]: r["title"] for r in csv.DictReader((UNITS / "bill_set.csv").open(encoding="utf-8"))}
 
@@ -173,10 +184,16 @@ def main() -> int:
     def stage2(job: tuple[dict, str, str]) -> list[dict]:
         u, cl, via = job  # via: stage1 | cross_cutting | retry
         cluster = next(c for c in clusters if c["code"] == cl)
-        watch = C.watch_for_cluster(tax["watchlist"], cl)
-        user, schema = C.stage2_prompt(ctx_for(u), cluster, topics_by_cluster[cl], other_by_cluster[cl], watch)
-        data, _ = call("stage2", {"text_sha256": u["text_sha256"], "cluster": cl}, user, schema,
-                       ocfg["max_output_tokens"]["stage2"])
+        if via == "cross_cutting" and cross_topics:
+            # p4: narrowed check, only the procedural cross-cutting topics and no X99 code.
+            topics, other, watch = [t for t in topics_by_cluster[cl] if t["code"] in cross_topics], None, []
+        else:
+            topics, other, watch = topics_by_cluster[cl], other_by_cluster[cl], C.watch_for_cluster(tax["watchlist"], cl)
+        user, schema = C.stage2_prompt(ctx_for(u), cluster, topics, other, watch)
+        key = {"text_sha256": u["text_sha256"], "cluster": cl}
+        if via == "cross_cutting" and cross_topics:
+            key["topics"] = sorted(cross_topics)  # a narrowed call must not share a full-cluster call's cache entry
+        data, _ = call("stage2", key, user, schema, ocfg["max_output_tokens"]["stage2"])
         base = {"unit_id": u["unit_id"], "bill": u["bill"], "package_id": u["package_id"], "section": u["section"],
                 "section_index": u["section_index"], "cluster": cl, "via": via, "model": ocfg["model"],
                 "prompt_version": llm["prompt_version"], "taxonomy_version": tax["version"], "timestamp": utc_now()}
@@ -186,7 +203,7 @@ def main() -> int:
             # Stage 2 disagrees with stage 1 about this cluster: no label, recorded for review.
             return [{**base, "code": "", "status": "no_topic",
                      "problems": ["stage 2 found no topic in this cluster (disagrees with stage 1)"]}]
-        allowed = {t["code"] for t in topics_by_cluster[cl]} | {other_by_cluster[cl]["code"]}
+        allowed = {t["code"] for t in topics} | ({other["code"]} if other else set())
         out, quotes_seen = [], set()
         for lab in C.strip_dupes(data.get("labels") or []):
             problems = []
@@ -208,16 +225,25 @@ def main() -> int:
     with GpuMonitor() as gpu, ThreadPoolExecutor(max_workers=concurrency) as pool:
         s1 = list(pool.map(stage1, units))
         by_id = {u["unit_id"]: u for u in units}
-        cross = ucfg.get("cross_cutting_cluster")
-        # p3: every qualifying unit also gets the cross-cutting cluster (A), whose topics apply alongside
-        # sector topics (enforcement, governance institutions, audits, ...).
+        # p3/p4: qualifying units also get a check of the cross-cutting cluster (A). In p4 the check is
+        # narrowed: only sections with operative wording, only the procedural topics, at most N labels.
         jobs = []
         for r in s1:
             if r["qualifies"]:
                 jobs += [(by_id[r["unit_id"]], cl, "stage1") for cl in r["clusters"]]
-                if cross and cross not in r["clusters"]:
+                if cross and cross not in r["clusters"] and (not cross_requires or has_operative(by_id[r["unit_id"]])):
                     jobs.append((by_id[r["unit_id"]], cross, "cross_cutting"))
         labels = [lab for labs in pool.map(stage2, jobs) for lab in labs]
+        if cross_max is not None:
+            rank = {"high": 0, "medium": 1, "low": 2}
+            by_unit: dict[str, list[dict]] = {}
+            for lab in labels:
+                if lab["via"] == "cross_cutting" and lab["status"] == "accepted":
+                    by_unit.setdefault(lab["unit_id"], []).append(lab)
+            for labs in by_unit.values():
+                for lab in sorted(labs, key=lambda l: rank.get(l.get("confidence"), 3))[cross_max:]:
+                    lab["status"] = "capped"
+                    lab["problems"] = lab["problems"] + [f"cross-cutting cap: at most {cross_max} label(s) per unit"]
 
         # p3: if stage 2 found no topic in every cluster stage 1 chose, ask stage 1 again without them.
         retries = []
@@ -236,7 +262,7 @@ def main() -> int:
             r["retry"] = retry_by_id.get(r["unit_id"])
             # Clusters that ended with at least one label: what the graph records as assigned.
             r["final_clusters"] = sorted({l["cluster"] for l in labels
-                                          if l["unit_id"] == r["unit_id"] and l["status"] != "no_topic"})
+                                          if l["unit_id"] == r["unit_id"] and l["status"] not in ("no_topic", "capped")})
     wall = time.perf_counter() - t0
     loaded = client.loaded()
 

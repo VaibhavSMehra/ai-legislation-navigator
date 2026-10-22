@@ -21,12 +21,17 @@ ollama:
 # Model names containing any of these are refused (hosted models would send text off this machine).
 refuse_model_substrings: [cloud]
 
-prompt_version: "p3"      # bump when prompts change, so the cache doesn't reuse old answers
+prompt_version: "p4"      # bump when prompts change, so the cache doesn't reuse old answers
 
 units:
   max_section_chars: 6000   # longer sections keep the text around AI mentions
   window_chars: 800         # kept on each side of an AI mention when trimming
   max_definition_chars: 1500
   max_clusters: 3           # stage-1 cluster cap
-  cross_cutting_cluster: A  # always checked in stage 2: its topics apply alongside sector topics
+  # p4: cross-cutting check of cluster A, narrowed (p3 checked all of A for every unit and over-labeled).
+  cross_cutting:
+    cluster: A
+    topics: [A04, A11, A13, A14]  # audits/testing, governance bodies, monitoring/incidents, enforcement
+    max_labels: 1                 # per unit; extra accepted A labels are marked "capped"
+    require_categories: [obligative, restrictive, generative, extinctive, amendatory]
   stage1_retry: true        # re-ask stage 1 when stage 2 finds no topic in any chosen cluster

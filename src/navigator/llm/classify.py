@@ -104,14 +104,19 @@ def stage1_clusters(data: dict | None) -> list[dict]:
     return [c if isinstance(c, dict) else {"code": c, "quote": ""} for c in data.get("clusters") or []]
 
 
-def stage2_prompt(ctx: dict, cluster: dict, topics: list[dict], other: dict, watch: list[dict]) -> tuple[str, dict]:
+def stage2_prompt(ctx: dict, cluster: dict, topics: list[dict], other: dict | None,
+                  watch: list[dict]) -> tuple[str, dict]:
+    """Stage-2 prompt for one cluster. `other` is the cluster's X99 code, or None for a narrowed
+    cross-cutting check that offers only some topics (p4)."""
     topic_lines = "\n".join(
         f"{t['code']} {t['title']}. {t['definition']} Includes: {t['includes']} Boundary: {t['boundary']}"
         for t in topics)
     watch_lines = "\n".join(f"{w['code']} {w['title']}: {w['definition']}" for w in watch)
+    other_line = (f"{other['code']} {other['title']}: use only if the section fits this cluster but no topic above.\n"
+                  if other else "Only these topics are offered; answer fits_cluster false if none of them applies.\n")
     user = (
         f"{_context(**ctx)}\n\nCluster {cluster['code']}: {cluster['title']}.\nTopics:\n{topic_lines}\n"
-        f"{other['code']} {other['title']}: use only if the section fits this cluster but no topic above.\n"
+        f"{other_line}"
         + (f"\nWatchlist themes (flag only if the section itself directly addresses one):\n{watch_lines}\n"
            if watch else "")
         + "\nfits_cluster: false if, read closely, the section does not act on this cluster's subject at all; "
@@ -126,7 +131,7 @@ def stage2_prompt(ctx: dict, cluster: dict, topics: list[dict], other: dict, wat
           "studies (a study, report, or assessment), or other.\n"
           "watchlist: the watchlist codes the section itself directly addresses (usually none)."
     )
-    codes = [t["code"] for t in topics] + [other["code"]]
+    codes = [t["code"] for t in topics] + ([other["code"]] if other else [])
     schema = {
         "type": "object",
         "properties": {
