@@ -1,0 +1,37 @@
+# Vertical-slice demo settings (federal only for now; local models only).
+
+# Jurisdictions the loader knows about. Data decides which are loaded: queries and the UI
+# read jurisdictions from the loaded bills, never from this list or from code.
+jurisdictions:
+  US-federal:
+    id_prefix: us-fed
+    label: U.S. federal
+    session_label: "{session}th Congress"
+
+# Step 0a: AI bills that address arbitration or dispute resolution, from
+# scripts/slice_prep.py find-arbitration (reviewed by hand). Always exported.
+arbitration_bills:
+  ai_in_arbitration:            # amends Title 9 to govern AI use in arbitration
+    "H.R. 9715": "Sec. 2 adds 9 U.S.C. 2a: AI use by parties, consent, no vacatur for AI errors, no generative AI"
+  faa_override:                 # pre-dispute arbitration agreements unenforceable for the bill's AI claims
+    "H.R. 4640": "Secs. 2-3: pre-dispute arbitration and joint-action waivers invalid (surveillance pricing/wages)"
+    "H.R. 8229": "Sec. 2: same rule for surveillance-based grocery pricing"
+    "H.R. 6266": "Sec. 2: predispute arbitration invalid; a court, not an arbitrator, decides applicability"
+    "S. 3193": "Sec. 2: companion of H.R. 6266"
+    "H.R. 6646": "Sec. 13: predispute arbitration invalid for app-based workers (algorithmic management bill)"
+    "S. 2488": "Sec. 13: companion of H.R. 6646"
+    "H.R. 6371": "Sec. 7: no predispute arbitration for automated-decision violations (No Robot Bosses)"
+    "S. 4833": "Sec. 9: companion of H.R. 6371"
+  non_waivable_rights:          # rights can't be waived by agreements requiring arbitration or mediation
+    "H.R. 3460": "Sec. 3: AI whistleblower protections"
+    "S. 1792": "Sec. 3: companion of H.R. 3460"
+    "H.R. 8516": "Sec. 522: AI whistleblower protections"
+    "S. 4855": "Sec. 4: AI chatbot provider duties"
+
+export:
+  max_bills: 25
+  clusters: [H, A]
+  runs:                          # accepted labels from these runs, newest prompt version first
+    - data/processed/taxonomy_slice
+    - data/processed/taxonomy_sample45
+    - data/processed/taxonomy

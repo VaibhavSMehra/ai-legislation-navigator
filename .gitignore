@@ -43,3 +43,7 @@ config/taxonomy.yaml
 
 # Local model-call cache
 data/cache/
+
+# Vertical slice: generated from the confidential taxonomy or carrying its labels
+data/codebook.txt
+data/bills/
