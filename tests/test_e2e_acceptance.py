@@ -134,6 +134,8 @@ def test_review_decision_leaves_queue_with_toast(browser, base_url):
     page, errors = _page(browser, base_url)
     page.goto(base_url + "/#/review")
     page.get_by_role("heading", name="Review queue").wait_for()
+    if page.evaluate("fetch('/api/meta').then(r => r.json()).then(m => m.decisions_reset_on_restart)"):
+        page.get_by_text("Demo: review decisions reset on restart.").wait_for()
     page.locator("label", has_text="Reading A").first.click()
     page.get_by_label("Rationale").fill("Subsection (a)(1) lists research-type uses; (a)(2) reads with them.")
     page.get_by_role("button", name="Save decision").click()

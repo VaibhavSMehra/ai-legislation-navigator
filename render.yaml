@@ -1,0 +1,19 @@
+# Render blueprint: one free Docker web service. The image serves the codes-only graph.
+# Render's free disk is ephemeral, so review decisions reset on restart (the UI says so).
+services:
+  - type: web
+    name: ai-legislation-navigator
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: LLM_PROVIDER
+        value: none
+      - key: DEMO_EPHEMERAL
+        value: "1"
+      - key: APP_PASSWORD
+        sync: false        # set it in the Render dashboard; never commit it
+      - key: SESSION_SECRET
+        generateValue: true

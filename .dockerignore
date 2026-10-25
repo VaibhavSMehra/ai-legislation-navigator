@@ -1,0 +1,21 @@
+# Allow-list: only what the image needs enters the build context. Confidential taxonomy files
+# (client_docs/, config/taxonomy.yaml, data/codebook.txt, ontology/aaa_codes.ttl, data/graph.ttl)
+# and secrets (.env) are never sent to the Docker daemon.
+*
+!Dockerfile
+!requirements-app.txt
+!app/
+!src/navigator/
+!config/slice.yaml
+!config/jurisdiction_names.yaml
+!config/router.yaml
+!ontology/nav.ttl
+!ontology/vocab.ttl
+!ontology/shapes.ttl
+!data/vocabulary.md
+!data/graph.public.ttl.gz
+!frontend/
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/*.pyc
