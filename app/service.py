@@ -21,6 +21,7 @@ import yaml
 from rdflib import Graph
 
 from app import llm
+from app.synthesis import force_label
 from navigator.slice import answer as A
 from navigator.slice import queries as Q
 from navigator.slice import review
@@ -100,6 +101,15 @@ def short_jurisdiction(code: str) -> str:
     return tail if len(tail) == 2 and tail.isupper() else "US"
 
 
+def context(text: str, start: int, end: int, pad: int = 140) -> dict | None:
+    """The words around a short cited span, for showing the match highlighted in its sentence."""
+    if not text or end - start >= len(text) or end <= start:
+        return None
+    lo, hi = max(0, start - pad), min(len(text), end + pad)
+    return {"before": ("…" if lo else "") + text[lo:start], "match": text[start:end],
+            "after": text[end:hi] + ("…" if hi < len(text) else "")}
+
+
 def citation(state: AppState, pid: str, base: dict) -> dict:
     bill = next((b for b in state.bills if b["id"] == base.get("bill_id")), None) or {}
     jur = bill.get("jurisdiction", "")
@@ -115,7 +125,15 @@ def citation(state: AppState, pid: str, base: dict) -> dict:
         "official_url": bill.get("official"), "deep_link": deep_link(target, quote) if bill.get("official") else None,
         "url_status": bill.get("urlStatus"), "url_checked": bill.get("urlChecked"),
         "on_boundary": bool(base.get("on_boundary")), "source_url": base.get("url", ""),
+        "context": context(str(state.graph.value(iri(pid), NAV.text) or ""), base.get("start", 0), base.get("end", 0)),
     }
+
+
+def _reading_extras(state: AppState, reading_id: str) -> dict:
+    node = iri(reading_id)
+    span = state.graph.value(node, NAV.sourceSpan)
+    return {"anchor": str(state.graph.value(span, NAV.quote) or "") if span is not None else "",
+            "method": str(state.graph.value(node, NAV.method) or "")}
 
 
 # Ask -------------------------------------------------------------------------------------
@@ -130,6 +148,10 @@ def ask(state: AppState, question: str, profile: str = "legal", overrides: dict 
     sentences = [{"text": A.CITE.sub("", s).replace(" .", ".").strip(), "cites": A.CITE.findall(s)}
                  for s in ans.sentences]
     bills = {v["bill_id"] for v in ans.citations.values() if v.get("bill_id")}
+    readings = {pid: [{**r, **_reading_extras(state, r["id"])} for r in rs] for pid, rs in ans.readings.items()}
+    for row in ans.grid:
+        for cell in row["cells"]["legal_effect"]:
+            cell["value"] = f"{force_label(cell['force'])} ({cell['count']})"
     return {
         "question": question, "profile": profile, "provider": llm.provider_name(),
         "type": ans.route.get("type", "lookup"), "route": ans.route, "notes": ans.notes, "follow_up": ans.follow_up,
@@ -137,23 +159,18 @@ def ask(state: AppState, question: str, profile: str = "legal", overrides: dict 
                                                        for j in ans.jurisdictions_searched]},
         "summary": {"provisions": len(ans.citations), "bills": len(bills)} if ans.citations else None,
         "sentences": sentences, "rejected": ans.rejected, "citations": cites, "labels": labels,
-        "readings": ans.readings, "grid": ans.grid, "codes_only": state.codes_only,
+        "readings": readings, "grid": ans.grid, "codes_only": state.codes_only,
     }
 
 
 # Review ----------------------------------------------------------------------------------
 
 def review_items(state: AppState) -> list[dict]:
-    g, out = state.graph, []
-    for it in review.pending(g):
+    out = []
+    for it in review.pending(state.graph):
         if not it["readings"]:
             continue  # this queue is for competing readings
-        readings = []
-        for r in it["readings"]:
-            node = iri(r["id"])
-            span = g.value(node, NAV.sourceSpan)
-            readings.append({**r, "anchor": str(g.value(span, NAV.quote) or "") if span is not None else "",
-                             "method": str(g.value(node, NAV.method) or ""), "note": "placeholder - not TORF"})
+        readings = [{**r, **_reading_extras(state, r["id"]), "note": "placeholder - not TORF"} for r in it["readings"]]
         base = {"bill": it["bill_label"], "bill_id": it["bill_id"], "section": it["section"],
                 "heading": it["heading"], "quote": it["text"][:300], "start": 0, "end": min(300, len(it["text"]))}
         out.append({"id": it["provision"], "citation": citation(state, it["provision"], base),

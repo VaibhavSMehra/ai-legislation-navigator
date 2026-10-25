@@ -98,7 +98,8 @@ def test_profiles_change_wording_not_facts(state):
     by = {p: service.ask(state, ARB, p) for p in ("gr", "legal", "tl")}
     assert len({tuple(sorted(r["citations"])) for r in by.values()}) == 1
     first = {p: r["sentences"][0]["text"] for p, r in by.items()}
-    assert "Latest action" in first["gr"] and "Legal-effect cues" in first["legal"] and "Introduced" in first["tl"]
+    assert "Latest action" in first["gr"] and "Legal effect: " in first["legal"] and "Introduced" in first["tl"]
+    assert "generative" not in first["legal"]  # internal category names are translated
 
 
 @needs_graph

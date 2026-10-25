@@ -14,6 +14,17 @@ from navigator.slice.ontology import NAV, iri
 
 PROFILES = {"gr": "Government relations", "legal": "Legal", "tl": "Thought leadership"}
 
+# Legal-effect (deontic) categories in plain words; the internal names ("generative") read
+# like AI terms to a person.
+FORCE_LABELS = {"obligative": "requires", "restrictive": "prohibits or restricts",
+                "generative": "creates rights or powers", "extinctive": "ends or repeals",
+                "constraintive": "sets conditions", "clarificative": "defines or clarifies",
+                "non_binding": "non-binding", "amendatory": "amends existing law"}
+
+
+def force_label(force: str) -> str:
+    return FORCE_LABELS.get(force, force.replace("_", " "))
+
 
 def _codes(labels: list[dict], titles: dict[str, str]) -> str:
     parts = []
@@ -31,8 +42,10 @@ def _extra(f: dict, state, profile: str) -> str:
         when = g.value(iri(f["bill_id"]), NAV.latestActionDate)
         return f" Latest action{f' ({when})' if when else ''}: {str(action).rstrip('.')}" if action else ""
     if profile == "legal" and f.get("cite"):
+        if f.get("kind") == "comparison":
+            return ""  # the comparison sentence already lists the bill's cues
         forces = sorted({str(g.value(d, NAV.deonticForce)) for d in g.objects(iri(f["cite"]), NAV.hasDeonticTag)})
-        return f" Legal-effect cues: {', '.join(forces)}" if forces else ""
+        return f" Legal effect: {', '.join(force_label(x) for x in forces)}" if forces else ""
     if profile == "tl" and f.get("bill_id"):
         month = g.value(iri(f["bill_id"]), NAV.introducedMonth)
         return f" Introduced {month}" if month else ""
@@ -47,11 +60,11 @@ def sentence(f: dict, state, profile: str, titles: dict[str, str]) -> str:
         bills = ", ".join(f"{b} [cite:{p}]" for b, p in zip(f["bills"], f["cites"]))
         return f"{f['month']}: {f['count']} bill(s) introduced on this subject: {bills}."
     if kind == "comparison":
-        forces = ", ".join(c["value"] for c in f.get("legal_effect", [])) or "none"
+        forces = ", ".join(f"{force_label(c['force'])} ({c['count']})" for c in f.get("legal_effect", [])) or "none"
         head = f.get("final_topic") or "none"
         head_title = titles.get(head, "")
         text = (f"{f['bill']} ({f.get('title', '')}) has final topic {head}{' ' + head_title if head_title else ''}; "
-                f"topics {', '.join(f.get('topics', [])) or 'none'}; legal-effect cues {forces}")
+                f"topics {', '.join(f.get('topics', [])) or 'none'}; legal effect {forces}")
     elif kind == "topic":
         text = f"{where}{heading} is labeled {_codes(f.get('labels', []), titles)}"
         if f.get("wording"):

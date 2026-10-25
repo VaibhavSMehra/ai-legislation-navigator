@@ -320,7 +320,8 @@ def _comparison(ans: Answer, ctx, bill_ids, codes, include_pending: bool = True)
                  "legal_effect": [], "actors": []}
         deontic = grp[grp.kind == "deontic"]
         for force, d in sorted(deontic.groupby("value"), key=lambda kv: -len(kv[1])):
-            cells["legal_effect"].append({"value": f"{force} ×{len(d)}", "cite": d.provId.iloc[0]})
+            cells["legal_effect"].append({"value": f"{force} ×{len(d)}", "force": force, "count": len(d),
+                                          "cite": d.provId.iloc[0]})
         actors = grp[grp.kind == "actor"].drop_duplicates("value")
         cells["actors"] = [{"value": a.value, "cite": a.provId} for a in actors.head(6).itertuples(index=False)]
         topic_list = ", ".join(sorted(topics.value.map(code).unique())) or "none"
