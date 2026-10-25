@@ -99,6 +99,26 @@ def test_verifier_requires_a_cite_for_every_bill_named():
     assert A.bills_named("H.R.4640 applies.", bills) == {"us-fed/119/hr/4640"}
 
 
+def test_cited_bills_the_answer_missed_get_a_closing_line():
+    bills = {"H.R. 4640": "us-fed/119/hr/4640", "S. 4855": "us-fed/119/s/4855"}
+    facts = {"us-fed/119/hr/4640/sec-2": {"bill": "H.R. 4640", "section": "Sec. 2"},
+             "us-fed/119/hr/4640/sec-3": {"bill": "H.R. 4640", "section": "Sec. 3"},
+             "us-fed/119/s/4855/sec-4": {"bill": "S. 4855", "section": "Sec. 4"}}
+    said = ["H.R. 4640 bars arbitration. [cite:us-fed/119/hr/4640/sec-2]"]
+    line = A.missed_bills_line(said, facts, bills)
+    assert line == "Also matched, not covered above: S. 4855 Sec. 4 [cite:us-fed/119/s/4855/sec-4]."
+    assert A.verify([line], set(facts), bills)[0] == [line]  # the line passes the verifier itself
+    assert A.missed_bills_line(said + [line], facts, bills) == ""
+
+
+def test_ask_appends_the_missed_bills_line(ctx):
+    ans = A.ask("Which federal bills address AI in arbitration or dispute resolution?", ctx,
+                FakeTasks(route(codes=["H05", "H06"], keywords=["arbitration"]),
+                          sentences=["H.R. 9715 lets parties use AI in arbitration. [cite:us-fed/119/hr/9715/sec-2]"]))
+    assert ans.sentences[-1].startswith("Also matched, not covered above:") and "H.R. 4640" in ans.sentences[-1]
+    assert all(A.CITE.search(s) for s in ans.sentences)
+
+
 def test_missing_slots_get_one_follow_up_question(ctx):
     assert A.ask("Compare these bills", ctx, FakeTasks(route(type="comparison"))).follow_up
     assert A.ask("What about it?", ctx, FakeTasks(route())).follow_up

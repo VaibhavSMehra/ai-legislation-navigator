@@ -13,6 +13,8 @@ Rules:
   every sentence without a [cite:<node-id>] naming a fact it was given, and every sentence that
   names a loaded bill without citing that bill (a cite counts for a bill when it is the bill's
   node or one of its provisions). Bill names come from the loaded data, not a fixed pattern.
+- If the kept sentences leave out a bill that has a cited fact, a closing line written from the
+  facts (not by the model) names it with its citation, so no matched bill is silently missing.
 """
 
 from __future__ import annotations
@@ -133,10 +135,28 @@ def ask(question: str, ctx, tasks) -> Answer:
     facts = ans.citations
     sentences = tasks.narrate(question, [{"cite": k, "fact": v["fact"]} for k, v in facts.items()]) if facts else []
     valid = set(facts) | {i for v in facts.values() for i in v.get("also", [])}
-    ans.sentences, ans.rejected = verify(sentences, valid, {b["bill"]: b["id"] for b in ctx.bills})
+    bills = {b["bill"]: b["id"] for b in ctx.bills}
+    ans.sentences, ans.rejected = verify(sentences, valid, bills)
     if facts and not ans.sentences:  # model gave nothing usable: fall back to the facts themselves
         ans.sentences = [f"{v['fact']} [cite:{k}]" for k, v in list(facts.items())[:6]]
+    if line := missed_bills_line(ans.sentences, facts, bills):
+        ans.sentences.append(line)
     return ans
+
+
+def _bill_of(node_id: str, bill_ids) -> str | None:
+    return next((b for b in bill_ids if node_id == b or node_id.startswith(b + "/")), None)
+
+
+def missed_bills_line(sentences: list[str], facts: dict[str, dict], bills: dict[str, str]) -> str:
+    """A closing sentence naming each cited bill that no kept sentence cites ("" if none)."""
+    ids = set(bills.values())
+    covered = {_bill_of(i, ids) for s in sentences for i in CITE.findall(s)}
+    missed = [(k, v) for k, v in facts.items() if _bill_of(k, ids) not in covered]
+    if not missed:
+        return ""
+    items = [f"{v.get('bill', k)} {v.get('section', '')}".strip() + f" [cite:{k}]" for k, v in missed]
+    return "Also matched, not covered above: " + "; ".join(items) + "."
 
 
 def about_arbitration(question: str, route: dict) -> bool:
