@@ -1,0 +1,1349 @@
+# AI search vocabulary as SKOS, generated from data/vocabulary.md by scripts/slice_build.py.
+@prefix aaa: <https://example.org/ailn/aaa/> .
+@prefix nav: <https://example.org/ailn/nav#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix vocab: <https://example.org/ailn/vocab/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+vocab:ai a skos:Concept ;
+    skos:altLabel "A.I"@en ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 1 .
+
+vocab:ai-agent a skos:Concept ;
+    skos:altLabel "agentic AI"@en,
+        "autonomous agent"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI agent"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 6 .
+
+vocab:ai-application a skos:Concept ;
+    skos:altLabel "AI product"@en,
+        "AI service"@en,
+        "AI software"@en ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI application"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 1 .
+
+vocab:ai-detection-tool a skos:Concept ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI detection tool"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Strong" ;
+    nav:vocabSection 3 .
+
+vocab:ai-enabled a skos:Concept ;
+    skos:altLabel "AI-assisted"@en,
+        "AI-based"@en,
+        "AI-driven"@en,
+        "AI-powered"@en ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI-enabled"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 1 .
+
+vocab:ai-generated a skos:Concept ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI-generated"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 1 .
+
+vocab:ai-generated-content a skos:Concept ;
+    skos:altLabel "AI-generated material"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI-generated content"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 3 .
+
+vocab:ai-in-education a skos:Concept ;
+    skos:altLabel "AI tutor"@en,
+        "AI-generated coursework"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI in education"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 7 .
+
+vocab:ai-in-health-care a skos:Concept ;
+    skos:altLabel "AI-generated patient communication"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI in health care"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 7 .
+
+vocab:ai-in-hiring a skos:Concept ;
+    skos:altLabel "AI-assisted interview"@en,
+        "video interview analysis"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI in hiring"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 7 .
+
+vocab:ai-in-prior-authorization a skos:Concept ;
+    skos:altLabel "utilization review algorithm"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI in prior authorization"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 7 .
+
+vocab:ai-in-the-practice-of-law a skos:Concept ;
+    skos:altLabel "AI-assisted arbitration"@en,
+        "AI-generated filings"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI in the practice of law"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 7 .
+
+vocab:ai-in-underwriting a skos:Concept ;
+    skos:altLabel "algorithmic underwriting"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI in underwriting"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 7 .
+
+vocab:ai-inventory a skos:Concept ;
+    skos:altLabel "use-case inventory"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI inventory"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:ai-literacy a skos:Concept ;
+    skos:altLabel "workforce training on AI"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "AI literacy"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:algorithmic-discrimination a skos:Concept ;
+    skos:altLabel "algorithmic bias"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "algorithmic discrimination"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Strong" ;
+    nav:vocabSection 4 .
+
+vocab:algorithmic-pricing a skos:Concept ;
+    skos:altLabel "personalized pricing"@en,
+        "surveillance pricing"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "algorithmic pricing"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 4 .
+
+vocab:arb-affirmative-defense-rebuttable-presumption-safe-harbor a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "affirmative defense / rebuttable presumption / safe harbor"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Who is liable" ;
+    nav:whyItMatters "Shifts the burden of proof (Colorado AI Act wording)" .
+
+vocab:arb-ai-generated-evidence-authenticity-of-evidence a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "AI-generated evidence / authenticity of evidence"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Evidence and proof" ;
+    nav:signalsCode aaa:H06 ;
+    nav:whyItMatters "Authenticating exhibits that may be synthetic" .
+
+vocab:arb-class-action-representative-action-public-injunctive-relief a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "class action / representative action / public injunctive relief"@en ;
+    nav:arbitrationImpact "High" ;
+    nav:impactGroup "Limits on arbitration" ;
+    nav:signalsCode aaa:A01 ;
+    nav:whyItMatters "Interacts with class waivers in arbitration agreements" .
+
+vocab:arb-confidential-information-entered-into-an-ai-tool a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "confidential information entered into an AI tool"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "AI used by the arbitrator" ;
+    nav:signalsCode aaa:E04 ;
+    nav:whyItMatters "Arbitration confidentiality versus third-party AI services" .
+
+vocab:arb-decision-making-authority-independent-judgment-human-decisio a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "decision-making authority / independent judgment / human decision-maker"@en ;
+    nav:arbitrationImpact "High" ;
+    nav:impactGroup "AI used by the arbitrator" ;
+    nav:signalsCode aaa:H05 ;
+    nav:whyItMatters "Sets the line between preparing a case and deciding it" .
+
+vocab:arb-deepfake-synthetic-as-evidence a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "deepfake / synthetic (as evidence)"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Evidence and proof" ;
+    nav:signalsCode aaa:H06 ;
+    nav:whyItMatters "Claims that real evidence is fake, and the reverse" .
+
+vocab:arb-delegate-delegation-of-decision-making a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "delegate / delegation of decision-making"@en ;
+    nav:arbitrationImpact "High" ;
+    nav:impactGroup "AI used by the arbitrator" ;
+    nav:signalsCode aaa:C04,
+        aaa:H05 ;
+    nav:whyItMatters "Defines what an arbitrator may hand to AI; a breach may support vacating an award" .
+
+vocab:arb-developer-deployer-distributor a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "developer / deployer / distributor"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Who is liable" ;
+    nav:whyItMatters "Responsible parties may not share one arbitration agreement" .
+
+vocab:arb-different-state-definitions-of-the-same-term a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "different state definitions of the same term"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Timing and conflicting law" ;
+    nav:whyItMatters "Choice-of-law disputes before the merits" .
+
+vocab:arb-disclosure-of-the-use-of-generative-ai-certify-ai-use a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "disclosure of the use of generative AI / certify AI use"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "AI used by the arbitrator" ;
+    nav:signalsCode aaa:H05,
+        aaa:H06 ;
+    nav:whyItMatters "A disclosure failure can become a challenge to the award" .
+
+vocab:arb-draft-award-ai-assisted-drafting a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "draft award / AI-assisted drafting"@en ;
+    nav:arbitrationImpact "High" ;
+    nav:impactGroup "AI used by the arbitrator" ;
+    nav:signalsCode aaa:H05 ;
+    nav:whyItMatters "The California SB 574 boundary" .
+
+vocab:arb-effective-date-delayed-implementation-moratorium a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "effective date / delayed implementation / moratorium"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Timing and conflicting law" ;
+    nav:signalsCode aaa:A01 ;
+    nav:whyItMatters "Which law applied, and when" .
+
+vocab:arb-enforced-by-the-attorney-general-civil-penalty a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "enforced by the attorney general / civil penalty"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Limits on arbitration" ;
+    nav:signalsCode aaa:A14 ;
+    nav:whyItMatters "Public enforcement runs alongside, not through, private arbitration" .
+
+vocab:arb-exclusive-jurisdiction-in-a-court-of-competent-jurisdiction a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "exclusive jurisdiction / in a court of competent jurisdiction"@en ;
+    nav:arbitrationImpact "High" ;
+    nav:impactGroup "Limits on arbitration" ;
+    nav:signalsCode aaa:A01 ;
+    nav:whyItMatters "May route claims to court" .
+
+vocab:arb-explanation-of-the-decision-reasons-for-an-adverse-decision a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "explanation of the decision / reasons for an adverse decision"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Evidence and proof" ;
+    nav:whyItMatters "Sets what must be shown about an AI outcome" .
+
+vocab:arb-indemnify-indemnification a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "indemnify / indemnification"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Who is liable" ;
+    nav:whyItMatters "Brings non-signatories and third-party claims into play" .
+
+vocab:arb-materially-deceptive-likely-to-deceive-reasonable-person a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "materially deceptive / likely to deceive / reasonable person"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Open-ended standards" ;
+    nav:whyItMatters "Fact-heavy; readings diverge" .
+
+vocab:arb-may-not-be-waived-non-waivable-void-as-against-public-policy a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "may not be waived / non-waivable / void as against public policy"@en ;
+    nav:arbitrationImpact "High" ;
+    nav:impactGroup "Limits on arbitration" ;
+    nav:signalsCode aaa:A01 ;
+    nav:whyItMatters "A contract, including an arbitration clause, may not be able to waive the right" .
+
+vocab:arb-meaningful-human-review-human-oversight a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "meaningful human review / human oversight"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Open-ended standards" ;
+    nav:signalsCode aaa:W01 ;
+    nav:whyItMatters "Meaningful versus nominal review is contested" .
+
+vocab:arb-pre-dispute-arbitration-agreement-mandatory-arbitration a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "pre-dispute arbitration agreement / mandatory arbitration"@en ;
+    nav:arbitrationImpact "High" ;
+    nav:impactGroup "Limits on arbitration" ;
+    nav:signalsCode aaa:A01 ;
+    nav:whyItMatters "Some bills restrict or bar these for covered claims" .
+
+vocab:arb-preempt-preemption-savings-clause a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "preempt / preemption / savings clause"@en ;
+    nav:arbitrationImpact "High" ;
+    nav:impactGroup "Timing and conflicting law" ;
+    nav:signalsCode aaa:A01 ;
+    nav:whyItMatters "Federal–state conflict can decide the forum and the rule" .
+
+vocab:arb-private-right-of-action a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "private right of action"@en ;
+    nav:arbitrationImpact "High" ;
+    nav:impactGroup "Limits on arbitration" ;
+    nav:signalsCode aaa:A14 ;
+    nav:whyItMatters "Creates individual claims; whether they can be arbitrated becomes the first question" .
+
+vocab:arb-provenance-audit-log-record-retention a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "provenance / audit log / record retention"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Evidence and proof" ;
+    nav:signalsCode aaa:H06 ;
+    nav:whyItMatters "Whether the record of what the AI did exists" .
+
+vocab:arb-reasonable-care-reasonably-foreseeable-known-risks a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "reasonable care / reasonably foreseeable / known risks"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Open-ended standards" ;
+    nav:whyItMatters "No fixed test; turns on expert evidence" .
+
+vocab:arb-substantial-factor-material-factor-principal-basis a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "substantial factor / material factor / principal basis"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Open-ended standards" ;
+    nav:signalsCode aaa:A04 ;
+    nav:whyItMatters "Decides whether AI \"made\" the decision" .
+
+vocab:arb-substantial-modification-intentional-and-substantial-modific a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "substantial modification / intentional and substantial modification"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Who is liable" ;
+    nav:whyItMatters "Can shift a developer's duties to a deployer" .
+
+vocab:arb-technically-feasible-commercially-reasonable-to-the-extent-p a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "technically feasible / commercially reasonable / to the extent possible"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Open-ended standards" ;
+    nav:whyItMatters "Turns a duty into a negotiable standard" .
+
+vocab:arb-trade-secret-proprietary-model a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "trade secret / proprietary model"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "Evidence and proof" ;
+    nav:signalsCode aaa:E04 ;
+    nav:whyItMatters "Can block discovery of how the model works" .
+
+vocab:arb-verify-citations-accuracy-of-ai-generated-filings a nav:ArbitrationImpactTerm ;
+    skos:prefLabel "verify citations / accuracy of AI-generated filings"@en ;
+    nav:arbitrationImpact "Medium" ;
+    nav:impactGroup "AI used by the arbitrator" ;
+    nav:signalsCode aaa:H06 ;
+    nav:whyItMatters "Unsupported authority in submissions or awards" .
+
+vocab:artificial-intelligence-model a skos:Concept ;
+    skos:altLabel "AI model"@en ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "artificial intelligence model"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 1 .
+
+vocab:artificial-intelligence-system a skos:Concept ;
+    skos:altLabel "AI system"@en ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "artificial intelligence system"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 1 .
+
+vocab:artificial-intelligence-technology a skos:Concept ;
+    skos:altLabel "AI technology"@en ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "artificial intelligence technology"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 1 .
+
+vocab:artificial-intelligence-tool a skos:Concept ;
+    skos:altLabel "AI tool"@en ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "artificial intelligence tool"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 1 .
+
+vocab:attorney-general-enforcement a skos:Concept ;
+    skos:altLabel "civil penalty"@en,
+        "private right of action"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "attorney general enforcement"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:augmented-intelligence a skos:Concept ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "augmented intelligence"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 1 .
+
+vocab:automated-license-plate-reader a skos:Concept ;
+    skos:altLabel "ALPR"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "automated license plate reader"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 7 .
+
+vocab:autonomous-vehicle a skos:Concept ;
+    skos:altLabel "automated driving system"@en,
+        "self-driving"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "autonomous vehicle"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 7 .
+
+vocab:autonomous-weapon-system a skos:Concept ;
+    skos:altLabel "lethal autonomous weapon"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "autonomous weapon system"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 7 .
+
+vocab:bias-audit a skos:Concept ;
+    skos:altLabel "independent audit"@en,
+        "third-party audit"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "bias audit"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:biometric-identification a skos:Concept ;
+    skos:altLabel "remote biometric identification"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "biometric identification"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 7 .
+
+vocab:catastrophic-risk a skos:Concept ;
+    skos:altLabel "critical harm"@en,
+        "systemic risk"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "catastrophic risk"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 5 .
+
+vocab:chatbot a skos:Concept ;
+    skos:altLabel "AI chatbot"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "chatbot"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 6 .
+
+vocab:chief-ai-officer a skos:Concept ;
+    skos:altLabel "AI commission"@en,
+        "AI task force"@en,
+        "advisory council"@en,
+        "working group"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "chief AI officer"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:cognitive-computing a skos:Concept ;
+    skos:altLabel "cognitive technology"@en ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "cognitive computing"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 1 .
+
+vocab:companion-chatbot a skos:Concept ;
+    skos:altLabel "AI companion"@en,
+        "companion AI"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "companion chatbot"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 6 .
+
+vocab:computational-intelligence a skos:Concept ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "computational intelligence"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 1 .
+
+vocab:compute-threshold a skos:Concept ;
+    skos:altLabel "10^26 operations"@en,
+        "floating-point operations"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "compute threshold"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Strong" ;
+    nav:vocabSection 5 .
+
+vocab:computer-generated a skos:Concept ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "computer-generated"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 3 .
+
+vocab:computer-vision a skos:Concept ;
+    skos:altLabel "image recognition"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "computer vision"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 2 .
+
+vocab:consequential-decision a skos:Concept ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "consequential decision"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 4 .
+
+vocab:content-moderation-algorithm a skos:Concept ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "content moderation algorithm"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 4 .
+
+vocab:conversational-ai a skos:Concept ;
+    skos:altLabel "conversational agent"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "conversational AI"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 6 .
+
+vocab:covered-model a skos:Concept ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "covered model"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 5 .
+
+vocab:critical-safety-incident a skos:Concept ;
+    skos:altLabel "safety and security protocol"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "critical safety incident"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 5 .
+
+vocab:deep-learning a skos:Concept ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "deep learning"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 2 .
+
+vocab:deepfake a skos:Concept ;
+    skos:altLabel "deep fake"@en,
+        "deep-fake"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "deepfake"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 3 .
+
+vocab:developer a skos:Concept ;
+    skos:altLabel "deployer"@en,
+        "distributor"@en,
+        "integrator"@en,
+        "provider"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "developer"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:digital-likeness a skos:Concept ;
+    skos:altLabel "digital depiction"@en,
+        "digital forgery"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "digital likeness"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 3 .
+
+vocab:digital-replica a skos:Concept ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "digital replica"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 3 .
+
+vocab:digitally-altered a skos:Concept ;
+    skos:altLabel "digitally created"@en,
+        "digitally manipulated"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "digitally altered"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 3 .
+
+vocab:disclosure-that-the-user-is-interacting-with-ai a skos:Concept ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "disclosure that the user is interacting with AI"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Strong" ;
+    nav:vocabSection 6 .
+
+vocab:dual-use-foundation-model a skos:Concept ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "dual-use foundation model"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 5 .
+
+vocab:emotion-recognition a skos:Concept ;
+    skos:altLabel "affect recognition"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "emotion recognition"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 7 .
+
+vocab:explainability a skos:Concept ;
+    skos:altLabel "explanation"@en,
+        "reasons for the decision"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "explainability"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:facial-recognition-technology a skos:Concept ;
+    skos:altLabel "face recognition"@en,
+        "facial surveillance"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "facial recognition technology"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 7 .
+
+vocab:fine-tuning a skos:Concept ;
+    skos:altLabel "fine-tuned model"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "fine-tuning"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 2 .
+
+vocab:foundation-model a skos:Concept ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "foundation model"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 5 .
+
+vocab:fp-agent a nav:FalsePositiveRule ;
+    rdfs:label "agent" ;
+    nav:rule "Require \"AI\", \"software\" or \"autonomous\" beside it" ;
+    nav:usualMeaning "Insurance agent, real estate agent, registered agent" .
+
+vocab:fp-ai-abbreviation a nav:FalsePositiveRule ;
+    rdfs:label "AI (abbreviation)" ;
+    nav:rule "Require \"artificial intelligence\" elsewhere in the bill or a definition" ;
+    nav:usualMeaning "Artificial insemination (agriculture bills), Amnesty International" .
+
+vocab:fp-ai-inside-other-words a nav:FalsePositiveRule ;
+    rdfs:label "AI (inside other words)" ;
+    nav:rule "Whole-word match only, case-sensitive for \"AI\"" ;
+    nav:usualMeaning "\"AID\", \"AIDS\", \"MAIL\", \"FAIR\"" .
+
+vocab:fp-algorithm a nav:FalsePositiveRule ;
+    rdfs:label "algorithm" ;
+    nav:rule "Context only" ;
+    nav:usualMeaning "Medical dosing, tax formulas, search ranking" .
+
+vocab:fp-automated-automatic a nav:FalsePositiveRule ;
+    rdfs:label "automated / automatic" ;
+    nav:rule "Context only" ;
+    nav:usualMeaning "Traffic cameras, automatic renewal, automated phone systems" .
+
+vocab:fp-bot a nav:FalsePositiveRule ;
+    rdfs:label "bot" ;
+    nav:rule "Whole-word match only" ;
+    nav:usualMeaning "Part of other words (\"bottle\", \"botanical\")" .
+
+vocab:fp-deep a nav:FalsePositiveRule ;
+    rdfs:label "deep" ;
+    nav:rule "Only \"deep learning\" and \"deepfake\" count" ;
+    nav:usualMeaning "Many uses" .
+
+vocab:fp-inference a nav:FalsePositiveRule ;
+    rdfs:label "inference" ;
+    nav:rule "Require a model term nearby" ;
+    nav:usualMeaning "Legal inference, adverse inference" .
+
+vocab:fp-learning a nav:FalsePositiveRule ;
+    rdfs:label "learning" ;
+    nav:rule "Never alone" ;
+    nav:usualMeaning "Education, \"learning disability\"" .
+
+vocab:fp-ml-llm a nav:FalsePositiveRule ;
+    rdfs:label "ML / LLM" ;
+    nav:rule "Require \"model\" or \"system\" beside it" ;
+    nav:usualMeaning "Milliliter; Master of Laws" .
+
+vocab:fp-model a nav:FalsePositiveRule ;
+    rdfs:label "model" ;
+    nav:rule "Never alone" ;
+    nav:usualMeaning "Model legislation, model code, model year" .
+
+vocab:fp-neural a nav:FalsePositiveRule ;
+    rdfs:label "neural" ;
+    nav:rule "Require \"network\" beside it" ;
+    nav:usualMeaning "Neural data, neural tube" .
+
+vocab:fp-recognition a nav:FalsePositiveRule ;
+    rdfs:label "recognition" ;
+    nav:rule "Require \"facial\", \"voice\" or \"image\" beside it" ;
+    nav:usualMeaning "Union recognition, recognition awards" .
+
+vocab:fp-smart-intelligent a nav:FalsePositiveRule ;
+    rdfs:label "smart / intelligent" ;
+    nav:rule "Context only" ;
+    nav:usualMeaning "Smart meters, intelligent transportation systems" .
+
+vocab:fp-synthetic a nav:FalsePositiveRule ;
+    rdfs:label "synthetic" ;
+    nav:rule "Require \"media\", \"content\", \"image\", \"voice\" or \"video\" beside it" ;
+    nav:usualMeaning "Synthetic drugs, synthetic cannabinoids, synthetic turf" .
+
+vocab:fp-training a nav:FalsePositiveRule ;
+    rdfs:label "training" ;
+    nav:rule "Require \"data\" or \"model\" beside it" ;
+    nav:usualMeaning "Employee or officer training" .
+
+vocab:fp-transformer a nav:FalsePositiveRule ;
+    rdfs:label "transformer" ;
+    nav:rule "Require \"model\" beside it" ;
+    nav:usualMeaning "Electrical equipment" .
+
+vocab:frontier-developer a skos:Concept ;
+    skos:altLabel "large frontier developer"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "frontier developer"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Strong" ;
+    nav:vocabSection 5 .
+
+vocab:frontier-model a skos:Concept ;
+    skos:altLabel "frontier AI model"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "frontier model"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 5 .
+
+vocab:gait-recognition a skos:Concept ;
+    skos:altLabel "iris recognition"@en,
+        "voice recognition"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "gait recognition"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 7 .
+
+vocab:general-purpose-ai-model a skos:Concept ;
+    skos:altLabel "general-purpose AI system"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "general-purpose AI model"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 5 .
+
+vocab:generative-ai-system a skos:Concept ;
+    skos:altLabel "generative model"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "generative AI system"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 3 .
+
+vocab:generative-artificial-intelligence a skos:Concept ;
+    skos:altLabel "GenAI"@en,
+        "generative AI"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "generative artificial intelligence"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 3 .
+
+vocab:high-risk-artificial-intelligence-system a skos:Concept ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "high-risk artificial intelligence system"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 4 .
+
+vocab:human-like a skos:Concept ;
+    skos:altLabel "anthropomorphic"@en,
+        "emotional dependency"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "human-like"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 6 .
+
+vocab:human-review a skos:Concept ;
+    skos:altLabel "human in the loop"@en,
+        "human oversight"@en,
+        "meaningful human review"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "human review"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:impact-assessment a skos:Concept ;
+    skos:altLabel "algorithmic impact assessment"@en,
+        "risk assessment"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "impact assessment"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:inference a skos:Concept ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "inference"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Watch" ;
+    nav:vocabSection 2 .
+
+vocab:intelligent-system a skos:Concept ;
+    skos:altLabel "intelligent technology"@en ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "intelligent system"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 1 .
+
+vocab:kill-switch a skos:Concept ;
+    skos:altLabel "full shutdown capability"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "kill switch"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 5 .
+
+vocab:language-model a skos:Concept ;
+    skos:altLabel "foundation language model"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "language model"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 2 .
+
+vocab:large-developer a skos:Concept ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "large developer"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 5 .
+
+vocab:large-language-model a skos:Concept ;
+    skos:altLabel "LLM"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "large language model"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 2 .
+
+vocab:likeness a skos:Concept ;
+    skos:altLabel "image of an individual"@en,
+        "voice"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "likeness"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 3 .
+
+vocab:machine-intelligence a skos:Concept ;
+    skos:exactMatch vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "machine intelligence"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 1 .
+
+vocab:machine-learning a skos:Concept ;
+    skos:altLabel "ML"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "machine learning"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 2 .
+
+vocab:manipulated-media a skos:Concept ;
+    skos:altLabel "altered media"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "manipulated media"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 3 .
+
+vocab:materially-deceptive-media a skos:Concept ;
+    skos:altLabel "deceptive and fraudulent deepfake"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "materially deceptive media"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 3 .
+
+vocab:mental-health-chatbot a skos:Concept ;
+    skos:altLabel "AI therapist"@en,
+        "AI therapy"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "mental health chatbot"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 6 .
+
+vocab:model-weights a skos:Concept ;
+    skos:altLabel "parameters"@en,
+        "training run"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "model weights"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 2 .
+
+vocab:multimodal-model a skos:Concept ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "multimodal model"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 2 .
+
+vocab:natural-language-processing a skos:Concept ;
+    skos:altLabel "NLP"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "natural language processing"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 2 .
+
+vocab:neural-data a skos:Concept ;
+    skos:altLabel "neurotechnology"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "neural data"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Watch" ;
+    nav:vocabSection 7 .
+
+vocab:neural-network a skos:Concept ;
+    skos:altLabel "artificial neural network"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "neural network"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 2 .
+
+vocab:notice a skos:Concept ;
+    skos:altLabel "clear and conspicuous"@en,
+        "disclosure"@en,
+        "labeling"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "notice"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:opt-out a skos:Concept ;
+    skos:altLabel "adverse action notice"@en,
+        "right to appeal"@en,
+        "right to correct"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "opt out"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:predictive-policing a skos:Concept ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "predictive policing"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 7 .
+
+vocab:preemption a skos:Concept ;
+    skos:altLabel "moratorium on state AI laws"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "preemption"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:procurement-of-ai a skos:Concept ;
+    skos:altLabel "acquisition of AI systems"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "procurement of AI"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:profiling a skos:Concept ;
+    skos:altLabel "automated profiling"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "profiling"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 4 .
+
+vocab:provenance-data a skos:Concept ;
+    skos:altLabel "content credentials"@en,
+        "content provenance"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "provenance data"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 3 .
+
+vocab:recommendation-system a skos:Concept ;
+    skos:altLabel "addictive feed"@en,
+        "recommender algorithm"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "recommendation system"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 4 .
+
+vocab:red-teaming a skos:Concept ;
+    skos:altLabel "adversarial testing"@en,
+        "model evaluation"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "red-teaming"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 5 .
+
+vocab:regulatory-sandbox a skos:Concept ;
+    skos:altLabel "innovation office"@en,
+        "pilot program"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "regulatory sandbox"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:reinforcement-learning a skos:Concept ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "reinforcement learning"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 2 .
+
+vocab:rent-setting-algorithm a skos:Concept ;
+    skos:altLabel "algorithmic rent-setting"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "rent-setting algorithm"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 4 .
+
+vocab:risk-management-policy a skos:Concept ;
+    skos:altLabel "AI governance program"@en,
+        "risk management program"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "risk management policy"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 8 .
+
+vocab:robot a skos:Concept ;
+    skos:altLabel "humanoid robot"@en,
+        "robotics"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "robot"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 7 .
+
+vocab:scoring a skos:Concept ;
+    skos:altLabel "risk assessment instrument"@en,
+        "risk score"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "scoring"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 4 .
+
+vocab:simulated a skos:Concept ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "simulated"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Context" ;
+    nav:vocabSection 3 .
+
+vocab:speech-recognition a skos:Concept ;
+    skos:altLabel "voice recognition"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "speech recognition"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 2 .
+
+vocab:synthetic-image a skos:Concept ;
+    skos:altLabel "synthetic audio"@en,
+        "synthetic video"@en,
+        "synthetic voice"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "synthetic image"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 3 .
+
+vocab:synthetic-media a skos:Concept ;
+    skos:altLabel "synthetic content"@en,
+        "synthetic digital content"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "synthetic media"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 3 .
+
+vocab:synthetic-political-advertisement a skos:Concept ;
+    skos:altLabel "AI-generated political ad"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "synthetic political advertisement"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 3 .
+
+vocab:training-data a skos:Concept ;
+    skos:altLabel "training dataset"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "training data"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 2 .
+
+vocab:transformer-model a skos:Concept ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "transformer model"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 2 .
+
+vocab:unmanned-aircraft-with-autonomous-capability a skos:Concept ;
+    skos:altLabel "autonomous drone"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "unmanned aircraft with autonomous capability"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 7 .
+
+vocab:virtual-assistant a skos:Concept ;
+    skos:altLabel "digital assistant"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "virtual assistant"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 6 .
+
+vocab:voice-clone a skos:Concept ;
+    skos:altLabel "cloned voice"@en,
+        "voice cloning"@en ;
+    skos:broader vocab:artificial-intelligence ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "voice clone"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 3 .
+
+vocab:watermark a skos:Concept ;
+    skos:altLabel "latent disclosure"@en,
+        "manifest disclosure"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "watermark"@en ;
+    skos:related vocab:artificial-intelligence ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 3 .
+
+vocab:algorithm a skos:Concept ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "algorithm"@en ;
+    nav:signal "Context" ;
+    nav:vocabSection 4 .
+
+vocab:algorithmic-decision-making a skos:Concept ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "algorithmic decision-making"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 4 .
+
+vocab:algorithmic-system a skos:Concept ;
+    skos:altLabel "algorithmic tool"@en,
+        "covered algorithm"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "algorithmic system"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 4 .
+
+vocab:automated-decision-making a skos:Concept ;
+    skos:altLabel "automated processing"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "automated decision-making"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 4 .
+
+vocab:automated-decision-making-technology a skos:Concept ;
+    skos:altLabel "ADMT"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "automated decision-making technology"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 4 .
+
+vocab:automated-decision-system a skos:Concept ;
+    skos:altLabel "ADS"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "automated decision system"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 4 .
+
+vocab:automated-decision-tool a skos:Concept ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "automated decision tool"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 4 .
+
+vocab:automated-employment-decision-tool a skos:Concept ;
+    skos:altLabel "AEDT"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "automated employment decision tool"@en ;
+    nav:signal "Strong" ;
+    nav:vocabSection 4 .
+
+vocab:bot a skos:Concept ;
+    skos:altLabel "automated online account"@en,
+        "social bot"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "bot"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 6 .
+
+vocab:data-analytics a skos:Concept ;
+    skos:altLabel "big data"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "data analytics"@en ;
+    nav:signal "Context" ;
+    nav:vocabSection 2 .
+
+vocab:decision-support-tool a skos:Concept ;
+    skos:altLabel "clinical decision support"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "decision support tool"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 4 .
+
+vocab:emerging-technology a skos:Concept ;
+    skos:altLabel "advanced technology"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "emerging technology"@en ;
+    nav:signal "Context" ;
+    nav:vocabSection 1 .
+
+vocab:expert-system a skos:Concept ;
+    skos:altLabel "rules-based system"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "expert system"@en ;
+    nav:signal "Context" ;
+    nav:vocabSection 2 .
+
+vocab:intelligent-agent a skos:Concept ;
+    skos:altLabel "electronic agent"@en,
+        "software agent"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "intelligent agent"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 6 .
+
+vocab:predictive-model a skos:Concept ;
+    skos:altLabel "predictive analytics"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "predictive model"@en ;
+    nav:signal "Moderate" ;
+    nav:vocabSection 2 .
+
+vocab:statistical-model a skos:Concept ;
+    skos:altLabel "statistical modeling"@en ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "statistical model"@en ;
+    nav:signal "Context" ;
+    nav:vocabSection 2 .
+
+vocab:artificial-intelligence a skos:Concept ;
+    skos:altLabel "A.I"@en,
+        "AI"@en,
+        "AI application"@en,
+        "AI model"@en,
+        "AI product"@en,
+        "AI service"@en,
+        "AI software"@en,
+        "AI system"@en,
+        "AI technology"@en,
+        "AI tool"@en,
+        "AI-assisted"@en,
+        "AI-based"@en,
+        "AI-driven"@en,
+        "AI-enabled"@en,
+        "AI-generated"@en,
+        "AI-powered"@en,
+        "artificial intelligence model"@en,
+        "artificial intelligence system"@en,
+        "artificial intelligence technology"@en,
+        "artificial intelligence tool"@en,
+        "augmented intelligence"@en,
+        "cognitive computing"@en,
+        "cognitive technology"@en,
+        "computational intelligence"@en,
+        "intelligent system"@en,
+        "intelligent technology"@en,
+        "machine intelligence"@en ;
+    skos:broader vocab:algorithm,
+        vocab:algorithmic-decision-making,
+        vocab:algorithmic-system,
+        vocab:automated-decision-making,
+        vocab:automated-decision-making-technology,
+        vocab:automated-decision-system,
+        vocab:automated-decision-tool,
+        vocab:automated-employment-decision-tool,
+        vocab:bot,
+        vocab:data-analytics,
+        vocab:decision-support-tool,
+        vocab:emerging-technology,
+        vocab:expert-system,
+        vocab:intelligent-agent,
+        vocab:predictive-model,
+        vocab:statistical-model ;
+    skos:inScheme vocab:scheme ;
+    skos:prefLabel "artificial intelligence"@en ;
+    skos:topConceptOf vocab:scheme ;
+    nav:signal "Strong" .
+
+vocab:scheme a skos:ConceptScheme ;
+    rdfs:label "AI search vocabulary" ;
+    owl:versionInfo "vocab 0.1.0" .
+

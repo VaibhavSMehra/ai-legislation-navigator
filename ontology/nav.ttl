@@ -1,0 +1,132 @@
+# AI Legislation Navigator core ontology. Placeholder until Don's ontology lands; swap this
+# file and update the SPARQL templates' tests to see what changes. Six models, one file.
+@prefix nav:  <https://example.org/ailn/nav#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/ailn/nav> a owl:Ontology ;
+    rdfs:label "AI Legislation Navigator core ontology (vertical slice)" ;
+    owl:versionInfo "nav 0.1.0" .
+
+# 1. Legislative process ----------------------------------------------------------------
+nav:Bill        a owl:Class ; rdfs:label "Bill or resolution" .
+nav:BillVersion a owl:Class ; rdfs:label "Text version of a bill" .
+nav:Provision   a owl:Class ; rdfs:label "Provision (section) of a bill version" .
+nav:Legislator  a owl:Class ; rdfs:label "Sponsor or cosponsor" .
+nav:Committee   a owl:Class ; rdfs:label "Committee" .
+nav:hasVersion   a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:BillVersion .
+nav:hasProvision a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:Provision .
+nav:inVersion    a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:BillVersion .
+nav:sponsoredBy  a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:Legislator .
+nav:referredTo   a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:Committee .
+nav:companionOf  a owl:SymmetricProperty ; rdfs:domain nav:Bill ; rdfs:range nav:Bill .
+nav:session        a owl:DatatypeProperty ; rdfs:comment "Session ID, e.g. 119 for the 119th Congress" .
+nav:chamber        a owl:DatatypeProperty .
+nav:billType       a owl:DatatypeProperty .
+nav:billNumber     a owl:DatatypeProperty .
+nav:versionCode    a owl:DatatypeProperty .
+nav:introducedDate a owl:DatatypeProperty ; rdfs:range xsd:date .
+nav:introducedMonth a owl:DatatypeProperty ; rdfs:comment "YYYY-MM, for trend queries" .
+nav:latestAction   a owl:DatatypeProperty .
+nav:latestActionDate a owl:DatatypeProperty ; rdfs:range xsd:date .
+nav:title          a owl:DatatypeProperty .
+nav:heading        a owl:DatatypeProperty .
+nav:sectionLabel   a owl:DatatypeProperty .
+nav:text           a owl:DatatypeProperty .
+nav:sourceURL      a owl:DatatypeProperty .
+nav:retrievedAt    a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+nav:contentHash    a owl:DatatypeProperty .
+nav:nodeId         a owl:DatatypeProperty ; rdfs:comment "Stable namespaced ID, cited as [cite:<nodeId>]" .
+
+# 2. Legal norm --------------------------------------------------------------------------
+nav:TopicAssignment a owl:Class ; rdfs:label "A taxonomy code assigned to a provision" .
+nav:DeonticTag      a owl:Class ; rdfs:label "Legal-effect (deontic) cue in a provision" .
+nav:Actor           a owl:Class ; rdfs:label "Actor named in a provision" .
+nav:RegulatedConcept a owl:Class ; rdfs:label "What a provision regulates" .
+nav:Span            a owl:Class ; rdfs:label "Character span of a provision's text" .
+nav:AAACode         a owl:Class ; rdfs:label "Code in AAA's AI legislation taxonomy" .
+nav:hasTopic        a owl:ObjectProperty ; rdfs:range nav:AAACode ; rdfs:comment "Accepted topic" .
+nav:hasPendingTopic a owl:ObjectProperty ; rdfs:range nav:AAACode ; rdfs:comment "Topic awaiting review" .
+nav:headlineTopic   a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:AAACode .
+nav:assignment      a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:TopicAssignment .
+nav:topic           a owl:ObjectProperty ; rdfs:domain nav:TopicAssignment ; rdfs:range nav:AAACode .
+nav:status          a owl:DatatypeProperty ; rdfs:comment "accepted | pending_review | rejected" .
+nav:confidence      a owl:DatatypeProperty .
+nav:legalEffect     a owl:DatatypeProperty .
+nav:model           a owl:DatatypeProperty .
+nav:hasDeonticTag   a owl:ObjectProperty ; rdfs:range nav:DeonticTag .
+nav:deonticForce    a owl:DatatypeProperty ; rdfs:comment "obligative, restrictive, generative, extinctive, constraintive, clarificative, non_binding, amendatory" .
+nav:cueWord         a owl:DatatypeProperty .
+nav:hasActor        a owl:ObjectProperty ; rdfs:range nav:Actor .
+nav:actorRole       a owl:DatatypeProperty ; rdfs:comment "regulated | regulator | beneficiary | other" .
+nav:regulates       a owl:ObjectProperty ; rdfs:range nav:RegulatedConcept .
+nav:mentionsConcept a owl:ObjectProperty ; rdfs:comment "Search-vocabulary concept found by the matcher" .
+nav:sameConceptAs   a owl:ObjectProperty ; rdfs:comment "Links an extracted concept to a vocabulary concept" .
+nav:ConceptMention  a owl:Class ; rdfs:label "A counted vocabulary match in a provision" .
+nav:hasConceptMention a owl:ObjectProperty ; rdfs:range nav:ConceptMention .
+nav:concept         a owl:ObjectProperty ; rdfs:domain nav:ConceptMention .
+nav:claimedQuote    a owl:DatatypeProperty ; rdfs:comment "Model quote that was not found verbatim" .
+nav:sourceSpan      a owl:ObjectProperty ; rdfs:range nav:Span .
+nav:startOffset     a owl:DatatypeProperty ; rdfs:range xsd:integer .
+nav:endOffset       a owl:DatatypeProperty ; rdfs:range xsd:integer .
+nav:quote           a owl:DatatypeProperty .
+nav:inProvision     a owl:ObjectProperty ; rdfs:domain nav:Span ; rdfs:range nav:Provision .
+
+# Codes and search vocabulary (instances in aaa_codes.ttl and vocab.ttl)
+nav:Cluster a owl:Class ; rdfs:subClassOf nav:AAACode .
+nav:Topic a owl:Class ; rdfs:subClassOf nav:AAACode .
+nav:OtherCode a owl:Class ; rdfs:subClassOf nav:AAACode ; rdfs:comment "X99: fits the cluster, no topic" .
+nav:WatchlistTheme a owl:Class ; rdfs:subClassOf nav:AAACode .
+nav:includes a owl:DatatypeProperty . nav:boundary a owl:DatatypeProperty . nav:promotionTrigger a owl:DatatypeProperty .
+nav:signal a owl:DatatypeProperty ; rdfs:comment "Strong | Moderate | Context | Watch" .
+nav:vocabSection a owl:DatatypeProperty .
+nav:FalsePositiveRule a owl:Class . nav:usualMeaning a owl:DatatypeProperty . nav:rule a owl:DatatypeProperty .
+nav:ArbitrationImpactTerm a owl:Class ; rdfs:comment "Changes how a dispute is arbitrated (vocabulary section 10)" .
+nav:impactGroup a owl:DatatypeProperty . nav:arbitrationImpact a owl:DatatypeProperty . nav:whyItMatters a owl:DatatypeProperty .
+nav:signalsCode a owl:ObjectProperty ; rdfs:range nav:AAACode .
+
+# 3. Jurisdiction and authority ----------------------------------------------------------
+nav:Jurisdiction    a owl:Class ; rdfs:label "Jurisdiction (US-federal, later US-CA, ...)" .
+nav:hasJurisdiction a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:Jurisdiction .
+nav:jurisdictionCode a owl:DatatypeProperty .
+nav:jurisdictionLevel a owl:DatatypeProperty ; rdfs:comment "federal | state" .
+nav:actsAsAuthority a owl:ObjectProperty ; rdfs:domain nav:Actor ; rdfs:range nav:Jurisdiction ;
+    rdfs:comment "An actor that exercises public authority (agency, attorney general)" .
+
+# 4. Interpretation -----------------------------------------------------------------------
+nav:onBoundary  a owl:DatatypeProperty ; rdfs:range xsd:boolean ;
+    rdfs:comment "Provision in the competing-interpretations set or review queue" .
+nav:boundaryReason a owl:DatatypeProperty .
+nav:Reading     a owl:Class ; rdfs:label "Candidate reading of a provision (placeholder, not TORF)" .
+nav:hasReading  a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:Reading .
+nav:readingLabel a owl:DatatypeProperty .
+nav:readingText a owl:DatatypeProperty .
+nav:ReviewDecision a owl:Class ; rdfs:label "A reviewer's decision on a provision's readings or labels" .
+nav:decidesOn   a owl:ObjectProperty ; rdfs:range nav:Provision .
+nav:chosenReading a owl:ObjectProperty ; rdfs:range nav:Reading .
+nav:decision    a owl:DatatypeProperty ; rdfs:comment "chosen | ambiguous | accept_topic | reject_topic" .
+nav:rationale   a owl:DatatypeProperty .
+nav:reviewer    a owl:DatatypeProperty .
+nav:decidedAt   a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+nav:decidedTopic a owl:ObjectProperty ; rdfs:range nav:AAACode .
+
+# 5. User context ----------------------------------------------------------------------
+nav:UserContext a owl:Class ; rdfs:label "Who is asking and why" .
+nav:userRole    a owl:DatatypeProperty ; rdfs:comment "e.g. AAA legal team, arbitrator, researcher" .
+nav:Question    a owl:Class .
+nav:askedIn     a owl:ObjectProperty ; rdfs:domain nav:Question ; rdfs:range nav:UserContext .
+nav:questionText a owl:DatatypeProperty .
+
+# 6. Request type ------------------------------------------------------------------------
+nav:RequestType a owl:Class .
+nav:Lookup      a nav:RequestType ; rdfs:label "Lookup: which bills or provisions address a subject" .
+nav:Comparison  a nav:RequestType ; rdfs:label "Comparison: how bills differ on a subject" .
+nav:Trend       a nav:RequestType ; rdfs:label "Trend: activity on a subject by month introduced" .
+nav:requestType a owl:ObjectProperty ; rdfs:domain nav:Question ; rdfs:range nav:RequestType .
+nav:subject     a owl:DatatypeProperty .
+nav:jurisdictionFilter a owl:DatatypeProperty .
+nav:statusFilter a owl:DatatypeProperty .
+nav:window      a owl:DatatypeProperty .

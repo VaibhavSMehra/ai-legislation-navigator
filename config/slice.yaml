@@ -6,6 +6,7 @@ jurisdictions:
   US-federal:
     id_prefix: us-fed
     label: U.S. federal
+    level: federal
     session_label: "{session}th Congress"
 
 # Step 0a: AI bills that address arbitration or dispute resolution, from

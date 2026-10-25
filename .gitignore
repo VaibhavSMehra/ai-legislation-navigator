@@ -47,3 +47,8 @@ data/cache/
 # Vertical slice: generated from the confidential taxonomy or carrying its labels
 data/codebook.txt
 data/bills/
+
+# Generated from the confidential taxonomy
+ontology/aaa_codes.ttl
+# Reviewer decisions (local)
+data/review/

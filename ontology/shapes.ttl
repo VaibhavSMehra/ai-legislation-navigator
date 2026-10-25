@@ -1,0 +1,41 @@
+# SHACL validation rules for the vertical-slice knowledge graph.
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix nav:  <https://example.org/ailn/nav#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/ailn/shapes> a owl:Ontology ; owl:versionInfo "shapes 0.1.0" .
+
+nav:BillShape a sh:NodeShape ;
+    sh:targetClass nav:Bill ;
+    sh:property [ sh:path nav:headlineTopic ; sh:minCount 1 ; sh:maxCount 3 ; sh:class nav:AAACode ;
+                  sh:message "A bill needs 1-3 headline topics, each an AAA code" ] ;
+    sh:property [ sh:path nav:hasJurisdiction ; sh:minCount 1 ; sh:class nav:Jurisdiction ] ;
+    sh:property [ sh:path nav:nodeId ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path nav:session ; sh:minCount 1 ] .
+
+nav:ProvisionShape a sh:NodeShape ;
+    sh:targetClass nav:Provision ;
+    sh:property [ sh:path nav:sourceSpan ; sh:minCount 1 ; sh:class nav:Span ;
+                  sh:message "Every provision needs a sourceSpan" ] ;
+    sh:property [ sh:path nav:inVersion ; sh:minCount 1 ] ;
+    sh:property [ sh:path nav:hasTopic ; sh:class nav:AAACode ; sh:message "Every tag must be an AAA code" ] ;
+    sh:property [ sh:path nav:hasPendingTopic ; sh:class nav:AAACode ; sh:message "Every tag must be an AAA code" ] .
+
+nav:TopicAssignmentShape a sh:NodeShape ;
+    sh:targetClass nav:TopicAssignment ;
+    sh:property [ sh:path nav:topic ; sh:minCount 1 ; sh:maxCount 1 ; sh:class nav:AAACode ;
+                  sh:message "Every tag must be an AAA code" ] ;
+    sh:property [ sh:path nav:sourceSpan ; sh:minCount 1 ; sh:class nav:Span ] ;
+    sh:property [ sh:path nav:status ; sh:minCount 1 ; sh:in ( "accepted" "pending_review" "rejected" ) ] .
+
+nav:ClaimShape a sh:NodeShape ;
+    sh:targetClass nav:DeonticTag, nav:ConceptMention, nav:Actor, nav:RegulatedConcept ;
+    sh:property [ sh:path nav:sourceSpan ; sh:minCount 1 ; sh:class nav:Span ;
+                  sh:message "Every extracted claim keeps a sourceSpan" ] .
+
+nav:SpanShape a sh:NodeShape ;
+    sh:targetClass nav:Span ;
+    sh:property [ sh:path nav:startOffset ; sh:minCount 1 ; sh:datatype xsd:integer ] ;
+    sh:property [ sh:path nav:endOffset ; sh:minCount 1 ; sh:datatype xsd:integer ] ;
+    sh:property [ sh:path nav:inProvision ; sh:minCount 1 ; sh:class nav:Provision ] .
