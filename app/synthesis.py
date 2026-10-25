@@ -1,0 +1,74 @@
+"""Templated answers (provider "none"): one sentence per computed fact, filled from the table
+answer.ask built with pandas. Every sentence ends with [cite:<provision-id>]; a sentence that
+names several bills cites each of them.
+
+Profiles change what each sentence adds, never the facts:
+  gr      Government relations: the bill's latest action
+  legal   Legal: the provision's legal-effect cues (restricts, requires, ...)
+  tl      Thought leadership: when the bill was introduced
+"""
+
+from __future__ import annotations
+
+from navigator.slice.ontology import NAV, iri
+
+PROFILES = {"gr": "Government relations", "legal": "Legal", "tl": "Thought leadership"}
+
+
+def _codes(labels: list[dict], titles: dict[str, str]) -> str:
+    parts = []
+    for l in labels:
+        title = titles.get(l["code"], "")
+        pending = " (pending review)" if l["status"] == "pending_review" else ""
+        parts.append(f"{l['code']}{' ' + title if title else ''}{pending}")
+    return ", ".join(parts)
+
+
+def _extra(f: dict, state, profile: str) -> str:
+    g = state.graph
+    if profile == "gr" and f.get("bill_id"):
+        action = g.value(iri(f["bill_id"]), NAV.latestAction)
+        when = g.value(iri(f["bill_id"]), NAV.latestActionDate)
+        return f" Latest action{f' ({when})' if when else ''}: {str(action).rstrip('.')}" if action else ""
+    if profile == "legal" and f.get("cite"):
+        forces = sorted({str(g.value(d, NAV.deonticForce)) for d in g.objects(iri(f["cite"]), NAV.hasDeonticTag)})
+        return f" Legal-effect cues: {', '.join(forces)}" if forces else ""
+    if profile == "tl" and f.get("bill_id"):
+        month = g.value(iri(f["bill_id"]), NAV.introducedMonth)
+        return f" Introduced {month}" if month else ""
+    return ""
+
+
+def sentence(f: dict, state, profile: str, titles: dict[str, str]) -> str:
+    kind, cite = f.get("kind"), f"[cite:{f['cite']}]"
+    where = f"{f.get('bill', '')} {f.get('section', '')}".strip()
+    heading = f" ({f['heading']})" if f.get("heading") else ""
+    if kind == "trend":
+        bills = ", ".join(f"{b} [cite:{p}]" for b, p in zip(f["bills"], f["cites"]))
+        return f"{f['month']}: {f['count']} bill(s) introduced on this subject: {bills}."
+    if kind == "comparison":
+        forces = ", ".join(c["value"] for c in f.get("legal_effect", [])) or "none"
+        head = f.get("final_topic") or "none"
+        head_title = titles.get(head, "")
+        text = (f"{f['bill']} ({f.get('title', '')}) has final topic {head}{' ' + head_title if head_title else ''}; "
+                f"topics {', '.join(f.get('topics', [])) or 'none'}; legal-effect cues {forces}")
+    elif kind == "topic":
+        text = f"{where}{heading} is labeled {_codes(f.get('labels', []), titles)}"
+        if f.get("wording"):
+            text += "; it uses arbitration impact wording " + ", ".join(f'"{w["quote"]}"' for w in f["wording"])
+    elif kind == "impact":
+        w = f.get("wording", [])
+        text = (f"{where}{heading} addresses arbitration and uses "
+                + "; ".join(f'"{x["quote"]}" ({x["group"]}, {x["impact"].lower()} impact)' for x in w))
+    elif kind == "concept":
+        text = f"{where}{heading} mentions " + ", ".join(f'"{t}"' for t in f.get("terms", [])[:4])
+    else:
+        text = f.get("fact", where).rstrip(".")
+    extra = _extra(f, state, profile)
+    return f"{text}.{extra + '.' if extra else ''} {cite}"
+
+
+def narrate(facts: list[dict], state, profile: str = "legal") -> list[str]:
+    from navigator.slice.answer import code_titles
+    titles = code_titles(state.graph)
+    return [sentence(f, state, profile if profile in PROFILES else "legal", titles) for f in facts]

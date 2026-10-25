@@ -48,14 +48,19 @@ class Answer:
     rejected: list[str] = field(default_factory=list)
     citations: dict[str, dict] = field(default_factory=dict)
     readings: dict[str, list[dict]] = field(default_factory=dict)  # provision id -> readings (placeholder)
+    grid: list[dict] = field(default_factory=list)  # comparison: one row per bill, every cell cited
+    cell_citations: dict[str, dict] = field(default_factory=dict)  # provisions cited only in grid cells
+    defaults: dict = field(default_factory=dict)  # stated defaults the caller can toggle
 
 
 def code_titles(g) -> dict[str, str]:
+    """Every AAA code in the graph -> its title ("" in a codes-only public graph)."""
     out = {}
-    for c in g.subjects(RDF.type, NAV.AAACode):
-        code, title = g.value(c, SKOS.notation), g.value(c, SKOS.prefLabel)
-        if code and title:
-            out[str(code)] = str(title)
+    for cls in (NAV.AAACode, NAV.Cluster, NAV.Topic, NAV.OtherCode, NAV.WatchlistTheme):
+        for c in g.subjects(RDF.type, cls):
+            code, title = g.value(c, SKOS.notation), g.value(c, SKOS.prefLabel)
+            if code:
+                out[str(code)] = str(title or "")
     return dict(sorted(out.items()))
 
 
@@ -96,10 +101,16 @@ def subject_codes(route: dict, titles: dict[str, str]) -> list[str]:
     return [c for c, t in titles.items() if words & set(re.findall(r"[a-z]{5,}", t.lower())) and len(c) == 3]
 
 
-def ask(question: str, ctx, tasks) -> Answer:
+def ask(question: str, ctx, tasks, overrides: dict | None = None) -> Answer:
+    """`overrides` toggles stated defaults: {"status": "any" | "enacted", "labels": "all" | "accepted"}."""
     titles = code_titles(ctx.graph)
     route = tasks.route(question, "\n".join(f"{c}: {t}" for c, t in titles.items()), REQUEST_TYPES) or {}
+    overrides = overrides or {}
+    if overrides.get("status") in ("any", "enacted"):
+        route["status"] = overrides["status"]
+    labels = overrides.get("labels") if overrides.get("labels") in ("all", "accepted") else "all"
     ans = Answer(question, route)
+    ans.defaults = {"status": "enacted" if route.get("status") == "enacted" else "any", "labels": labels}
     names = yaml.safe_load((ROOT / "config" / "jurisdiction_names.yaml").read_text(encoding="utf-8"))
     search, missing = resolve_jurisdictions(route.get("jurisdictions", []), ctx.jurisdictions, names)
     ans.jurisdictions_searched = search
@@ -124,16 +135,20 @@ def ask(question: str, ctx, tasks) -> Answer:
         if len(bill_ids) < 2:
             ans.follow_up = "Which bills should I compare? Name at least two (for example, H.R. 6266 and S. 3193)."
             return ans
-        _comparison(ans, ctx, bill_ids, codes)
+        _comparison(ans, ctx, bill_ids, codes, include_pending=labels == "all")
     elif kind == "trend":
+        if not codes:  # trends are counted over topic labels, not vocabulary terms
+            ans.follow_up = "Trends are counted by topic code. Which code should I chart? (for example H05)"
+            return ans
         sessions = sorted({b["session"] for b in ctx.bills if b["jurisdiction"] in search})
         ans.notes.append(f"Window: month introduced within session(s) {', '.join(sessions)}.")
-        _trend(ans, ctx, search, sessions, codes)
+        _trend(ans, ctx, search, sessions, codes, include_pending=labels == "all")
     else:
-        _lookup(ans, ctx, search, codes, concepts, terms, enacted_only=route.get("status") == "enacted")
+        _lookup(ans, ctx, search, codes, concepts, terms, enacted_only=route.get("status") == "enacted",
+                include_pending=labels == "all")
 
     facts = ans.citations
-    sentences = tasks.narrate(question, [{"cite": k, "fact": v["fact"]} for k, v in facts.items()]) if facts else []
+    sentences = tasks.narrate(question, [{"cite": k, **v} for k, v in facts.items()]) if facts else []
     valid = set(facts) | {i for v in facts.values() for i in v.get("also", [])}
     bills = {b["bill"]: b["id"] for b in ctx.bills}
     ans.sentences, ans.rejected = verify(sentences, valid, bills)
@@ -190,9 +205,11 @@ def _bill_ids(labels: list[str], ctx) -> list[str]:
     return [by[norm(l)] for l in labels if norm(l) in by]
 
 
-def _lookup(ans: Answer, ctx, search, codes, concepts, terms: pd.DataFrame, enacted_only: bool) -> None:
+def _lookup(ans: Answer, ctx, search, codes, concepts, terms: pd.DataFrame, enacted_only: bool,
+            include_pending: bool = True) -> None:
     info = {str(t.term): t for t in terms.itertuples(index=False)}
-    df = Q.lookup(ctx.graph, search, topics=codes, concepts=concepts, impact_terms=list(info))
+    df = Q.lookup(ctx.graph, search, topics=codes, concepts=concepts, impact_terms=list(info),
+                  include_pending=include_pending)
     if enacted_only and not df.empty:
         enacted = {str(ctx.graph.value(iri(b), RDFS.label)) for b in df.billId.unique()
                    if "Became Public Law" in str(ctx.graph.value(iri(b), NAV.latestAction) or "")}
@@ -209,8 +226,12 @@ def _lookup(ans: Answer, ctx, search, codes, concepts, terms: pd.DataFrame, enac
             for c, s, conf in grp[["code", "status", "confidence"]].drop_duplicates().itertuples(index=False))
         quote = r.quote if len(r.quote) < 400 else r.quote[:400] + "…"
         ans.citations[pid] = {"fact": f"{r.billLabel} {r.section} ({r.heading}) is labeled {labs}. Text: \"{quote}\"",
-                              "bill": r.billLabel, "section": r.section, "url": r.url, "quote": r.quote,
-                              "start": int(r.start), "end": int(r.end), "on_boundary": bool(r.onBoundary)}
+                              "bill": r.billLabel, "bill_id": r.billId, "section": r.section, "heading": r.heading,
+                              "url": r.url, "quote": r.quote, "start": int(r.start), "end": int(r.end),
+                              "on_boundary": bool(r.onBoundary), "kind": "topic",
+                              "labels": [{"code": str(c).rsplit("/", 1)[1], "status": st, "confidence": conf}
+                                         for c, st, conf in grp[["code", "status", "confidence"]].drop_duplicates()
+                                         .itertuples(index=False)]}
         if bool(r.onBoundary):
             ans.readings[pid] = _readings(ctx, pid)
     _impact_facts(ans, ctx, df[df.matchedBy == "impact"] if not df.empty else df, info)
@@ -219,8 +240,10 @@ def _lookup(ans: Answer, ctx, search, codes, concepts, terms: pd.DataFrame, enac
         for pid, grp in concept_rows.groupby("provId", sort=False):
             r = grp.iloc[0]
             ans.citations[pid] = {"fact": f"{r.billLabel} {r.section} ({r.heading}) mentions \"{r.quote}\".",
-                                  "bill": r.billLabel, "section": r.section, "url": r.url, "quote": r.quote,
-                                  "start": int(r.start), "end": int(r.end), "on_boundary": bool(r.onBoundary)}
+                                  "bill": r.billLabel, "bill_id": r.billId, "section": r.section, "heading": r.heading,
+                                  "url": r.url, "quote": r.quote, "start": int(r.start), "end": int(r.end),
+                                  "on_boundary": bool(r.onBoundary), "kind": "concept",
+                                  "terms": sorted(set(grp["quote"]))}
 
 
 def _impact_facts(ans: Answer, ctx, rows: pd.DataFrame, info: dict) -> None:
@@ -233,16 +256,20 @@ def _impact_facts(ans: Answer, ctx, rows: pd.DataFrame, info: dict) -> None:
         r, used = grp.iloc[0], []
         for c, quote in grp[["concept", "quote"]].itertuples(index=False):
             t = info[str(c)]
-            if all(u[0] != t.label for u in used):
-                used.append((t.label, f'"{quote}" ({t.group}, {t.impact} impact: {t.why})'))
-        wording = "; ".join(u[1] for u in used[:3])
+            if all(u["term"] != t.label for u in used):
+                used.append({"term": t.label, "quote": quote, "group": str(t.group), "impact": str(t.impact),
+                             "why": str(t.why)})
+        used = used[:3]
+        wording = "; ".join(f'"{u["quote"]}" ({u["group"]}, {u["impact"]} impact: {u["why"]})' for u in used)
         if pid in ans.citations:  # already cited for a topic: add the wording to that fact
             ans.citations[pid]["fact"] += f" Arbitration impact wording: {wording}."
+            ans.citations[pid]["wording"] = used
             continue
         ans.citations[pid] = {"fact": f"{r.billLabel} {r.section} ({r.heading}) addresses arbitration and uses "
                                       f"arbitration impact wording: {wording}.",
-                              "bill": r.billLabel, "section": r.section, "url": r.url, "quote": r.quote,
-                              "start": int(r.start), "end": int(r.end), "on_boundary": bool(r.onBoundary)}
+                              "bill": r.billLabel, "bill_id": r.billId, "section": r.section, "heading": r.heading,
+                              "url": r.url, "quote": r.quote, "start": int(r.start), "end": int(r.end),
+                              "on_boundary": bool(r.onBoundary), "kind": "impact", "wording": used}
         if bool(r.onBoundary):
             ans.readings[pid] = _readings(ctx, pid)
 
@@ -255,28 +282,71 @@ def _readings(ctx, prov_id: str) -> list[dict]:
     return sorted(out, key=lambda r: r["label"])
 
 
-def _comparison(ans: Answer, ctx, bill_ids, codes) -> None:
+def _prov_meta(ctx, pid: str) -> dict:
+    """Citation fields for a provision cited without a specific span (opening words of the section)."""
+    g, p = ctx.graph, iri(pid)
+    bill = g.value(p, NAV.partOf) or next(g.subjects(NAV.hasProvision, p), None)
+    text = str(g.value(p, NAV.text) or "")
+    end = min(len(text), 300)
+    boundary = g.value(p, NAV.onBoundary)
+    return {"bill": str(g.value(bill, RDFS.label)), "bill_id": str(g.value(bill, NAV.nodeId)),
+            "section": str(g.value(p, NAV.sectionLabel)), "heading": str(g.value(p, NAV.heading) or ""),
+            "url": str(g.value(bill, NAV.sourceURL) or ""), "quote": text[:end], "start": 0, "end": end,
+            "on_boundary": bool(boundary.toPython()) if boundary is not None else False}
+
+
+def _comparison(ans: Answer, ctx, bill_ids, codes, include_pending: bool = True) -> None:
+    """One fact per bill (cited to the provision carrying its final topic) and a grid whose every
+    cell is cited to the provision it came from."""
     df = Q.comparison(ctx.graph, bill_ids)
+    if not include_pending and not df.empty:
+        df = df[(df.kind != "topic") | (df.status == "accepted")]
     ans.table = df
     titles = code_titles(ctx.graph)
-    for bid, grp in df.groupby("billId", sort=False):
-        topics = sorted({str(v).rsplit("/", 1)[1] for v in grp[grp.kind == "topic"].value})
-        forces = grp[grp.kind == "deontic"].value.value_counts().to_dict()
+    code = lambda v: str(v).rsplit("/", 1)[1]  # noqa: E731
+    for bid in bill_ids:
+        grp = df[df.billId == bid]
+        if grp.empty:
+            continue
+        label, title = grp.billLabel.iloc[0], grp.title.iloc[0]
+        topics = grp[grp.kind == "topic"]
         head = grp.headline.dropna()
-        h = str(head.iloc[0]).rsplit("/", 1)[1] if not head.empty else "none"
-        ans.citations[bid] = {"fact": f"{grp.billLabel.iloc[0]} ({grp.title.iloc[0]}): final topic {h} "
-                                      f"{titles.get(h, '')}; topics {', '.join(topics) or 'none'}; legal-effect cues "
-                                      f"{', '.join(f'{k} {v}' for k, v in forces.items()) or 'none'}.",
-                              "bill": grp.billLabel.iloc[0]}
+        h = code(head.iloc[0]) if not head.empty else ""
+        h_rows = topics[topics.value.map(code) == h] if h else topics.iloc[0:0]
+        cite = (h_rows if not h_rows.empty else topics if not topics.empty else grp).provId.iloc[0]
+        cells = {"final_topic": [{"value": h or "none", "cite": cite}],
+                 "topics": [{"value": c, "cite": t.provId.iloc[0]}
+                            for c, t in sorted(topics.groupby(topics.value.map(code)), key=lambda kv: kv[0])],
+                 "legal_effect": [], "actors": []}
+        deontic = grp[grp.kind == "deontic"]
+        for force, d in sorted(deontic.groupby("value"), key=lambda kv: -len(kv[1])):
+            cells["legal_effect"].append({"value": f"{force} ×{len(d)}", "cite": d.provId.iloc[0]})
+        actors = grp[grp.kind == "actor"].drop_duplicates("value")
+        cells["actors"] = [{"value": a.value, "cite": a.provId} for a in actors.head(6).itertuples(index=False)]
+        topic_list = ", ".join(sorted(topics.value.map(code).unique())) or "none"
+        forces = ", ".join(c["value"] for c in cells["legal_effect"]) or "none"
+        ans.citations[cite] = {**_prov_meta(ctx, cite), "kind": "comparison", "title": title, "final_topic": h,
+                               "topics": sorted(topics.value.map(code).unique()), "legal_effect": cells["legal_effect"],
+                               "fact": f"{label} ({title}): final topic {h or 'none'} {titles.get(h, '')}".rstrip()
+                                       + f"; topics {topic_list}; legal-effect cues {forces}."}
+        ans.grid.append({"bill": label, "bill_id": bid, "title": title, "cells": cells})
+        for cell in (c for cs in cells.values() for c in cs):
+            if cell["cite"] not in ans.citations:
+                ans.cell_citations.setdefault(cell["cite"], _prov_meta(ctx, cell["cite"]))
 
 
-def _trend(ans: Answer, ctx, search, sessions, codes) -> None:
-    df = Q.trend(ctx.graph, search, sessions, codes)
+def _trend(ans: Answer, ctx, search, sessions, codes, include_pending: bool = True) -> None:
+    """One fact per month, cited to one provision of each bill introduced that month."""
+    df = Q.trend(ctx.graph, search, sessions, codes, include_pending=include_pending)
     ans.table = df
-    labels = {b["id"]: b["bill"] for b in ctx.bills}
     for row in df.itertuples(index=False):
-        ids = sorted(str(row.billIds).split())
-        # Cite the month's first bill; the fact names all of them (each is a citable node too).
-        ans.citations[ids[0]] = {"fact": f"{row.month}: {row.bills} bill(s) introduced with these topics "
-                                         f"({', '.join(labels.get(i, i) for i in ids)}).",
-                                 "bill": labels.get(ids[0], ids[0]), "also": ids[1:]}
+        first = {}
+        for pair in sorted(str(row.provIds).split()):
+            bid, pid = pair.split("|", 1)
+            first.setdefault(bid, pid)
+        provs = [first[b] for b in sorted(first)]
+        labels = [_prov_meta(ctx, p)["bill"] for p in provs]
+        ans.citations[provs[0]] = {**_prov_meta(ctx, provs[0]), "kind": "trend", "month": row.month,
+                                   "count": int(row.bills), "bills": labels, "cites": provs, "also": provs[1:],
+                                   "fact": f"{row.month}: {row.bills} bill(s) introduced with these topics "
+                                           f"({', '.join(labels)})."}

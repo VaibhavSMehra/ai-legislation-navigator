@@ -127,10 +127,23 @@ def test_missing_slots_get_one_follow_up_question(ctx):
 def test_comparison_and_trend_produce_cited_facts(ctx):
     cmp_ = A.ask("Compare H.R. 6266 and S. 3193", ctx,
                  FakeTasks(route(type="comparison", bills=["H.R. 6266", "S. 3193"])))
-    assert set(cmp_.citations) == {"us-fed/119/hr/6266", "us-fed/119/s/3193"}
+    assert {c["bill_id"] for c in cmp_.citations.values()} == {"us-fed/119/hr/6266", "us-fed/119/s/3193"}
+    assert all("/sec-" in k for k in cmp_.citations)  # cited to provisions, not bills
+    assert [r["bill"] for r in cmp_.grid] == ["H.R. 6266", "S. 3193"]
+    cells = [c for r in cmp_.grid for cs in r["cells"].values() for c in cs]
+    assert cells and all(c["cite"] in cmp_.citations or c["cite"] in cmp_.cell_citations for c in cells)
     tr = A.ask("How has AI in public services legislation trended?", ctx, FakeTasks(route(type="trend", codes=["H"])))
-    assert tr.citations and all(k.startswith("us-fed/") for k in tr.citations)
+    assert tr.citations and all("/sec-" in k or "/div-" in k for k in tr.citations)
+    assert all(len(v["cites"]) == len(v["bills"]) for v in tr.citations.values())  # one cite per bill
     assert any("Window" in n for n in tr.notes)
+
+
+def test_toggling_labels_to_accepted_only_drops_pending_labels(ctx):
+    r = route(codes=["H05"], keywords=[])
+    allv = A.ask("Which bills address H05?", ctx, FakeTasks(dict(r)))
+    acc = A.ask("Which bills address H05?", ctx, FakeTasks(dict(r)), overrides={"labels": "accepted"})
+    assert "us-fed/119/hr/9715/sec-2" in allv.citations and allv.defaults["labels"] == "all"
+    assert "us-fed/119/hr/9715/sec-2" not in acc.citations and acc.defaults["labels"] == "accepted"
 
 
 def test_review_decision_is_written_back_as_triples(ctx, tmp_path):

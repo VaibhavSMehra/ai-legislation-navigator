@@ -1,0 +1,19 @@
+# Rule-based router (LLM_PROVIDER=none). Read by app/router.py.
+# Ships in hosted builds, so it holds bare AAA codes only: no titles or definitions.
+
+# Request type by keyword (whole words or phrases, case-insensitive). Two or more bill numbers
+# in a question also mean "comparison". Anything else is a lookup.
+request_types:
+  comparison: [compare, comparison, versus, vs, vs., difference between, differ, side by side]
+  trend: [trend, trends, trended, trending, over time, by month, per month, how has, how have]
+
+# Status words: a question with one of these defaults to enacted bills only.
+enacted: [enacted, became law, signed into law, public law, passed into law]
+
+# Subject words -> AAA codes. The search vocabulary (data/vocabulary.md) supplies the rest.
+subjects:
+  - words: [arbitration, arbitral, arbitrator, arbitrators, arbitrate, dispute resolution, mediation, adjudication]
+    codes: [H05, H06]
+
+# Two-letter state abbreviations that are also common words; never read as states.
+ambiguous_abbreviations: [IN, OR, ME, OK, HI, AS, US]

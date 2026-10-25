@@ -50,9 +50,12 @@ def pending(g: Graph) -> list[dict]:
     return out
 
 
-def decide(g: Graph, path: Path, provision: str, decision: str, rationale: str, reviewer: str,
-           reading: str | None = None, topic: str | None = None) -> str:
-    """Record one decision in the graph and append it to the decisions file. Returns its node ID."""
+def decide(g: Graph, path: Path | None, provision: str, decision: str, rationale: str, reviewer: str,
+           reading: str | None = None, topic: str | None = None, cited: list[str] | None = None,
+           at: str | None = None) -> str:
+    """Record one decision in the graph and, if `path` is given, append it to that Turtle file.
+    `cited` are provision IDs the reviewer relied on; `at` replays a saved decision's timestamp.
+    Returns the decision's node ID."""
     if decision not in DECISIONS:
         raise ValueError(f"decision must be one of {sorted(DECISIONS)}")
     if not rationale.strip():
@@ -61,7 +64,7 @@ def decide(g: Graph, path: Path, provision: str, decision: str, rationale: str, 
         raise ValueError("choose reading A or B")
     if decision in ("accept_topic", "reject_topic") and not topic:
         raise ValueError("name the topic code")
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    now = at or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     node_id = f"{provision}/decision/{now.replace(':', '')}"
     d, prov = iri(node_id), iri(provision)
     new = Graph()
@@ -75,9 +78,12 @@ def decide(g: Graph, path: Path, provision: str, decision: str, rationale: str, 
         new.add((d, NAV.chosenReading, iri(f"{provision}/reading/{reading}")))
     if topic:
         new.add((d, NAV.decidedTopic, AAA[topic]))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8", newline="\n") as f:
-        f.write(new.serialize(format="nt"))  # N-Triples append cleanly and are valid Turtle
+    for c in cited or []:
+        new.add((d, NAV.citesProvision, iri(c)))
+    if path is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8", newline="\n") as f:
+            f.write(new.serialize(format="nt"))  # N-Triples append cleanly and are valid Turtle
     for t in new:
         g.add(t)
     if topic:
