@@ -96,7 +96,7 @@ def page_ask(ctx, tasks) -> None:
         st.json(ans.route)
         st.write(f"Jurisdictions searched: {ans.jurisdictions_searched}")
         if ans.table is not None:
-            st.dataframe(ans.table, use_container_width=True)
+            st.dataframe(ans.table, width="stretch")
 
 
 def page_review(ctx) -> None:
