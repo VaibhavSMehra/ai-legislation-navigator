@@ -10,7 +10,9 @@ Rules:
   (vocabulary section 10), so bills that limit arbitration of AI claims surface even without an
   arbitration topic label; otherwise only terms whose code area falls under the subject codes.
 - Numbers come from pandas over query results; the model only narrates them. The verifier drops
-  every sentence without a [cite:<node-id>] naming a fact it was given.
+  every sentence without a [cite:<node-id>] naming a fact it was given, and every sentence that
+  names a loaded bill without citing that bill (a cite counts for a bill when it is the bill's
+  node or one of its provisions). Bill names come from the loaded data, not a fixed pattern.
 """
 
 from __future__ import annotations
@@ -131,7 +133,7 @@ def ask(question: str, ctx, tasks) -> Answer:
     facts = ans.citations
     sentences = tasks.narrate(question, [{"cite": k, "fact": v["fact"]} for k, v in facts.items()]) if facts else []
     valid = set(facts) | {i for v in facts.values() for i in v.get("also", [])}
-    ans.sentences, ans.rejected = verify(sentences, valid)
+    ans.sentences, ans.rejected = verify(sentences, valid, {b["bill"]: b["id"] for b in ctx.bills})
     if facts and not ans.sentences:  # model gave nothing usable: fall back to the facts themselves
         ans.sentences = [f"{v['fact']} [cite:{k}]" for k, v in list(facts.items())[:6]]
     return ans
@@ -142,12 +144,23 @@ def about_arbitration(question: str, route: dict) -> bool:
     return bool(arb.ADR.search(text) or arb.TITLE9.search(text))
 
 
-def verify(sentences: list[str], valid_ids: set[str]) -> tuple[list[str], list[str]]:
-    """Keep sentences whose every [cite:...] names a known fact (and that have at least one)."""
+def bills_named(sentence: str, bills: dict[str, str]) -> set[str]:
+    """Bill ids whose label ("H.R. 4640") appears in the sentence, outside [cite:...] tags."""
+    text = CITE.sub(" ", sentence)
+    return {bid for label, bid in bills.items()
+            if re.search(r"(?<![\w.])" + r"\s*".join(map(re.escape, label.split())) + r"(?!\d)", text)}
+
+
+def verify(sentences: list[str], valid_ids: set[str], bills: dict[str, str] | None = None) -> tuple[list[str], list[str]]:
+    """Keep sentences whose every [cite:...] names a known fact (and that have at least one), and
+    that cite every bill they name. `bills` maps bill label -> bill id."""
     keep, drop = [], []
     for s in sentences:
         ids = CITE.findall(s)
-        (keep if ids and all(i in valid_ids for i in ids) else drop).append(s.strip())
+        ok = bool(ids) and all(i in valid_ids for i in ids)
+        if ok and bills:
+            ok = all(any(i == b or i.startswith(b + "/") for i in ids) for b in bills_named(s, bills))
+        (keep if ok else drop).append(s.strip())
     return keep, drop
 
 

@@ -88,6 +88,17 @@ def test_verifier_rejects_unknown_citations():
     assert keep == ["Real. [cite:a]"] and len(drop) == 3
 
 
+def test_verifier_requires_a_cite_for_every_bill_named():
+    bills = {"H.R. 4640": "us-fed/119/hr/4640", "S. 4855": "us-fed/119/s/4855", "S. 485": "us-fed/119/s/485"}
+    valid = {"us-fed/119/hr/4640/sec-2", "us-fed/119/s/4855/sec-4"}
+    both = "H.R. 4640 and S. 4855 bar arbitration. [cite:us-fed/119/hr/4640/sec-2] [cite:us-fed/119/s/4855/sec-4]"
+    one = "H.R. 4640 and S. 4855 bar arbitration. [cite:us-fed/119/s/4855/sec-4]"
+    keep, drop = A.verify([both, one], valid, bills)
+    assert keep == [both] and drop == [one]
+    assert A.bills_named("S. 4855 applies. [cite:us-fed/119/s/485]", bills) == {"us-fed/119/s/4855"}  # not S. 485
+    assert A.bills_named("H.R.4640 applies.", bills) == {"us-fed/119/hr/4640"}
+
+
 def test_missing_slots_get_one_follow_up_question(ctx):
     assert A.ask("Compare these bills", ctx, FakeTasks(route(type="comparison"))).follow_up
     assert A.ask("What about it?", ctx, FakeTasks(route())).follow_up

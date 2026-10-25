@@ -22,7 +22,7 @@ from navigator.llm.ollama_client import OllamaClient
 from navigator.slice.export import quote_span
 
 ROOT = Path(__file__).resolve().parents[3]
-TASK_VERSION = {"extract": "x2", "readings": "r1", "route": "q1", "narrate": "n1"}
+TASK_VERSION = {"extract": "x2", "readings": "r1", "route": "q1", "narrate": "n2"}
 SYSTEM = "You analyze U.S. legislation for a legal research team. Use only the text given. Answer with JSON that matches the schema."
 
 
@@ -137,8 +137,9 @@ class Tasks:
         lines = "\n".join(f"- [cite:{f['cite']}] {f['fact']}" for f in facts)
         user = (f"Question: {question}\n\nFacts (already computed; do not add others):\n{lines}\n\n"
                 "Write 2 to 6 short sentences answering the question from these facts only. End every sentence "
-                "with the [cite:...] tag of the fact it uses, copied exactly. Mark pending-review labels as pending.")
+                "with the [cite:...] tag of the fact it uses, copied exactly. A sentence that names several bills needs "
+                "one [cite:...] tag for each bill it names. Mark pending-review labels as pending.")
         schema = {"type": "object", "required": ["sentences"], "properties": {
             "sentences": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "string"}}}}
-        data = self._call("narrate", {"question": question.strip(), "facts": lines}, user, schema, 500) or {}
+        data = self._call("narrate", {"question": question.strip(), "facts": lines}, user, schema, 800) or {}
         return data.get("sentences", [])
