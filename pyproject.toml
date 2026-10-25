@@ -4,4 +4,6 @@ testpaths = ["tests"]
 filterwarnings = [
   # pyshacl calls a deprecated rdflib API (third-party; not our code)
   "ignore:Dataset.default_context is deprecated:DeprecationWarning",
+  # Starlette's TestClient warns about its own httpx dependency (third-party; not our code)
+  "ignore:Using `httpx` with `starlette.testclient` is deprecated",
 ]

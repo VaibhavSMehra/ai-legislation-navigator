@@ -55,3 +55,4 @@ data/review/
 
 # Web app: the full graph carries AAA code titles (local only); the public .gz copy is committed
 data/graph.ttl
+data/decisions.jsonl

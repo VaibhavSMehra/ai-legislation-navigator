@@ -9,3 +9,6 @@ rdflib
 pyshacl
 streamlit
 pandas
+fastapi
+uvicorn
+httpx

@@ -1,0 +1,6 @@
+# Runtime dependencies of the web app only (Docker image). Dev and pipeline tools are in requirements.txt.
+fastapi==0.162.0
+uvicorn==0.54.0
+rdflib==7.6.0
+pandas==3.1.0
+pyyaml==6.0.3
