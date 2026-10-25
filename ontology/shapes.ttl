@@ -4,7 +4,7 @@
 @prefix owl:  <http://www.w3.org/2002/07/owl#> .
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
 
-<https://example.org/ailn/shapes> a owl:Ontology ; owl:versionInfo "shapes 0.2.0" .
+<https://example.org/ailn/shapes> a owl:Ontology ; owl:versionInfo "shapes 0.3.0" .
 
 nav:BillShape a sh:NodeShape ;
     sh:targetClass nav:Bill ;
@@ -19,6 +19,8 @@ nav:ProvisionShape a sh:NodeShape ;
     sh:property [ sh:path nav:sourceSpan ; sh:minCount 1 ; sh:class nav:Span ;
                   sh:message "Every provision needs a sourceSpan" ] ;
     sh:property [ sh:path nav:inVersion ; sh:minCount 1 ] ;
+    sh:property [ sh:path nav:partOf ; sh:minCount 1 ; sh:maxCount 1 ; sh:class nav:Bill ] ;
+    sh:property [ sh:path nav:sectionLabel ; sh:minCount 1 ] ;
     sh:property [ sh:path nav:hasTopic ; sh:class nav:AAACode ; sh:message "Every tag must be an AAA code" ] ;
     sh:property [ sh:path nav:hasPendingTopic ; sh:class nav:AAACode ; sh:message "Every tag must be an AAA code" ] .
 

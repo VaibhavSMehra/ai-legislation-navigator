@@ -1,0 +1,22 @@
+{
+  "note": "Hand-written candidate readings for the H05 boundary. Placeholder - not TORF. Stand-in for CA SB 574 until state bills are loaded.",
+  "records": [
+    {
+      "provision": "us-fed/119/hr/9715/sec-2",
+      "topic": "H05",
+      "author": "hand-written (dev team)",
+      "readings": [
+        {
+          "label": "A",
+          "text": "Closed list. The catch-all in (a)(2) covers only tasks like those listed in (a)(1): legal research, document recommendations, filings, and delivering a decision. AI may deliver the arbitrator's decision but may not make it, so decision-making stays with the human arbitrator.",
+          "anchor": "delivering a final decision to parties in the case"
+        },
+        {
+          "label": "B",
+          "text": "Open-ended. \"Such other purpose as a party determines necessary\" lets the parties use non-generative AI for any purpose, including deciding the dispute, limited only by written consent under (b) and the ban on generative AI in (d).",
+          "anchor": "such other purpose as a party determines necessary"
+        }
+      ]
+    }
+  ]
+}

@@ -91,6 +91,7 @@ def add_bill(g: Graph, b: dict, jur_cfg: dict, matcher: Matcher | None, ids_by_l
         prov = iri(s["id"])
         text = s["text"]
         g.add((bill, NAV.hasProvision, prov))
+        g.add((prov, NAV.partOf, bill))
         g.add((prov, RDF.type, NAV.Provision))
         g.add((prov, NAV.nodeId, Literal(s["id"])))
         g.add((prov, NAV.sectionLabel, Literal(s["label"])))
@@ -171,6 +172,7 @@ def add_extractions(g: Graph, path: Path) -> None:
                 g.add((n, RDFS.label, Literal(it["name"])))
                 g.add((n, NAV.sourceSpan, _span(g, prov, rec["provision"], rec["text"], it["start"], it["end"])))
                 g.add((n, NAV.model, Literal(rec.get("model", ""))))
+                g.add((n, NAV.method, Literal("model")))
                 if kind == "actor":
                     g.add((prov, NAV.hasActor, n))
                     g.add((n, NAV.actorRole, Literal(it.get("role", "other"))))
@@ -180,11 +182,38 @@ def add_extractions(g: Graph, path: Path) -> None:
                         g.add((n, NAV.sameConceptAs, VOCAB[c.split(":", 1)[1]]))
 
 
+def add_rule_based_concepts(g: Graph, matcher: Matcher) -> int:
+    """Fill regulated concepts for provisions the extraction run didn't cover, from counted
+    vocabulary matches, marked nav:method "rule-based". Returns how many provisions were filled."""
+    filled = 0
+    for prov in sorted(set(g.subjects(RDF.type, NAV.Provision))):
+        if (prov, NAV.regulates, None) in g or (prov, NAV.hasActor, None) in g:
+            continue
+        pid, text = str(g.value(prov, NAV.nodeId)), str(g.value(prov, NAV.text) or "")
+        seen = set()
+        for m in matcher.match(text).counted:
+            if m.concept_id in seen:
+                continue
+            seen.add(m.concept_id)
+            n = iri(f"{pid}/concept/rule-{len(seen) - 1}")
+            g.add((n, RDF.type, NAV.RegulatedConcept))
+            g.add((n, RDFS.label, Literal(m.label)))
+            g.add((n, NAV.sourceSpan, _span(g, prov, pid, text, m.start, m.end)))
+            g.add((n, NAV.method, Literal("rule-based")))
+            g.add((n, NAV.sameConceptAs, VOCAB[m.concept_id.split(":", 1)[1]]))
+            g.add((prov, NAV.regulates, n))
+        filled += bool(seen)
+    return filled
+
+
 def add_readings(g: Graph, path: Path) -> None:
     """Two candidate readings per on-boundary provision (placeholder, not TORF)."""
-    if not path.exists():
-        return
-    for rec in json.loads(path.read_text(encoding="utf-8")):
+    if path.exists():
+        add_reading_records(g, json.loads(path.read_text(encoding="utf-8")))
+
+
+def add_reading_records(g: Graph, records: list[dict], method: str = "model") -> None:
+    for rec in records:
         prov = iri(rec["provision"])
         for r in rec["readings"]:
             n = iri(f"{rec['provision']}/reading/{r['label']}")
@@ -193,6 +222,7 @@ def add_readings(g: Graph, path: Path) -> None:
             g.add((n, NAV.readingLabel, Literal(r["label"])))
             g.add((n, NAV.readingText, Literal(r["text"])))
             g.add((n, NAV.model, Literal(rec.get("model", ""))))
+            g.add((n, NAV.method, Literal(method)))
             g.add((n, RDFS.comment, Literal("placeholder - not TORF")))
             if r.get("start") is not None:
                 g.add((n, NAV.sourceSpan, _span(g, prov, rec["provision"], rec["text"], r["start"], r["end"])))

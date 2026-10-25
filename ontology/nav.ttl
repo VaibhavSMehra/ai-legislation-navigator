@@ -9,7 +9,7 @@
 
 <https://example.org/ailn/nav> a owl:Ontology ;
     rdfs:label "AI Legislation Navigator core ontology (vertical slice)" ;
-    owl:versionInfo "nav 0.2.0" .
+    owl:versionInfo "nav 0.3.0" .
 
 # 1. Legislative process ----------------------------------------------------------------
 nav:Bill        a owl:Class ; rdfs:label "Bill or resolution" .
@@ -20,6 +20,7 @@ nav:Committee   a owl:Class ; rdfs:label "Committee" .
 nav:hasVersion   a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:BillVersion .
 nav:hasProvision a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:Provision .
 nav:inVersion    a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:BillVersion .
+nav:partOf       a owl:ObjectProperty ; owl:inverseOf nav:hasProvision ; rdfs:domain nav:Provision ; rdfs:range nav:Bill .
 nav:sponsoredBy  a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:Legislator .
 nav:referredTo   a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:Committee .
 nav:companionOf  a owl:SymmetricProperty ; rdfs:domain nav:Bill ; rdfs:range nav:Bill .
@@ -36,7 +37,11 @@ nav:title          a owl:DatatypeProperty .
 nav:heading        a owl:DatatypeProperty .
 nav:sectionLabel   a owl:DatatypeProperty .
 nav:text           a owl:DatatypeProperty .
-nav:sourceURL      a owl:DatatypeProperty .
+nav:sourceURL      a owl:DatatypeProperty ; rdfs:comment "Where the text was retrieved (GovInfo)" .
+nav:officialUrl    a owl:DatatypeProperty ; rdfs:comment "Legislature's own bill page or congress.gov; absent if unresolved" .
+nav:officialTextUrl a owl:DatatypeProperty ; rdfs:comment "Official page with the bill text (for deep links)" .
+nav:urlStatus      a owl:DatatypeProperty ; rdfs:comment "HTTP status of one check at build time, or 'error'" .
+nav:urlChecked     a owl:DatatypeProperty ; rdfs:range xsd:date .
 nav:retrievedAt    a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
 nav:contentHash    a owl:DatatypeProperty .
 nav:nodeId         a owl:DatatypeProperty ; rdfs:comment "Stable namespaced ID, cited as [cite:<nodeId>]" .
@@ -57,6 +62,7 @@ nav:status          a owl:DatatypeProperty ; rdfs:comment "accepted | pending_re
 nav:confidence      a owl:DatatypeProperty .
 nav:legalEffect     a owl:DatatypeProperty .
 nav:model           a owl:DatatypeProperty .
+nav:method          a owl:DatatypeProperty ; rdfs:comment "model | rule-based | hand-written" .
 nav:hasDeonticTag   a owl:ObjectProperty ; rdfs:range nav:DeonticTag .
 nav:deonticForce    a owl:DatatypeProperty ; rdfs:comment "obligative, restrictive, generative, extinctive, constraintive, clarificative, non_binding, amendatory" .
 nav:cueWord         a owl:DatatypeProperty .
@@ -115,6 +121,7 @@ nav:rationale   a owl:DatatypeProperty .
 nav:reviewer    a owl:DatatypeProperty .
 nav:decidedAt   a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
 nav:decidedTopic a owl:ObjectProperty ; rdfs:range nav:AAACode .
+nav:citesProvision a owl:ObjectProperty ; rdfs:domain nav:ReviewDecision ; rdfs:range nav:Provision .
 
 # 5. User context ----------------------------------------------------------------------
 nav:UserContext a owl:Class ; rdfs:label "Who is asking and why" .
