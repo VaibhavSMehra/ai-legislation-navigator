@@ -9,7 +9,7 @@
 
 <https://example.org/ailn/nav> a owl:Ontology ;
     rdfs:label "AI Legislation Navigator core ontology (vertical slice)" ;
-    owl:versionInfo "nav 0.1.0" .
+    owl:versionInfo "nav 0.2.0" .
 
 # 1. Legislative process ----------------------------------------------------------------
 nav:Bill        a owl:Class ; rdfs:label "Bill or resolution" .
@@ -87,6 +87,9 @@ nav:FalsePositiveRule a owl:Class . nav:usualMeaning a owl:DatatypeProperty . na
 nav:ArbitrationImpactTerm a owl:Class ; rdfs:comment "Changes how a dispute is arbitrated (vocabulary section 10)" .
 nav:impactGroup a owl:DatatypeProperty . nav:arbitrationImpact a owl:DatatypeProperty . nav:whyItMatters a owl:DatatypeProperty .
 nav:signalsCode a owl:ObjectProperty ; rdfs:range nav:AAACode .
+nav:ImpactMention a owl:Class ; rdfs:label "An arbitration impact term in a provision that mentions arbitration" .
+nav:hasImpactMention a owl:ObjectProperty ; rdfs:range nav:ImpactMention .
+nav:impactTerm a owl:ObjectProperty ; rdfs:domain nav:ImpactMention ; rdfs:range nav:ArbitrationImpactTerm .
 
 # 3. Jurisdiction and authority ----------------------------------------------------------
 nav:Jurisdiction    a owl:Class ; rdfs:label "Jurisdiction (US-federal, later US-CA, ...)" .

@@ -1,4 +1,4 @@
-"""SPARQL templates: lookup, comparison, trend. Standard SPARQL 1.1 only.
+"""SPARQL templates: lookup, comparison, trend, impact terms. Standard SPARQL 1.1 only.
 
 Parameters are written into VALUES blocks (no rdflib-specific initBindings), so the same text
 runs on any triple store. Subjects expand with property paths: a cluster reaches its topics via
@@ -55,6 +55,11 @@ WHERE {
     ?cm nav:concept ?concept ; nav:sourceSpan ?span .
     ?concept skos:broader* ?subjectConcept .
     BIND("concept" AS ?matchedBy) BIND("accepted" AS ?status) BIND("" AS ?confidence)
+  } UNION {
+    {{IMPACT}}
+    ?prov nav:hasImpactMention ?im .
+    ?im nav:impactTerm ?concept ; nav:sourceSpan ?span .
+    BIND("impact" AS ?matchedBy) BIND("accepted" AS ?status) BIND("" AS ?confidence)
   }
   ?span nav:startOffset ?start ; nav:endOffset ?end ; nav:quote ?quote .
   OPTIONAL { ?bill nav:introducedDate ?introduced }
@@ -97,6 +102,25 @@ GROUP BY ?month
 ORDER BY ?month
 """
 
+# Arbitration impact terms to search: all of them when the question is about arbitration, else
+# the terms whose AAA code area falls under a subject code (a cluster reaches its topics).
+IMPACT_TERMS = PREFIXES + """
+SELECT DISTINCT ?term ?label ?group ?impact ?why
+WHERE {
+  ?term a nav:ArbitrationImpactTerm ; skos:prefLabel ?label ; nav:impactGroup ?group ;
+        nav:arbitrationImpact ?impact ; nav:whyItMatters ?why .
+  {
+    {{ALL}}
+    FILTER(?all)
+  } UNION {
+    {{TOPICS}}
+    ?term nav:signalsCode ?code .
+    ?code skos:broader* ?subjectTopic .
+  }
+}
+ORDER BY ?impact ?label
+"""
+
 NONE = "urn:ailn:none"  # VALUES with a dummy IRI when a subject list is empty (matches nothing)
 
 
@@ -121,13 +145,20 @@ def _frame(g: Graph, q: str) -> pd.DataFrame:
     return pd.DataFrame([[None if x is None else x.toPython() for x in row] for row in res], columns=cols)
 
 
-def lookup(g: Graph, jurisdictions, topics=(), concepts=(), include_pending: bool = True) -> pd.DataFrame:
+def lookup(g: Graph, jurisdictions, topics=(), concepts=(), impact_terms=(), include_pending: bool = True) -> pd.DataFrame:
     statuses = ["accepted", "pending_review"] if include_pending else ["accepted"]
     q = render(LOOKUP,
                JURISDICTIONS=_values("jurCode", jurisdictions, "lit"),
                STATUSES=_values("status", statuses, "lit"),
                TOPICS=_values("subjectTopic", topic_iris(topics), "iri"),
-               CONCEPTS=_values("subjectConcept", concept_iris(concepts), "iri"))
+               CONCEPTS=_values("subjectConcept", concept_iris(concepts), "iri"),
+               IMPACT=_values("concept", [URIRef(t) for t in impact_terms] or [URIRef(NONE)], "iri"))
+    return _frame(g, q)
+
+
+def impact_terms(g: Graph, topics=(), all_terms: bool = False) -> pd.DataFrame:
+    q = render(IMPACT_TERMS, ALL=f"VALUES ?all {{ {'true' if all_terms else 'false'} }}",
+               TOPICS=_values("subjectTopic", topic_iris(topics), "iri"))
     return _frame(g, q)
 
 

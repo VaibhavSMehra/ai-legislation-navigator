@@ -67,6 +67,22 @@ def test_lookup_cites_the_arbitration_section_and_verifier_drops_uncited(ctx):
     assert all(A.CITE.search(s) for s in ans.sentences)
 
 
+def test_arbitration_question_also_finds_bills_by_impact_wording(ctx):
+    ans = A.ask("Which federal bills address AI in arbitration or dispute resolution?", ctx,
+                FakeTasks(route(codes=["H05", "H06"], keywords=["arbitration"])))
+    bills = {c["bill"] for c in ans.citations.values()}
+    assert {"H.R. 9715", "H.R. 4640", "H.R. 8229"} <= bills
+    impact = next(c for c in ans.citations.values() if c["bill"] == "H.R. 4640")
+    assert "arbitration impact wording" in impact["fact"] and "Limits on arbitration" in impact["fact"]
+    assert "H05" in ans.citations["us-fed/119/hr/9715/sec-2"]["fact"]  # topic fact still first-class
+
+
+def test_non_arbitration_question_only_uses_terms_in_its_code_area(ctx):
+    assert not A.about_arbitration("How is AI used in hiring?", route(keywords=["hiring"]))
+    ans = A.ask("Which bills address deepfakes?", ctx, FakeTasks(route(keywords=["deepfake"])))
+    assert all("arbitration impact wording" not in c["fact"] for c in ans.citations.values())
+
+
 def test_verifier_rejects_unknown_citations():
     keep, drop = A.verify(["Real. [cite:a]", "Made up. [cite:zzz]", "Mixed. [cite:a] [cite:zzz]", "None."], {"a"})
     assert keep == ["Real. [cite:a]"] and len(drop) == 3

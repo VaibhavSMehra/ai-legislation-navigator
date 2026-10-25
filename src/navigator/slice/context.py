@@ -9,6 +9,7 @@ import yaml
 from rdflib import Graph
 
 from navigator.slice import kg, loader
+from navigator.slice.impact import ImpactMatcher
 from navigator.slice.matcher import Matcher
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -38,5 +39,6 @@ def load(paths: dict | None = None) -> SliceContext:
     bills = loader.load_bills(p["bills"])
     matcher = Matcher.from_markdown(p["vocabulary"])
     g = kg.build(bills, p["ontology"], cfg["jurisdictions"], matcher,
-                 extractions=p["extractions"], readings=p["readings"], decisions=p["decisions"])
+                 extractions=p["extractions"], readings=p["readings"], decisions=p["decisions"],
+                 impact=ImpactMatcher.from_markdown(p["vocabulary"]))
     return SliceContext(g, bills, loader.jurisdictions(bills), cfg, matcher)

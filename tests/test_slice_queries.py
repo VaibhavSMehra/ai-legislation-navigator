@@ -64,6 +64,26 @@ def test_lookup_by_vocabulary_concept(ctx):
 
 
 @needs_data
+def test_impact_terms_all_or_by_code_area(ctx):
+    every = Q.impact_terms(ctx.graph, all_terms=True)
+    assert len(every) >= 25
+    by_a = set(Q.impact_terms(ctx.graph, topics=["A"]).label)  # cluster A reaches A01 and A14 terms
+    assert "private right of action" in by_a and "draft award / AI-assisted drafting" not in by_a
+    assert Q.impact_terms(ctx.graph).empty
+
+
+@needs_data
+def test_lookup_by_arbitration_impact_term(ctx):
+    terms = Q.impact_terms(ctx.graph, all_terms=True)
+    df = Q.lookup(ctx.graph, ctx.jurisdictions, impact_terms=[str(t) for t in terms.term])
+    assert set(df.matchedBy) == {"impact"}
+    assert {"H.R. 4640", "H.R. 8229", "S. 1792"} <= set(df.billLabel)  # FAA-override / non-waivable bills
+    row = df[df.billLabel == "H.R. 4640"].iloc[0]
+    text = next(s["text"] for b in ctx.bills for s in b["sections"] if s["id"] == row.provId)
+    assert text[int(row.start):int(row.end)] == row.quote
+
+
+@needs_data
 def test_comparison_of_companion_bills(ctx):
     df = Q.comparison(ctx.graph, ["us-fed/119/hr/6266", "us-fed/119/s/3193"])
     topics = df[df.kind == "topic"].groupby("billLabel")["value"].apply(set)

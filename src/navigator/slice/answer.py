@@ -6,6 +6,9 @@ Rules:
   bills are loaded so far"), never from hardcoded text.
 - A missing required slot gets one follow-up question instead of a guess; slots with a stated
   default (jurisdiction = everything loaded, window = the loaded sessions) are filled and shown.
+- A question about arbitration or dispute resolution also searches the arbitration impact terms
+  (vocabulary section 10), so bills that limit arbitration of AI claims surface even without an
+  arbitration topic label; otherwise only terms whose code area falls under the subject codes.
 - Numbers come from pandas over query results; the model only narrates them. The verifier drops
   every sentence without a [cite:<node-id>] naming a fact it was given.
 """
@@ -20,6 +23,7 @@ import pandas as pd
 import yaml
 from rdflib import RDF, RDFS, SKOS
 
+from navigator.slice import arbitration as arb
 from navigator.slice import queries as Q
 from navigator.slice.ontology import AAA, NAV, iri
 
@@ -106,7 +110,8 @@ def ask(question: str, ctx, tasks) -> Answer:
     kind = route.get("type", "lookup")
     codes = subject_codes(route, titles)
     concepts = sorted({m.concept_id for k in route.get("keywords", []) for m in ctx.matcher._raw(k)})
-    if kind in ("lookup", "trend") and not codes and not concepts:
+    terms = Q.impact_terms(ctx.graph, codes, all_terms=about_arbitration(question, route)) if kind == "lookup" else None
+    if kind in ("lookup", "trend") and not codes and not concepts and (terms is None or terms.empty):
         ans.follow_up = route.get("missing") or "Which topic should I look for? (for example, a taxonomy code or a term like 'deepfakes')"
         return ans
 
@@ -121,7 +126,7 @@ def ask(question: str, ctx, tasks) -> Answer:
         ans.notes.append(f"Window: month introduced within session(s) {', '.join(sessions)}.")
         _trend(ans, ctx, search, sessions, codes)
     else:
-        _lookup(ans, ctx, search, codes, concepts, enacted_only=route.get("status") == "enacted")
+        _lookup(ans, ctx, search, codes, concepts, terms, enacted_only=route.get("status") == "enacted")
 
     facts = ans.citations
     sentences = tasks.narrate(question, [{"cite": k, "fact": v["fact"]} for k, v in facts.items()]) if facts else []
@@ -130,6 +135,11 @@ def ask(question: str, ctx, tasks) -> Answer:
     if facts and not ans.sentences:  # model gave nothing usable: fall back to the facts themselves
         ans.sentences = [f"{v['fact']} [cite:{k}]" for k, v in list(facts.items())[:6]]
     return ans
+
+
+def about_arbitration(question: str, route: dict) -> bool:
+    text = " ".join([question, route.get("subject", ""), *route.get("keywords", [])])
+    return bool(arb.ADR.search(text) or arb.TITLE9.search(text))
 
 
 def verify(sentences: list[str], valid_ids: set[str]) -> tuple[list[str], list[str]]:
@@ -147,8 +157,9 @@ def _bill_ids(labels: list[str], ctx) -> list[str]:
     return [by[norm(l)] for l in labels if norm(l) in by]
 
 
-def _lookup(ans: Answer, ctx, search, codes, concepts, enacted_only: bool) -> None:
-    df = Q.lookup(ctx.graph, search, topics=codes, concepts=concepts)
+def _lookup(ans: Answer, ctx, search, codes, concepts, terms: pd.DataFrame, enacted_only: bool) -> None:
+    info = {str(t.term): t for t in terms.itertuples(index=False)}
+    df = Q.lookup(ctx.graph, search, topics=codes, concepts=concepts, impact_terms=list(info))
     if enacted_only and not df.empty:
         enacted = {str(ctx.graph.value(iri(b), RDFS.label)) for b in df.billId.unique()
                    if "Became Public Law" in str(ctx.graph.value(iri(b), NAV.latestAction) or "")}
@@ -169,12 +180,38 @@ def _lookup(ans: Answer, ctx, search, codes, concepts, enacted_only: bool) -> No
                               "start": int(r.start), "end": int(r.end), "on_boundary": bool(r.onBoundary)}
         if bool(r.onBoundary):
             ans.readings[pid] = _readings(ctx, pid)
-    if topic_rows.empty and not df.empty:  # only vocabulary matches
-        for pid, grp in df.groupby("provId", sort=False):
+    _impact_facts(ans, ctx, df[df.matchedBy == "impact"] if not df.empty else df, info)
+    concept_rows = df[df.matchedBy == "concept"] if not df.empty else df
+    if topic_rows.empty and not ans.citations and not concept_rows.empty:  # only vocabulary matches
+        for pid, grp in concept_rows.groupby("provId", sort=False):
             r = grp.iloc[0]
             ans.citations[pid] = {"fact": f"{r.billLabel} {r.section} ({r.heading}) mentions \"{r.quote}\".",
                                   "bill": r.billLabel, "section": r.section, "url": r.url, "quote": r.quote,
                                   "start": int(r.start), "end": int(r.end), "on_boundary": bool(r.onBoundary)}
+
+
+def _impact_facts(ans: Answer, ctx, rows: pd.DataFrame, info: dict) -> None:
+    """One fact per provision naming its arbitration impact wording (High impact first)."""
+    if rows.empty:
+        return
+    rank = {"High": 0, "Medium": 1}
+    rows = rows.assign(_rank=[rank.get(str(info[str(c)].impact), 2) for c in rows.concept]).sort_values(["_rank", "start"])
+    for pid, grp in rows.groupby("provId", sort=False):
+        r, used = grp.iloc[0], []
+        for c, quote in grp[["concept", "quote"]].itertuples(index=False):
+            t = info[str(c)]
+            if all(u[0] != t.label for u in used):
+                used.append((t.label, f'"{quote}" ({t.group}, {t.impact} impact: {t.why})'))
+        wording = "; ".join(u[1] for u in used[:3])
+        if pid in ans.citations:  # already cited for a topic: add the wording to that fact
+            ans.citations[pid]["fact"] += f" Arbitration impact wording: {wording}."
+            continue
+        ans.citations[pid] = {"fact": f"{r.billLabel} {r.section} ({r.heading}) addresses arbitration and uses "
+                                      f"arbitration impact wording: {wording}.",
+                              "bill": r.billLabel, "section": r.section, "url": r.url, "quote": r.quote,
+                              "start": int(r.start), "end": int(r.end), "on_boundary": bool(r.onBoundary)}
+        if bool(r.onBoundary):
+            ans.readings[pid] = _readings(ctx, pid)
 
 
 def _readings(ctx, prov_id: str) -> list[dict]:

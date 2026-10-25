@@ -4,7 +4,7 @@
 @prefix owl:  <http://www.w3.org/2002/07/owl#> .
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
 
-<https://example.org/ailn/shapes> a owl:Ontology ; owl:versionInfo "shapes 0.1.0" .
+<https://example.org/ailn/shapes> a owl:Ontology ; owl:versionInfo "shapes 0.2.0" .
 
 nav:BillShape a sh:NodeShape ;
     sh:targetClass nav:Bill ;
@@ -30,7 +30,7 @@ nav:TopicAssignmentShape a sh:NodeShape ;
     sh:property [ sh:path nav:status ; sh:minCount 1 ; sh:in ( "accepted" "pending_review" "rejected" ) ] .
 
 nav:ClaimShape a sh:NodeShape ;
-    sh:targetClass nav:DeonticTag, nav:ConceptMention, nav:Actor, nav:RegulatedConcept ;
+    sh:targetClass nav:DeonticTag, nav:ConceptMention, nav:ImpactMention, nav:Actor, nav:RegulatedConcept ;
     sh:property [ sh:path nav:sourceSpan ; sh:minCount 1 ; sh:class nav:Span ;
                   sh:message "Every extracted claim keeps a sourceSpan" ] .
 

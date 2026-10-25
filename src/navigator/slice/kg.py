@@ -1,7 +1,7 @@
 """Build the in-memory knowledge graph (rdflib) from loaded bill records and the ontology files.
 
-Every claim about a provision (topic assignment, legal-effect cue, vocabulary concept, actor,
-regulated concept) is a node with nav:sourceSpan -> nav:Span (start/end offsets into the
+Every claim about a provision (topic assignment, legal-effect cue, vocabulary concept,
+arbitration impact term, actor, regulated concept) is a node with nav:sourceSpan -> nav:Span (start/end offsets into the
 provision's nav:text, plus the quoted text), so any answer can cite the exact words.
 Shortcut edges (nav:hasTopic, nav:hasPendingTopic, nav:mentionsConcept) make queries simple.
 
@@ -17,6 +17,7 @@ from pathlib import Path
 from rdflib import RDF, RDFS, XSD, Graph, Literal, URIRef
 
 from navigator.llm.rollup import rollup
+from navigator.slice.impact import ImpactMatcher
 from navigator.slice.matcher import Matcher
 from navigator.slice.ontology import AAA, NAV, VOCAB, iri
 
@@ -34,7 +35,8 @@ def _span(g: Graph, prov: URIRef, prov_id: str, text: str, start: int, end: int)
     return s
 
 
-def add_bill(g: Graph, b: dict, jur_cfg: dict, matcher: Matcher | None, ids_by_label: dict[str, str]) -> None:
+def add_bill(g: Graph, b: dict, jur_cfg: dict, matcher: Matcher | None, ids_by_label: dict[str, str],
+             impact: ImpactMatcher | None = None) -> None:
     bill = iri(b["id"])
     g.add((bill, RDF.type, NAV.Bill))
     g.add((bill, NAV.nodeId, Literal(b["id"])))
@@ -142,6 +144,14 @@ def add_bill(g: Graph, b: dict, jur_cfg: dict, matcher: Matcher | None, ids_by_l
                 g.add((cm, NAV.sourceSpan, _span(g, prov, s["id"], text, m.start, m.end)))
                 g.add((prov, NAV.hasConceptMention, cm))
 
+        if impact is not None:
+            for k, m in enumerate(impact.match(text)):
+                im = iri(f"{s['id']}/impact/{k}")
+                g.add((im, RDF.type, NAV.ImpactMention))
+                g.add((im, NAV.impactTerm, VOCAB[m.term_id]))
+                g.add((im, NAV.sourceSpan, _span(g, prov, s["id"], text, m.start, m.end)))
+                g.add((prov, NAV.hasImpactMention, im))
+
     # One final classification per bill, from accepted labels (same rule as rollup_bills.py).
     final = rollup([r for r in rows if r["status"] == "accepted"], {}).get(b["id"])
     if final:
@@ -208,14 +218,15 @@ def apply_decisions(g: Graph, path: Path) -> None:
 
 
 def build(bills: list[dict], ontology_dir: Path, jurisdictions_cfg: dict, matcher: Matcher | None = None,
-          extractions: Path | None = None, readings: Path | None = None, decisions: Path | None = None) -> Graph:
+          extractions: Path | None = None, readings: Path | None = None, decisions: Path | None = None,
+          impact: ImpactMatcher | None = None) -> Graph:
     g = Graph()
     for name in ("nav.ttl", "aaa_codes.ttl", "vocab.ttl"):
         if (ontology_dir / name).exists():
             g.parse(ontology_dir / name, format="turtle")
     ids_by_label = {b["bill"]: b["id"] for b in bills}
     for b in bills:
-        add_bill(g, b, jurisdictions_cfg.get(b["jurisdiction"], {}), matcher, ids_by_label)
+        add_bill(g, b, jurisdictions_cfg.get(b["jurisdiction"], {}), matcher, ids_by_label, impact)
     if extractions:
         add_extractions(g, extractions)
     if readings:
