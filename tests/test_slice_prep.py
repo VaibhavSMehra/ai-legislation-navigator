@@ -26,7 +26,8 @@ def test_vocabulary_variants():
     assert variants("AI / A.I.") == ["AI", "A.I"]
     assert variants("AI-enabled, AI-powered, AI-driven") == ["AI-enabled", "AI-powered", "AI-driven"]
     assert variants("inference (computing sense)") == ["inference"]
-    assert variants("gait, voice or iris recognition") == ["gait", "voice", "iris recognition"]
+    assert variants("gait, voice or iris recognition") == ["gait recognition", "voice recognition", "iris recognition"]
+    assert variants("synthetic image, synthetic audio") == ["synthetic image", "synthetic audio"]
 
 
 def test_quote_span_tolerates_spacing_and_punctuation():

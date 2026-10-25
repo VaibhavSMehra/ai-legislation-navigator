@@ -53,10 +53,20 @@ def parse_docx(path: Path) -> dict:
 
 
 def variants(term: str) -> list[str]:
-    """Split a term cell into matchable variants; drop parentheticals like "(computing sense)"."""
+    """Split a term cell into matchable variants; drop parentheticals like "(computing sense)".
+
+    "gait, voice or iris recognition" shares its last word: gait recognition, voice recognition,
+    iris recognition (otherwise "voice" alone would become a term).
+    """
     base = re.sub(r"\([^)]*\)", "", term)
-    parts = re.split(r"\s+/\s+|,\s+|\s+or\s+", base)
-    return [p.strip(" .") for p in parts if p.strip(" .")]
+    out = []
+    for group in re.split(r"\s+/\s+", base):
+        parts = [p.strip(" .") for p in re.split(r",\s+|\s+or\s+", group) if p.strip(" .")]
+        if len(parts) > 1 and len(parts[-1].split()) > 1 and all(len(p.split()) == 1 for p in parts[:-1]):
+            tail = parts[-1].split()[-1]
+            parts = [f"{p} {tail}" for p in parts[:-1]] + [parts[-1]]
+        out += parts
+    return out
 
 
 def concepts(doc: dict) -> list[dict]:

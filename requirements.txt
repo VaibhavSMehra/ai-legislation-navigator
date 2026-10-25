@@ -5,3 +5,7 @@ pyyaml
 pytest
 openpyxl
 networkx
+rdflib
+pyshacl
+streamlit
+pandas
