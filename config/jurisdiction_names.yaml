@@ -1,0 +1,58 @@
+# Words people use for jurisdictions -> jurisdiction codes. The router uses this only to
+# recognize what a question asks about; whether a jurisdiction is loaded comes from the data.
+aliases:
+  US-federal: [federal, "u.s.", united states, us, congress, congressional, national, nationwide]
+# Generic words that ask about state legislation without naming a state.
+any_state: [state, states, state-level, statewide, state legislatures]
+states:
+  US-AL: alabama
+  US-AK: alaska
+  US-AZ: arizona
+  US-AR: arkansas
+  US-CA: california
+  US-CO: colorado
+  US-CT: connecticut
+  US-DE: delaware
+  US-DC: district of columbia
+  US-FL: florida
+  US-GA: georgia
+  US-HI: hawaii
+  US-ID: idaho
+  US-IL: illinois
+  US-IN: indiana
+  US-IA: iowa
+  US-KS: kansas
+  US-KY: kentucky
+  US-LA: louisiana
+  US-ME: maine
+  US-MD: maryland
+  US-MA: massachusetts
+  US-MI: michigan
+  US-MN: minnesota
+  US-MS: mississippi
+  US-MO: missouri
+  US-MT: montana
+  US-NE: nebraska
+  US-NV: nevada
+  US-NH: new hampshire
+  US-NJ: new jersey
+  US-NM: new mexico
+  US-NY: new york
+  US-NC: north carolina
+  US-ND: north dakota
+  US-OH: ohio
+  US-OK: oklahoma
+  US-OR: oregon
+  US-PA: pennsylvania
+  US-RI: rhode island
+  US-SC: south carolina
+  US-SD: south dakota
+  US-TN: tennessee
+  US-TX: texas
+  US-UT: utah
+  US-VT: vermont
+  US-VA: virginia
+  US-WA: washington
+  US-WV: west virginia
+  US-WI: wisconsin
+  US-WY: wyoming

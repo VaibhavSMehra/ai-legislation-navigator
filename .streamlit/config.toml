@@ -1,0 +1,8 @@
+# Local only: the app shows confidential taxonomy text. Never deploy or bind to other interfaces.
+[server]
+address = "localhost"
+headless = true
+
+[browser]
+gatherUsageStats = false
+serverAddress = "localhost"

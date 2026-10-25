@@ -1,0 +1,98 @@
+"""Answer pipeline and review flow with a fake model (deterministic, no Ollama needed)."""
+
+from __future__ import annotations
+
+import pytest
+
+from navigator.slice import answer as A
+from navigator.slice import context, review
+from navigator.slice.ontology import NAV, iri
+
+ROOT = context.ROOT
+pytestmark = pytest.mark.skipif(
+    not (ROOT / "data" / "bills").exists() or not (ROOT / "ontology" / "aaa_codes.ttl").exists(),
+    reason="slice data not generated")
+
+NAMES = {"aliases": {"US-federal": ["federal", "congress"]}, "any_state": ["state", "states"],
+         "states": {"US-CA": "california", "US-NY": "new york"}}
+
+
+class FakeTasks:
+    def __init__(self, route, sentences=None):
+        self._route, self._sentences = route, sentences
+
+    def route(self, *_):
+        return self._route
+
+    def narrate(self, question, facts):
+        if self._sentences is not None:
+            return self._sentences
+        return [f"Fact {k + 1}. [cite:{f['cite']}]" for k, f in enumerate(facts)] + ["An uncited claim."]
+
+
+def route(**kw):
+    base = {"type": "lookup", "subject": "", "codes": [], "keywords": [], "jurisdictions": [], "bills": [],
+            "status": "any", "window": "", "missing": ""}
+    return {**base, **kw}
+
+
+@pytest.fixture(scope="module")
+def ctx():
+    return context.load({"decisions": ROOT / "data" / "review" / "__none__.ttl"})
+
+
+def test_resolve_jurisdictions_uses_the_data():
+    assert A.resolve_jurisdictions([], ["US-federal"], NAMES) == (["US-federal"], [])
+    assert A.resolve_jurisdictions(["federal"], ["US-federal"], NAMES) == (["US-federal"], [])
+    assert A.resolve_jurisdictions(["states"], ["US-federal"], NAMES) == ([], ["state"])
+    assert A.resolve_jurisdictions(["California"], ["US-federal", "US-CA"], NAMES) == (["US-CA"], [])
+
+
+def test_states_question_gets_a_not_loaded_note_built_from_data(ctx):
+    ans = A.ask("Which states restrict AI in arbitral decision-making?", ctx,
+                FakeTasks(route(codes=["H05"], jurisdictions=["states"])))
+    assert ans.jurisdictions_searched == [] and not ans.sentences
+    note = ans.notes[0]
+    label = ctx.config["jurisdictions"][ctx.jurisdictions[0]]["label"]
+    assert f"Only {label} bills are loaded so far" in note and "state" in note
+
+
+def test_lookup_cites_the_arbitration_section_and_verifier_drops_uncited(ctx):
+    ans = A.ask("Which federal bills address AI in arbitration or dispute resolution?", ctx,
+                FakeTasks(route(codes=["H05", "H06"], keywords=["arbitration"])))
+    assert "us-fed/119/hr/9715/sec-2" in ans.citations
+    c = ans.citations["us-fed/119/hr/9715/sec-2"]
+    assert "H05" in c["fact"] and "pending review" in c["fact"] and c["on_boundary"]
+    assert ans.rejected == ["An uncited claim."]
+    assert all(A.CITE.search(s) for s in ans.sentences)
+
+
+def test_verifier_rejects_unknown_citations():
+    keep, drop = A.verify(["Real. [cite:a]", "Made up. [cite:zzz]", "Mixed. [cite:a] [cite:zzz]", "None."], {"a"})
+    assert keep == ["Real. [cite:a]"] and len(drop) == 3
+
+
+def test_missing_slots_get_one_follow_up_question(ctx):
+    assert A.ask("Compare these bills", ctx, FakeTasks(route(type="comparison"))).follow_up
+    assert A.ask("What about it?", ctx, FakeTasks(route())).follow_up
+
+
+def test_comparison_and_trend_produce_cited_facts(ctx):
+    cmp_ = A.ask("Compare H.R. 6266 and S. 3193", ctx,
+                 FakeTasks(route(type="comparison", bills=["H.R. 6266", "S. 3193"])))
+    assert set(cmp_.citations) == {"us-fed/119/hr/6266", "us-fed/119/s/3193"}
+    tr = A.ask("How has AI in public services legislation trended?", ctx, FakeTasks(route(type="trend", codes=["H"])))
+    assert tr.citations and all(k.startswith("us-fed/") for k in tr.citations)
+    assert any("Window" in n for n in tr.notes)
+
+
+def test_review_decision_is_written_back_as_triples(ctx, tmp_path):
+    path = tmp_path / "decisions.ttl"
+    g = ctx.graph
+    pid = "us-fed/119/hr/9715/sec-2"
+    assert "H05" in next(p for p in review.pending(g) if p["provision"] == pid)["pending_topics"]
+    review.decide(g, path, pid, "accept_topic", "Sec. 2 adds 9 U.S.C. 2a on AI use in arbitration.", "tester", topic="H05")
+    assert (iri(pid), NAV.hasTopic, None) in g and path.read_text().count("ReviewDecision") == 1
+    assert "H05" not in next((p for p in review.pending(g) if p["provision"] == pid), {"pending_topics": []})["pending_topics"]
+    with pytest.raises(ValueError):
+        review.decide(g, path, pid, "chosen", "", "tester", reading="A")  # rationale required

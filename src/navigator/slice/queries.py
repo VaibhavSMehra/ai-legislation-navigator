@@ -81,14 +81,14 @@ WHERE {
 """
 
 TREND = PREFIXES + """
-SELECT ?month (COUNT(DISTINCT ?bill) AS ?bills)
+SELECT ?month (COUNT(DISTINCT ?bill) AS ?bills) (GROUP_CONCAT(DISTINCT ?billId; separator=" ") AS ?billIds)
 WHERE {
   {{JURISDICTIONS}}
   {{SESSIONS}}
   {{STATUSES}}
   {{TOPICS}}
-  ?bill a nav:Bill ; nav:hasJurisdiction ?jur ; nav:session ?session ; nav:introducedMonth ?month ;
-        nav:hasProvision ?prov .
+  ?bill a nav:Bill ; nav:nodeId ?billId ; nav:hasJurisdiction ?jur ; nav:session ?session ;
+        nav:introducedMonth ?month ; nav:hasProvision ?prov .
   ?jur nav:jurisdictionCode ?jurCode .
   ?prov nav:assignment ?a . ?a nav:topic ?code ; nav:status ?status .
   ?code skos:broader* ?subjectTopic .
