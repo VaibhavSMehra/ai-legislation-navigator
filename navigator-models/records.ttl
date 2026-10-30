@@ -1,0 +1,163 @@
+# AI Legislation Navigator: demo records V3.3.2
+# The two demo measures, H.R. 9715 and California SB 574, as knowledge graph
+# records. Provision text is verbatim from the source named on each provision.
+# These are excerpts: ingestion replaces them with the full official text
+# (govinfo.gov for H.R. 9715; leginfo.legislature.ca.gov chaptered text for SB 574).
+# Modal, addressee and exception links are hand-annotated.
+
+@prefix rec:  <https://navigator.example.org/record/> .
+@prefix nav:  <https://navigator.example.org/ont/core#> .
+@prefix aaa:  <https://navigator.example.org/aaa/codebook#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+#################################################################
+# Jurisdictions and codified law
+#################################################################
+
+rec:US a nav:Jurisdiction ; rdfs:label "United States (federal)" .
+rec:CA a nav:Jurisdiction ; rdfs:label "California" .
+rec:US nav:federalOf rec:CA .
+
+rec:USC_T9_Ch1 a nav:CodifiedLaw ; rdfs:label "Title 9, U.S. Code, chapter 1 (Federal Arbitration Act)" .
+rec:CA_CCP     a nav:CodifiedLaw ; rdfs:label "California Code of Civil Procedure" .
+
+#################################################################
+# H.R. 9715, Intelligent Arbitration Act of 2026 (pending, federal)
+#################################################################
+
+rec:HR9715 a nav:Measure ;
+    nav:billNumber "H.R. 9715" ;
+    nav:shortTitle "Intelligent Arbitration Act of 2026" ;
+    nav:inJurisdiction rec:US ;
+    nav:atAuthorityLevel nav:FederalStatute ;
+    nav:amends rec:USC_T9_Ch1 ;
+    nav:hasStatus nav:Pending ;
+    nav:sponsoredBy rec:Rep_Schweikert ;
+    nav:hasAction rec:HR9715_intro ;
+    nav:sourceURL "https://www.govinfo.gov/content/pkg/BILLS-119hr9715ih/xhtml/BILLS-119hr9715ih.html"^^xsd:anyURI ;
+    nav:hasProvision rec:HR9715_2a_a , rec:HR9715_2a_b , rec:HR9715_2a_d , rec:HR9715_2a_e .
+
+rec:Rep_Schweikert a nav:Person ; rdfs:label "Rep. David Schweikert (R-AZ-1)" .
+
+rec:HR9715_intro a nav:LegislativeAction ;
+    nav:actionDate "2026-07-15"^^xsd:date ;
+    nav:actionText "Introduced in the House; referred to the Committee on the Judiciary" .
+
+rec:HR9715_2a_a a nav:Provision ;
+    nav:designation "Sec. 2a(a) (as added to title 9)" ;
+    nav:sourceText "Except as provided in subsection (d), a party to an arbitration may use artificial intelligence for— (A) identifying any law that is relevant to the facts giving rise to the arbitration, including any relevant case law;" ;
+    nav:textStatus "Excerpt (lead-in and first purpose)" ;
+    nav:sourceURL "https://www.govinfo.gov/content/pkg/BILLS-119hr9715ih/xhtml/BILLS-119hr9715ih.html"^^xsd:anyURI ;
+    nav:retrievedAt "2026-10-27T13:30:00Z"^^xsd:dateTime ;
+    nav:hasModal nav:may_can ;
+    nav:binds nav:PartyToArbitration ;
+    nav:exceptionCue true ;
+    nav:hasException rec:HR9715_2a_d ;
+    nav:hasCondition rec:HR9715_2a_b .
+
+rec:HR9715_2a_b a nav:Provision ;
+    nav:designation "Sec. 2a(b)" ;
+    nav:sourceText "Artificial intelligence may only be used in an arbitration under this title if each party provides written consent for the use of, and uses, such artificial intelligence." ;
+    nav:textStatus "Excerpt (full subsection)" ;
+    nav:sourceURL "https://www.govinfo.gov/content/pkg/BILLS-119hr9715ih/xhtml/BILLS-119hr9715ih.html"^^xsd:anyURI ;
+    nav:retrievedAt "2026-10-27T13:30:00Z"^^xsd:dateTime ;
+    nav:hasModal nav:may_can ;
+    nav:binds nav:PartyToArbitration ;
+    nav:exceptionCue false .
+
+rec:HR9715_2a_d a nav:Provision ;
+    nav:designation "Sec. 2a(d)" ;
+    nav:sourceText "Generative artificial intelligence may not be used in any arbitration under this title." ;
+    nav:textStatus "Excerpt (full subsection)" ;
+    nav:sourceURL "https://www.govinfo.gov/content/pkg/BILLS-119hr9715ih/xhtml/BILLS-119hr9715ih.html"^^xsd:anyURI ;
+    nav:retrievedAt "2026-10-27T13:30:00Z"^^xsd:dateTime ;
+    nav:hasModal nav:may_not_cannot ;
+    nav:binds nav:UnstatedAddressee ;
+    nav:exceptionCue false .
+
+rec:HR9715_2a_e a nav:RuleOfConstruction ;
+    nav:designation "Sec. 2a(e)" ;
+    nav:sourceText "Nothing in this section shall be construed to affect the arbitration procedures under this title." ;
+    nav:textStatus "Excerpt (full subsection)" ;
+    nav:sourceURL "https://www.govinfo.gov/content/pkg/BILLS-119hr9715ih/xhtml/BILLS-119hr9715ih.html"^^xsd:anyURI ;
+    nav:retrievedAt "2026-10-27T13:30:00Z"^^xsd:dateTime ;
+    nav:exceptionCue false .
+
+#################################################################
+# California SB 574, generative AI: attorneys and arbitrators (enacted)
+#################################################################
+
+rec:CA_SB574 a nav:Measure ;
+    nav:billNumber "SB 574 (2025-2026)" ;
+    nav:shortTitle "Generative artificial intelligence: attorneys and arbitrators" ;
+    nav:inJurisdiction rec:CA ;
+    nav:atAuthorityLevel nav:StateStatute ;
+    nav:amends rec:CA_CCP ;
+    nav:hasStatus nav:Enacted ;
+    nav:hasAction rec:SB574_signed ;
+    nav:hasTopicCode aaa:H05 , aaa:H06 , aaa:C04 , aaa:E04 ;
+    nav:hasProvision rec:SB574_arb_a1 , rec:SB574_arb_a2 , rec:SB574_arb_a3 , rec:SB574_arb_d .
+
+rec:SB574_signed a nav:LegislativeAction ;
+    nav:actionDate "2026-09-30"^^xsd:date ;
+    nav:actionText "Signed by the Governor" .
+
+rec:SB574_arb_a1 a nav:Provision ;
+    nav:designation "Arbitrator section (a)(1)" ;
+    nav:sourceText "An arbitrator shall not delegate any part of their decision-making process to any generative artificial intelligence tool." ;
+    nav:textStatus "Excerpt as quoted from the bill text before enactment; check against the chaptered text" ;
+    nav:sourceURL "https://dailyjournal.com/articles/390821-ai-in-adr-ethical-innovation-or-disruption"^^xsd:anyURI ;
+    nav:retrievedAt "2026-10-27T13:30:00Z"^^xsd:dateTime ;
+    nav:hasModal nav:shall_not_must_not ;
+    nav:binds nav:Arbitrator ;
+    nav:usesDefinedTerm rec:Term_GenAI ;
+    nav:exceptionCue false .
+
+rec:SB574_arb_a2 a nav:Provision ;
+    nav:designation "Arbitrator section (a)(2)" ;
+    nav:sourceText "The use of generative artificial intelligence tools by arbitrators shall not replace their independent analysis of the facts, the law, and the evidence." ;
+    nav:textStatus "Excerpt as quoted from the bill text before enactment; check against the chaptered text" ;
+    nav:sourceURL "https://dailyjournal.com/articles/390821-ai-in-adr-ethical-innovation-or-disruption"^^xsd:anyURI ;
+    nav:retrievedAt "2026-10-27T13:30:00Z"^^xsd:dateTime ;
+    nav:hasModal nav:shall_not_must_not ;
+    nav:binds nav:Arbitrator ;
+    nav:usesDefinedTerm rec:Term_GenAI ;
+    nav:exceptionCue false .
+
+rec:SB574_arb_a3 a nav:Provision ;
+    nav:designation "Arbitrator section (a)(3)" ;
+    nav:sourceText "An arbitrator shall not relinquish their decision-making powers to generative artificial intelligence and shall avoid delegating any tasks to generative artificial intelligence tools if such use could influence procedural or substantive decisions." ;
+    nav:textStatus "Excerpt as quoted from the bill text before enactment; check against the chaptered text" ;
+    nav:sourceURL "https://dailyjournal.com/articles/390821-ai-in-adr-ethical-innovation-or-disruption"^^xsd:anyURI ;
+    nav:retrievedAt "2026-10-27T13:30:00Z"^^xsd:dateTime ;
+    nav:hasModal nav:shall_not_must_not , nav:shall_must ;
+    nav:binds nav:Arbitrator ;
+    nav:usesDefinedTerm rec:Term_GenAI ;
+    nav:exceptionCue false ;
+    nav:hasInterpretation rec:SB574_a3_narrow , rec:SB574_a3_broad .
+
+rec:SB574_arb_d a nav:Definition ;
+    nav:designation "Arbitrator section (d)" ;
+    nav:sourceText "For purposes of this section, \"generative artificial intelligence\" means an artificial intelligence system that can generate derived synthetic content, including text, images, video, and audio that emulates the structure and characteristics of the system's training data." ;
+    nav:textStatus "Excerpt as quoted from the bill text before enactment; check against the chaptered text" ;
+    nav:sourceURL "https://dailyjournal.com/articles/390821-ai-in-adr-ethical-innovation-or-disruption"^^xsd:anyURI ;
+    nav:retrievedAt "2026-10-27T13:30:00Z"^^xsd:dateTime ;
+    nav:definesTerm rec:Term_GenAI ;
+    nav:exceptionCue false .
+
+rec:Term_GenAI a nav:DefinedTerm ; nav:termLabel "generative artificial intelligence" .
+
+#################################################################
+# Flagged readings for SB 574 (a)(3): open until a person decides.
+# Tonal profiles are written by the tonal ontological recursive framework.
+#################################################################
+
+rec:SB574_a3_narrow a nav:Interpretation ;
+    nav:readingText "\"Could influence procedural or substantive decisions\" reaches only tasks that bear on the arbitrator's rulings and award." ;
+    nav:hasAmbiguitySource nav:ScopeAmbiguity ;
+    nav:competesWith rec:SB574_a3_broad .
+
+rec:SB574_a3_broad a nav:Interpretation ;
+    nav:readingText "\"Could influence procedural or substantive decisions\" also reaches routine case-management tasks, such as scheduling, that could shape procedural rulings." ;
+    nav:hasAmbiguitySource nav:ScopeAmbiguity .

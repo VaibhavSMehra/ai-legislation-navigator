@@ -1,12 +1,13 @@
-"""End-to-end acceptance in a real browser (Playwright driving the installed Edge or Chrome).
+"""End-to-end acceptance in a real browser (Playwright driving the installed Edge or Chrome),
+against the Chainlit UI.
 
 "Which federal bills address AI in arbitration or dispute resolution?" must show H.R. 9715
-Sec. 2 under H05 with a citation chip whose link opens the official bill page, plus its two
-readings. (Federal stand-in for CA SB 574 until state bills are loaded.)
+Sec. 2 under H05 in the Sources card, with an official link that opens the bill page, plus its
+two readings, in that bill's card. (Federal stand-in for CA SB 574 until state bills are loaded.)
 
 Locally the test starts the app itself on the codes-only public graph. Set E2E_URL to run it
-against a deployed copy (and E2E_PASSWORD if the password gate is on); the review step,
-which writes a decision, then runs only if E2E_ALLOW_WRITE=1.
+against a running copy; the review step, which writes a decision, then runs only if
+E2E_ALLOW_WRITE=1. E2E_LLM_PROVIDER=ollama runs the local server on the local model.
 Requests to congress.gov are intercepted, so the test never hits a site that blocks bots.
 """
 
@@ -24,12 +25,12 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 QUESTION = "Which federal bills address AI in arbitration or dispute resolution?"
 OFFICIAL = "https://www.congress.gov/bill/119th-congress/house-bill/9715"
+ANSWER_TIMEOUT_MS = (330 if os.environ.get("E2E_LLM_PROVIDER") == "ollama" else 90) * 1000
 
 playwright = pytest.importorskip("playwright.sync_api")
 REMOTE = os.environ.get("E2E_URL", "").rstrip("/")
-pytestmark = pytest.mark.skipif(
-    not REMOTE and not ((ROOT / "frontend" / "dist" / "index.html").exists() and (ROOT / "data" / "graph.public.ttl.gz").exists()),
-    reason="frontend not built or public graph missing")
+pytestmark = pytest.mark.skipif(not REMOTE and not (ROOT / "data" / "graph.public.ttl.gz").exists(),
+                                reason="public graph missing")
 
 
 def _free_port() -> int:
@@ -44,13 +45,15 @@ def base_url(tmp_path_factory):
         yield REMOTE
         return
     port = _free_port()
-    env = {**os.environ, "GRAPH_PATH": str(ROOT / "data" / "graph.public.ttl.gz"), "LLM_PROVIDER": "none",
-           "DECISIONS_PATH": str(tmp_path_factory.mktemp("e2e") / "decisions.jsonl"), "APP_PASSWORD": ""}
+    env = {k: v for k, v in os.environ.items() if k not in ("NO_UI", "APP_PASSWORD")}
+    env.update(GRAPH_PATH=str(ROOT / "data" / "graph.public.ttl.gz"), TOPIC_LABELS="off", HF_HUB_OFFLINE="1",
+               LLM_PROVIDER=os.environ.get("E2E_LLM_PROVIDER", "none"), TORF=os.environ.get("E2E_TORF", "off"),
+               DECISIONS_PATH=str(tmp_path_factory.mktemp("e2e") / "decisions.jsonl"))
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
                             cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     url = f"http://127.0.0.1:{port}"
     import urllib.request
-    for _ in range(120):
+    for _ in range(240):
         try:
             urllib.request.urlopen(url + "/api/health", timeout=1)
             break
@@ -89,20 +92,29 @@ def _page(browser, base_url, **kw):
         page.goto(base_url + "/login")
         page.fill("#pw", os.environ["E2E_PASSWORD"])
         page.click("button[type=submit]")
-    page.goto(base_url + "/")
+    with page.expect_websocket(timeout=60000) as ws:  # typed messages are dropped until the session connects
+        page.goto(base_url + "/")
+    ws.value.wait_for_event("framereceived", timeout=60000)
+    page.locator("#chat-input").wait_for(timeout=60000)
     return page, errors
+
+
+def ask(page, question: str) -> None:
+    page.locator("#chat-input").click()
+    page.keyboard.type(question)
+    page.keyboard.press("Enter")
 
 
 def test_acceptance_question_cites_h05_bill_with_official_link_and_readings(browser, base_url):
     page, errors = _page(browser, base_url)
-    page.fill("#q", QUESTION)
-    page.keyboard.press("Enter")
-    card = page.locator("li", has_text="H.R. 9715 · Sec. 2").first
-    card.wait_for(timeout=30000)
+    ask(page, QUESTION)
+    bill = page.locator('article[data-bill="us-fed/119/hr/9715"]').first
+    bill.wait_for(timeout=ANSWER_TIMEOUT_MS)
+    assert "Intelligent Arbitration Act of 2026" in bill.text_content()
+    card = bill.locator(".ln-src", has_text="Sec. 2").first
     assert "H05" in card.text_content()
 
-    chip = card.get_by_role("button", name="US H.R. 9715 · Sec. 2")
-    chip.focus()  # keyboard focus opens the popover too
+    card.locator("button.ln-src-btn").click()  # the section row expands into the source
     link = card.get_by_role("link", name="Open official text")
     link.wait_for()
     assert link.get_attribute("href").startswith(OFFICIAL + "/text#:~:text=")
@@ -112,33 +124,38 @@ def test_acceptance_question_cites_h05_bill_with_official_link_and_readings(brow
     assert popup.value.url.startswith(OFFICIAL)
     popup.value.close()
 
-    page.keyboard.press("Escape")
-    card.get_by_role("button", name="Boundary").click()
-    readings = card.locator("text=Reading A").or_(card.locator("text=Reading B"))
-    readings.first.wait_for()
     text = card.text_content()
     assert "Reading A" in text and "Reading B" in text and text.count("placeholder - not TORF") == 2
+    assert page.get_by_text("Prototype.").count() == 1  # the banner
+    assert errors == []
+
+
+def test_citation_marker_opens_its_source(browser, base_url):
+    page, errors = _page(browser, base_url, reduced_motion="reduce")
+    ask(page, QUESTION)
+    page.locator(".ln-src").first.wait_for(timeout=ANSWER_TIMEOUT_MS)
+    page.locator('a[href="#src-2"]').first.click()
+    page.locator('.ln-src.open[data-n="2"]').wait_for(timeout=5000)
     assert errors == []
 
 
 def test_states_question_says_only_federal_is_loaded(browser, base_url):
     page, errors = _page(browser, base_url, reduced_motion="reduce")
-    page.fill("#q", "Which states restrict AI in arbitral decision-making?")
-    page.keyboard.press("Enter")
-    page.get_by_text("Only U.S. federal bills are loaded so far").wait_for(timeout=30000)
+    ask(page, "Which states restrict AI in arbitral decision-making?")
+    page.get_by_text("Only U.S. federal bills are loaded so far").first.wait_for(timeout=ANSWER_TIMEOUT_MS)
     assert errors == []
 
 
 @pytest.mark.skipif(bool(REMOTE) and os.environ.get("E2E_ALLOW_WRITE") != "1", reason="writes a decision")
 def test_review_decision_leaves_queue_with_toast(browser, base_url):
     page, errors = _page(browser, base_url)
-    page.goto(base_url + "/#/review")
-    page.get_by_role("heading", name="Review queue").wait_for()
-    if page.evaluate("fetch('/api/meta').then(r => r.json()).then(m => m.decisions_reset_on_restart)"):
-        page.get_by_text("Demo: review decisions reset on restart.").wait_for()
-    page.locator("label", has_text="Reading A").first.click()
-    page.get_by_label("Rationale").fill("Subsection (a)(1) lists research-type uses; (a)(2) reads with them.")
-    page.get_by_role("button", name="Save decision").click()
-    page.get_by_role("status").filter(has_text="Decision saved to the graph").wait_for()
-    page.get_by_text("Nothing waiting for review.").wait_for()
+    page.locator("#chat-profiles").click()
+    page.get_by_role("option", name="Reviewer").click()
+    queue = page.get_by_label("Review queue")
+    queue.wait_for(timeout=30000)
+    queue.get_by_role("radio", name="Reading A").first.click()
+    queue.get_by_label("Rationale").first.fill("Subsection (a)(1) lists research-type uses; (a)(2) reads with them.")
+    queue.get_by_role("button", name="Save decision").first.click()
+    page.get_by_text("Decision saved to the graph").wait_for(timeout=30000)
+    page.get_by_text("Nothing waiting for review.").wait_for(timeout=30000)
     assert errors == []

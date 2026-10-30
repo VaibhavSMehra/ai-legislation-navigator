@@ -10,6 +10,7 @@ Profiles change what each sentence adds, never the facts:
 
 from __future__ import annotations
 
+from navigator.slice import labels as L
 from navigator.slice.ontology import NAV, iri
 
 PROFILES = {"gr": "Government relations", "legal": "Legal", "tl": "Thought leadership"}
@@ -22,21 +23,32 @@ FORCE_LABELS = {"obligative": "requires", "restrictive": "prohibits or restricts
                 "non_binding": "non-binding", "amendatory": "amends existing law"}
 
 
+# Most telling first when a sentence lists only some cues.
+FORCE_ORDER = ["restrictive", "obligative", "generative", "constraintive", "extinctive", "amendatory",
+               "clarificative", "non_binding"]
+
+
 def force_label(force: str) -> str:
     return FORCE_LABELS.get(force, force.replace("_", " "))
 
 
 def _codes(labels: list[dict], titles: dict[str, str]) -> str:
+    """"Plain label (H05, pending review)" when labels are loaded; else "H05 title"."""
     parts = []
     for l in labels:
+        pending = ", pending review" if l["status"] == "pending_review" else ""
+        if L.enabled():
+            parts.append(f"{L.label(l['code'])} ({l['code']}{pending})")
+            continue
         title = titles.get(l["code"], "")
-        pending = " (pending review)" if l["status"] == "pending_review" else ""
-        parts.append(f"{l['code']}{' ' + title if title else ''}{pending}")
+        parts.append(f"{l['code']}{' ' + title if title else ''}{' (pending review)' if pending else ''}")
     return ", ".join(parts)
 
 
 def _extra(f: dict, state, profile: str) -> str:
     g = state.graph
+    if f.get("kind") in ("landscape", "companion", "closest"):
+        return ""  # counts across bills or a pair of bills: one bill's details would mislead
     if profile == "gr" and f.get("bill_id"):
         action = g.value(iri(f["bill_id"]), NAV.latestAction)
         when = g.value(iri(f["bill_id"]), NAV.latestActionDate)
@@ -44,8 +56,12 @@ def _extra(f: dict, state, profile: str) -> str:
     if profile == "legal" and f.get("cite"):
         if f.get("kind") == "comparison":
             return ""  # the comparison sentence already lists the bill's cues
-        forces = sorted({str(g.value(d, NAV.deonticForce)) for d in g.objects(iri(f["cite"]), NAV.hasDeonticTag)})
-        return f" Legal effect: {', '.join(force_label(x) for x in forces)}" if forces else ""
+        forces = sorted({str(g.value(d, NAV.deonticForce)) for d in g.objects(iri(f["cite"]), NAV.hasDeonticTag)},
+                        key=lambda x: (FORCE_ORDER.index(x) if x in FORCE_ORDER else len(FORCE_ORDER), x))
+        if not forces:
+            return ""
+        more = f" and {len(forces) - 3} more" if len(forces) > 3 else ""
+        return f" Legal effect: {', '.join(force_label(x) for x in forces[:3])}{more}"
     if profile == "tl" and f.get("bill_id"):
         month = g.value(iri(f["bill_id"]), NAV.introducedMonth)
         return f" Introduced {month}" if month else ""
@@ -53,7 +69,8 @@ def _extra(f: dict, state, profile: str) -> str:
 
 
 def sentence(f: dict, state, profile: str, titles: dict[str, str]) -> str:
-    kind, cite = f.get("kind"), f"[cite:{f['cite']}]"
+    kind = f.get("kind")
+    cite = " ".join(f"[cite:{c}]" for c in [f["cite"], *(f.get("also", []) if kind in ("landscape", "companion") else [])])
     where = f"{f.get('bill', '')} {f.get('section', '')}".strip()
     heading = f" ({f['heading']})" if f.get("heading") else ""
     if kind == "trend":
@@ -81,7 +98,12 @@ def sentence(f: dict, state, profile: str, titles: dict[str, str]) -> str:
     return f"{text}.{extra + '.' if extra else ''} {cite}"
 
 
+MAX_SENTENCES = 6  # longer answers read as a dump; answer.ask's closing line names the other bills
+
+
 def narrate(facts: list[dict], state, profile: str = "legal") -> list[str]:
     from navigator.slice.answer import code_titles
     titles = code_titles(state.graph)
+    if not any(f.get("kind") in ("landscape", "trend", "comparison", "companion") for f in facts):
+        facts = facts[:MAX_SENTENCES]
     return [sentence(f, state, profile if profile in PROFILES else "legal", titles) for f in facts]

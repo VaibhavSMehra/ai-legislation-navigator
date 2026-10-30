@@ -1,4 +1,4 @@
-"""App state and the JSON the frontend reads: load the prebuilt graph once, answer questions,
+"""App state and the JSON the UI and API read: load the prebuilt graph once, answer questions,
 list and record review decisions.
 
 The graph is built offline (scripts/build_app_graph.py) and only loaded here; the app doesn't
@@ -6,33 +6,45 @@ need pyshacl or the bill files. GRAPH_PATH picks the file; by default data/graph
 with AAA code titles) when present, else data/graph.public.ttl.gz (codes only, hosted builds).
 Review decisions are applied to the in-memory graph and appended to data/decisions.jsonl
 (DECISIONS_PATH), which is replayed at startup.
+
+TORF (navigator.torf): when data/torf/results.json and config/torf_constants.yaml exist (both
+local only), their results are added to the in-memory graph at load and each answer carries a
+tonal view per cited provision; surfaced interpretation sets join the review queue. Hosted builds
+have neither file, so they show no tonal scores.
 """
 
 from __future__ import annotations
 
 import gzip
 import json
+import logging
 import os
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
-from rdflib import Graph
+from rdflib import RDF, Graph
 
 from app import llm
 from app.synthesis import force_label
 from navigator.slice import answer as A
+from navigator.slice import focus as F
+from navigator.slice import labels as L
 from navigator.slice import queries as Q
 from navigator.slice import review
 from navigator.slice.matcher import Matcher
 from navigator.slice.ontology import NAV, iri
+from navigator.slice.semantic import Semantic
 from navigator.sources.urls import deep_link
+from navigator.torf import overlay as torf
 
 ROOT = Path(__file__).resolve().parents[1]
 FULL_GRAPH = ROOT / "data" / "graph.ttl"
 PUBLIC_GRAPH = ROOT / "data" / "graph.public.ttl.gz"
 PROFILES = ("gr", "legal", "tl")
+log = logging.getLogger(__name__)
 BILLS_KEYS = ("official", "textUrl", "urlStatus", "urlChecked", "latest", "latestDate")  # optional fields
 
 BILLS = Q.PREFIXES + """
@@ -62,6 +74,9 @@ class AppState:
     codes_only: bool
     graph_file: str
     decisions_path: Path
+    semantic: Semantic | None = None  # local embeddings + BM25 (None when the index isn't built)
+    torf: dict | None = None  # TORF results by provision (None: TORF off or not built)
+    focus: F.Focus | None = None  # stemmed words per section, for "none of the loaded bills mentions ..."
 
 
 def _parse(path: Path) -> Graph:
@@ -88,7 +103,18 @@ def load(path: Path | None = None, decisions: Path | None = None) -> AppState:
     state = AppState(g, bills, sorted({b["jurisdiction"] for b in bills}), cfg,
                      Matcher.from_markdown(ROOT / "data" / "vocabulary.md"), not any(titles.values()),
                      path.name, decisions or Path(os.environ.get("DECISIONS_PATH", ROOT / "data" / "decisions.jsonl")))
+    state.focus = F.Focus.build({str(g.value(p, NAV.nodeId)): str(g.value(p, NAV.text) or "")
+                                 for p in g.subjects(RDF.type, NAV.Provision)})
+    state.torf = torf.load(g)
+    if state.torf:
+        log.info("TORF: %d provisions scored (constants %s, preliminary)", len(state.torf["provisions"]),
+                 state.torf["run"]["constants_version"])
     replay(state)
+    if os.environ.get("SEMANTIC", "").lower() != "off":
+        texts = {str(g.value(p, NAV.nodeId)): str(g.value(p, NAV.text) or "") for p in g.subjects(RDF.type, NAV.Provision)}
+        state.semantic = Semantic.load(texts)
+        if state.semantic is None:
+            log.warning("semantic index missing or stale: run scripts/build_semantic_index.py (keyword search only)")
     return state
 
 
@@ -138,12 +164,46 @@ def _reading_extras(state: AppState, reading_id: str) -> dict:
 
 # Ask -------------------------------------------------------------------------------------
 
-def ask(state: AppState, question: str, profile: str = "legal", overrides: dict | None = None) -> dict:
+def starters() -> list[dict]:
+    """{label, message, icon} for each starter question (config/suggestions.yaml)."""
+    return yaml.safe_load((ROOT / "config" / "suggestions.yaml").read_text(encoding="utf-8"))
+
+
+def suggestions() -> list[str]:
+    return [s["message"] for s in starters()]
+
+
+def counts(state: AppState) -> dict:
+    """Headline numbers for the landing view."""
+    g = state.graph
+    return {"bills": len(state.bills), "provisions": sum(1 for _ in g.subjects(RDF.type, NAV.Provision)),
+            "topics": len({str(o) for o in g.objects(None, NAV.topic)})}
+
+
+def ask(state: AppState, question: str, profile: str = "legal", overrides: dict | None = None,
+        progress=None) -> dict:
     profile = profile if profile in PROFILES else "legal"
-    ans = A.ask(question, state, llm.get_provider(state, profile), overrides)
+    templates = llm.RuleProvider(state, profile)
+    ans = A.ask(question, state, llm.get_provider(state, profile), overrides,
+                fallback=lambda facts: templates.narrate(question, facts), progress=progress)
+    return answer_json(state, ans, question, profile)
+
+
+def summarize(state: AppState, topic: str = "", bill_ids: list[str] | None = None, profile: str = "legal") -> dict:
+    """A cited summary of a topic or of named bills (see answer.summarize); same JSON as ask()."""
+    profile = profile if profile in PROFILES else "legal"
+    templates = llm.RuleProvider(state, profile)
+    ans = A.summarize(state, llm.get_provider(state, profile), topic=topic, bill_ids=bill_ids or [],
+                      fallback=lambda facts: templates.narrate("", facts))
+    log.info("summarize %s: %d facts, %d sentences kept, %d rejected, narration=%s",
+             topic or bill_ids, len(ans.citations), len(ans.sentences), len(ans.rejected), ans.narration)
+    return answer_json(state, ans, ans.question, profile)
+
+
+def answer_json(state: AppState, ans: A.Answer, question: str, profile: str) -> dict:
     titles = A.code_titles(state.graph)
     cites = {pid: citation(state, pid, v) for pid, v in {**ans.cell_citations, **ans.citations}.items()}
-    labels = {pid: [{**l, "title": titles.get(l["code"], "")} for l in v.get("labels", [])]
+    labels = {pid: [{**l, "title": titles.get(l["code"], ""), "label": L.label(l["code"])} for l in v.get("labels", [])]
               for pid, v in ans.citations.items()}
     sentences = [{"text": A.CITE.sub("", s).replace(" .", ".").strip(), "cites": A.CITE.findall(s)}
                  for s in ans.sentences]
@@ -153,19 +213,118 @@ def ask(state: AppState, question: str, profile: str = "legal", overrides: dict 
         for cell in row["cells"]["legal_effect"]:
             cell["value"] = f"{force_label(cell['force'])} ({cell['count']})"
     return {
-        "question": question, "profile": profile, "provider": llm.provider_name(),
+        "question": question, "profile": profile, "provider": llm.provider_name(), "narration": ans.narration,
         "type": ans.route.get("type", "lookup"), "route": ans.route, "notes": ans.notes, "follow_up": ans.follow_up,
+        "findings": ans.findings,
         "defaults": {**ans.defaults, "jurisdictions": [state.config["jurisdictions"].get(j, {}).get("label", j)
                                                        for j in ans.jurisdictions_searched]},
         "summary": {"provisions": len(ans.citations), "bills": len(bills)} if ans.citations else None,
         "sentences": sentences, "rejected": ans.rejected, "citations": cites, "labels": labels,
         "readings": readings, "grid": ans.grid, "codes_only": state.codes_only,
+        "choices": [{"code": c, "label": "Overall federal landscape" if c == "*" else L.label(c)} for c in ans.choices],
+        "landscape": ans.landscape,
+        "torf": tonal(state, list(cites)),
     }
+
+
+def tonal(state: AppState, pids: list[str]) -> dict:
+    """TORF view per provision ({} when TORF is off or not built)."""
+    if not state.torf:
+        return {}
+    out = {}
+    for pid in pids:
+        v = torf.view(state.torf, pid, str(state.graph.value(iri(pid), NAV.text) or ""))
+        if v:
+            out[pid] = v
+    return out
+
+
+def slim(r: dict) -> dict:
+    """The public /ask and /summarize shape: {answer, citations, slots}. `answer` holds the cited
+    sentences (cite tags removed; each lists its citation IDs); `slots` is what the router read from
+    the question plus the defaults it applied."""
+    order = list(dict.fromkeys(c for s in r["sentences"] for c in s["cites"]))
+    keys = ("type", "subject", "codes", "keywords", "jurisdictions", "bills", "status", "window", "missing", "unknown")
+    return {
+        "answer": {"text": " ".join(s["text"] for s in r["sentences"]), "sentences": r["sentences"],
+                   "findings": r.get("findings", []), "notes": r["notes"], "follow_up": r["follow_up"],
+                   "narration": r["narration"]},
+        "citations": [r["citations"][c] for c in order if c in r["citations"]],
+        "slots": {**{k: r["route"][k] for k in keys if k in r["route"]}, "defaults": r["defaults"],
+                  "provider": r["provider"]},
+    }
+
+
+# Bills -----------------------------------------------------------------------------------
+
+def _natural(s: str) -> list:
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", s)]
+
+
+def bill_detail(state: AppState, bill_id: str) -> dict | None:
+    """One bill: metadata, official links, and its AI provisions (public bill text, topic codes)."""
+    bill = next((b for b in state.bills if b["id"] == bill_id), None)
+    if bill is None:
+        return None
+    g, node = state.graph, iri(bill_id)
+    provisions = []
+    for p in g.objects(node, NAV.hasProvision):
+        topics = sorted({(str(g.value(a, NAV.topic)).rsplit("/", 1)[1], str(g.value(a, NAV.status)))
+                         for a in g.objects(p, NAV.assignment)})
+        boundary = g.value(p, NAV.onBoundary)
+        provisions.append({"id": str(g.value(p, NAV.nodeId)), "section": str(g.value(p, NAV.sectionLabel)),
+                           "heading": str(g.value(p, NAV.heading) or ""), "text": str(g.value(p, NAV.text) or ""),
+                           "topics": [{"code": c, "status": st} for c, st in topics if st != "rejected"],
+                           "on_boundary": bool(boundary.toPython()) if boundary is not None else False})
+    provisions.sort(key=lambda x: _natural(x["section"]))
+    headline = g.value(node, NAV.headlineTopic)
+    return {"id": bill_id, "bill": bill["bill"], "title": bill["title"], "jurisdiction": bill["jurisdiction"],
+            "session": bill["session"], "final_topic": str(headline).rsplit("/", 1)[1] if headline is not None else None,
+            "latest_action": bill.get("latest"), "latest_action_date": bill.get("latestDate"),
+            "official_url": bill.get("official"), "official_text_url": bill.get("textUrl"),
+            "url_status": bill.get("urlStatus"), "url_checked": bill.get("urlChecked"),
+            "source_url": str(g.value(node, NAV.sourceURL) or ""), "provisions": provisions}
+
+
+# Health ----------------------------------------------------------------------------------
+
+def health(state: AppState | None) -> tuple[bool, dict]:
+    """(healthy, report). Healthy means the graph is loaded and, if LLM_PROVIDER=ollama, Ollama
+    answers with the configured model pulled. With provider "none" Ollama is reported, not required."""
+    import urllib.request  # stdlib: the Docker image doesn't install requests
+    provider = llm.provider_name()
+    graph = {"ok": state is not None and len(state.graph) > 0, "file": state.graph_file if state else None,
+             "triples": len(state.graph) if state else 0, "bills": len(state.bills) if state else 0}
+    cfg = yaml.safe_load((ROOT / "config" / "llm.yaml").read_text(encoding="utf-8"))["ollama"]
+    ollama = {"required": provider == "ollama", "url": cfg["base_url"], "model": cfg["model"]}
+    try:
+        # Ollama listens on 127.0.0.1; on Windows "localhost" tries ::1 first and stalls ~2 s.
+        url = cfg["base_url"].rstrip("/").replace("//localhost", "//127.0.0.1") + "/api/tags"
+        with urllib.request.urlopen(url, timeout=2) as resp:
+            tags = json.loads(resp.read()).get("models", [])
+        ollama.update(reachable=True, ok=any(m.get("name") == cfg["model"] for m in tags))
+        if not ollama["ok"]:
+            ollama["error"] = f"model {cfg['model']} is not pulled"
+    except (OSError, ValueError) as exc:  # URLError and timeouts are OSErrors
+        ollama.update(reachable=False, ok=False, error=type(exc).__name__)
+    healthy = graph["ok"] and (ollama["ok"] or not ollama["required"])
+    return healthy, {"status": "ok" if healthy else "degraded", "provider": provider, "graph": graph,
+                     "ollama": ollama, "request_timeout_seconds": request_timeout()}
+
+
+def request_timeout() -> int:
+    """How long a client should wait for /ask or /summarize: seconds with rules and templates; with
+    the local model, two calls (route + narrate) plus loading it into memory, ~1 minute measured."""
+    if os.environ.get("REQUEST_TIMEOUT_SECONDS"):
+        return int(os.environ["REQUEST_TIMEOUT_SECONDS"])
+    return 300 if llm.provider_name() == "ollama" else 60
 
 
 # Review ----------------------------------------------------------------------------------
 
 def review_items(state: AppState) -> list[dict]:
+    """Competing readings waiting for a person: hand-written candidate readings, and every TORF
+    interpretation set whose divergence is material (it may not be auto-selected)."""
     out = []
     for it in review.pending(state.graph):
         if not it["readings"]:
@@ -173,16 +332,48 @@ def review_items(state: AppState) -> list[dict]:
         readings = [{**r, **_reading_extras(state, r["id"]), "note": "placeholder - not TORF"} for r in it["readings"]]
         base = {"bill": it["bill_label"], "bill_id": it["bill_id"], "section": it["section"],
                 "heading": it["heading"], "quote": it["text"][:300], "start": 0, "end": min(300, len(it["text"]))}
-        out.append({"id": it["provision"], "citation": citation(state, it["provision"], base),
+        out.append({"id": it["provision"], "kind": "placeholder", "citation": citation(state, it["provision"], base),
                     "heading": it["heading"], "text": it["text"], "reasons": it["reasons"], "readings": readings,
                     "pending_topics": it["pending_topics"]})
+    if state.torf:
+        out += torf_review_items(state)
+    return out
+
+
+def torf_review_items(state: AppState) -> list[dict]:
+    done = review.decided_items(state.graph)
+    out = []
+    for pid in sorted(state.torf["provisions"]):
+        text = str(state.graph.value(iri(pid), NAV.text) or "")
+        v = torf.view(state.torf, pid, text)
+        for st in (v["sets"] if v else []):
+            if not st["surfaced"] or (pid, st["id"].split("#", 1)[1]) in done:
+                continue
+            m = A._prov_meta(state, pid)
+            start = max(text.find(st["text"]), 0)
+            base = {**m, "quote": st["text"], "start": start, "end": start + len(st["text"])}
+            why = [f"TORF: the readings differ in legal force (D {st['D']:.2f}"
+                   + (", on opposite sides of the generative/restrictive divide" if st["M"] else "")
+                   + (f", reaching {st['R']} later sentence{'s' if st['R'] != 1 else ''}" if st["R"] else "") + ")",
+                   "Ambiguity: " + "; ".join(st["sources"])]
+            out.append({"id": st["id"], "kind": "torf", "citation": citation(state, pid, base),
+                        "heading": m["heading"], "text": text, "sentence": st["text"], "about": st["about"],
+                        "reasons": why, "pending_topics": [],
+                        "readings": [{**r, "id": f"{pid}/torf/s{st['sentence']}/{r['label']}", "anchor": "",
+                                      "method": "TORF"} for r in st["readings"]]})
     return out
 
 
 def decide(state: AppState, provision: str, choice: str, rationale: str, cited: list[str], reviewer: str = "") -> dict:
-    """choice: "A" | "B" | "ambiguous". Applies it to the graph and appends it to decisions.jsonl."""
-    if provision not in {i["id"] for i in review_items(state)}:
+    """choice: "A" | "B" | "ambiguous" for candidate readings; a TORF reading label ("I1", ...) or
+    "ambiguous" (irreducible) for a TORF set, whose id is "<provision>#torf/s<k>". Applies it to the
+    graph and appends it to decisions.jsonl."""
+    items = {i["id"]: i for i in review_items(state)}
+    if provision not in items:
         raise KeyError(provision)
+    labels = {r["label"] for r in items[provision]["readings"]}
+    if items[provision]["kind"] == "torf" and choice != "ambiguous" and choice not in labels:
+        raise ValueError(f"choose one of {', '.join(sorted(labels))} or ambiguous")
     valid = {str(p) for p in state.graph.objects(None, NAV.nodeId)}
     if bad := [c for c in cited if c not in valid]:
         raise ValueError(f"unknown cited sections: {', '.join(bad)}")
@@ -197,11 +388,15 @@ def decide(state: AppState, provision: str, choice: str, rationale: str, cited: 
 
 def _apply(state: AppState, rec: dict) -> str:
     choice = rec["choice"]
-    if choice not in ("A", "B", "ambiguous"):
+    pid, _, item = rec["provision"].partition("#")  # "<provision>#torf/s3" for a TORF set
+    if not item and choice not in ("A", "B", "ambiguous"):
         raise ValueError("choice must be A, B, or ambiguous")
-    return review.decide(state.graph, None, rec["provision"], "ambiguous" if choice == "ambiguous" else "chosen",
-                         rec["rationale"], rec.get("reviewer", ""), reading=None if choice == "ambiguous" else choice,
-                         cited=rec.get("cited", []), at=rec.get("at"))
+    if item and not (choice == "ambiguous" or re.fullmatch(r"I\d+", choice)):
+        raise ValueError("choice must be a TORF reading label (I1, I2, ...) or ambiguous")
+    reading = None if choice == "ambiguous" else (f"{item}/{choice}" if item else choice)
+    return review.decide(state.graph, None, pid, "ambiguous" if choice == "ambiguous" else "chosen",
+                         rec["rationale"], rec.get("reviewer", ""), reading=reading,
+                         cited=rec.get("cited", []), at=rec.get("at"), item=item or "readings")
 
 
 def replay(state: AppState) -> int:

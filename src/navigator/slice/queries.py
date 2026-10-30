@@ -33,39 +33,42 @@ def _values(var: str, items, kind: str) -> str:
     return f"VALUES ?{var} {{ {vals} }}"
 
 
-LOOKUP = PREFIXES + """
-SELECT ?billId ?billLabel ?title ?jurCode ?provId ?section ?heading ?matchedBy ?code ?concept ?status
-       ?confidence ?quote ?start ?end ?onBoundary ?introduced ?url
-WHERE {
-  {{JURISDICTIONS}}
-  {{STATUSES}}
-  ?bill a nav:Bill ; nav:nodeId ?billId ; rdfs:label ?billLabel ; nav:title ?title ;
-        nav:hasJurisdiction ?jur ; nav:hasProvision ?prov ; nav:sourceURL ?url .
+# Lookup runs one query per matching route (topic, concept, impact term) and per subject, with the
+# subject passed as an initial binding. rdflib evaluates VALUES blocks and UNIONs as joins after
+# the patterns run unconstrained (tens of seconds on this graph); a bound subject at the head of
+# a single pattern list is evaluated outward from it in milliseconds. Jurisdiction and status are
+# filtered in pandas afterwards.
+_LOOKUP_TAIL = """
+  ?bill nav:hasProvision ?prov .
+  ?bill nav:nodeId ?billId ; rdfs:label ?billLabel ; nav:title ?title ; nav:sourceURL ?url ;
+        nav:hasJurisdiction ?jur .
   ?jur nav:jurisdictionCode ?jurCode .
   ?prov nav:nodeId ?provId ; nav:sectionLabel ?section ; nav:heading ?heading ; nav:onBoundary ?onBoundary .
-  {
-    {{TOPICS}}
-    ?prov nav:assignment ?a .
-    ?a nav:topic ?code ; nav:status ?status ; nav:confidence ?confidence ; nav:sourceSpan ?span .
-    ?code skos:broader* ?subjectTopic .
-    BIND("topic" AS ?matchedBy)
-  } UNION {
-    {{CONCEPTS}}
-    ?prov nav:hasConceptMention ?cm .
-    ?cm nav:concept ?concept ; nav:sourceSpan ?span .
-    ?concept skos:broader* ?subjectConcept .
-    BIND("concept" AS ?matchedBy) BIND("accepted" AS ?status) BIND("" AS ?confidence)
-  } UNION {
-    {{IMPACT}}
-    ?prov nav:hasImpactMention ?im .
-    ?im nav:impactTerm ?concept ; nav:sourceSpan ?span .
-    BIND("impact" AS ?matchedBy) BIND("accepted" AS ?status) BIND("" AS ?confidence)
-  }
   ?span nav:startOffset ?start ; nav:endOffset ?end ; nav:quote ?quote .
-  OPTIONAL { ?bill nav:introducedDate ?introduced }
-}
-ORDER BY ?billLabel ?section ?code
-"""
+}"""
+_LOOKUP_VARS = ("?billId ?billLabel ?title ?jurCode ?provId ?section ?heading ?code ?concept ?status ?confidence "
+                "?quote ?start ?end ?onBoundary ?url")
+
+LOOKUP_TOPIC = PREFIXES + "SELECT " + _LOOKUP_VARS + """ WHERE {
+  ?code skos:broader* ?subject .
+  ?a nav:topic ?code .
+  ?a nav:status ?status ; nav:confidence ?confidence ; nav:sourceSpan ?span .
+  ?prov nav:assignment ?a .""" + _LOOKUP_TAIL
+
+LOOKUP_CONCEPT = PREFIXES + "SELECT " + _LOOKUP_VARS + """ WHERE {
+  ?concept skos:broader* ?subject .
+  ?cm nav:concept ?concept .
+  ?cm nav:sourceSpan ?span .
+  ?prov nav:hasConceptMention ?cm .""" + _LOOKUP_TAIL
+
+LOOKUP_IMPACT = PREFIXES + "SELECT " + _LOOKUP_VARS + """ WHERE {
+  ?im nav:impactTerm ?subject .
+  ?im nav:sourceSpan ?span .
+  ?prov nav:hasImpactMention ?im .
+  BIND(?subject AS ?concept)""" + _LOOKUP_TAIL
+
+LOOKUP_COLUMNS = ["billId", "billLabel", "title", "jurCode", "provId", "section", "heading", "matchedBy", "code",
+                  "concept", "status", "confidence", "quote", "start", "end", "onBoundary", "url"]
 
 COMPARISON = PREFIXES + """
 SELECT ?billId ?billLabel ?title ?headline ?provId ?kind ?value ?status
@@ -140,22 +143,34 @@ def concept_iris(ids) -> list[URIRef]:
     return [VOCAB[c.split(":", 1)[-1]] for c in ids] or [URIRef(NONE)]
 
 
-def _frame(g: Graph, q: str) -> pd.DataFrame:
-    res = g.query(q)
+def _frame(g: Graph, q: str, bindings: dict | None = None) -> pd.DataFrame:
+    res = g.query(q, initBindings=bindings or {})
     cols = [str(v) for v in res.vars]
     return pd.DataFrame([[None if x is None else x.toPython() for x in row] for row in res], columns=cols)
 
 
 def lookup(g: Graph, jurisdictions, topics=(), concepts=(), impact_terms=(), include_pending: bool = True) -> pd.DataFrame:
-    statuses = ["accepted", "pending_review"] if include_pending else ["accepted"]
-    q = render(LOOKUP,
-               JURISDICTIONS=_values("jurCode", jurisdictions, "lit"),
-               STATUSES=_values("status", statuses, "lit"),
-               TOPICS=_values("subjectTopic", topic_iris(topics), "iri"),
-               CONCEPTS=_values("subjectConcept", concept_iris(concepts), "iri"),
-               IMPACT=_values("concept", [URIRef(t) for t in impact_terms] or [URIRef(NONE)], "iri"))
-    return _frame(g, q)
-
+    """Provisions matching any subject: topic codes (and their narrower codes), vocabulary concepts
+    (and narrower), arbitration impact terms. One row per match, with its source span."""
+    frames = []
+    routes = [("topic", LOOKUP_TOPIC, [AAA[c] for c in topics]),
+              ("concept", LOOKUP_CONCEPT, [VOCAB[c.split(":", 1)[-1]] for c in concepts]),
+              ("impact", LOOKUP_IMPACT, [URIRef(t) for t in impact_terms])]
+    for matched_by, template, subjects in routes:
+        for s in subjects:
+            df = _frame(g, template, {"subject": s})
+            if not df.empty:
+                frames.append(df.assign(matchedBy=matched_by))
+    if not frames:
+        return pd.DataFrame(columns=LOOKUP_COLUMNS)
+    df = pd.concat(frames, ignore_index=True)
+    if "status" in df and df.status.isna().any():  # concept and impact matches are vocabulary hits
+        df["status"] = df.status.fillna("accepted")
+    df["confidence"] = df.confidence.fillna("") if "confidence" in df else ""
+    statuses = {"accepted", "pending_review"} if include_pending else {"accepted"}
+    df = df[df.jurCode.isin(list(jurisdictions)) & df.status.isin(statuses)]
+    df = df.drop_duplicates(["provId", "matchedBy", "code", "concept", "start"])
+    return df[LOOKUP_COLUMNS].sort_values(["billLabel", "section", "code"], na_position="last").reset_index(drop=True)
 
 def impact_terms(g: Graph, topics=(), all_terms: bool = False) -> pd.DataFrame:
     q = render(IMPACT_TERMS, ALL=f"VALUES ?all {{ {'true' if all_terms else 'false'} }}",

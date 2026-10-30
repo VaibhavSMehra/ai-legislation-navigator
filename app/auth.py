@@ -1,5 +1,5 @@
 """Optional password gate. If APP_PASSWORD is set, every page and API route except
-/api/health and /login needs a signed, HTTP-only session cookie.
+/api/health, /health and /login needs a signed, HTTP-only session cookie.
 
 The cookie value is "<expiry>.<HMAC-SHA256(expiry)>" keyed with SESSION_SECRET. Without
 SESSION_SECRET a random key is made per process, so sessions end when the app restarts.
@@ -17,7 +17,7 @@ import time
 
 COOKIE = "ailn_session"
 MAX_AGE = 12 * 3600
-OPEN_PATHS = {"/api/health", "/login"}
+OPEN_PATHS = {"/api/health", "/health", "/login"}
 _FALLBACK_KEY = secrets.token_bytes(32)
 
 

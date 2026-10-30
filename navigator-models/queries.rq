@@ -1,0 +1,108 @@
+# AI Legislation Navigator: named SPARQL queries V3.3.2
+# Each query starts with "#name:". The same question always runs the same query,
+# so it returns the same records.
+
+PREFIX nav:   <https://navigator.example.org/ont/core#>
+PREFIX ghost: <https://navigator.example.org/ont/ghost-ai#>
+PREFIX aaa:   <https://navigator.example.org/aaa/codebook#>
+PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos:  <http://www.w3.org/2004/02/skos/core#>
+
+#name: ghost-ai-identification
+# Provisions written for AI that never name it, with the function found, the
+# words that matched, the confidence and the reason.
+SELECT ?bill ?provision ?function ?matched ?confidence ?reason WHERE {
+  ?p a ghost:GhostAIProvision ;
+     ghost:hasFunctionalReference ?r .
+  ?r ghost:matchesFunction/rdfs:label ?function ;
+     ghost:matchedText ?matched ;
+     ghost:confidence/rdfs:label ?confidence ;
+     ghost:reason ?reason .
+  ?m nav:hasProvision ?p ; nav:billNumber ?bill .
+  BIND(REPLACE(STR(?p), "^.*/", "") AS ?provision)
+}
+ORDER BY ?bill ?provision ?function
+
+#name: review-queue
+# Open cases: low-confidence ghost AI matches, and provisions with competing
+# readings that no reviewer has decided.
+SELECT ?provision ?why WHERE {
+  {
+    ?p a ghost:GhostAIForReview .
+    FILTER NOT EXISTS { ?p a ghost:GhostAIIdentified }
+    BIND("Ghost AI language: low-confidence match" AS ?why)
+  } UNION {
+    ?p a nav:FlaggedProvision .
+    FILTER NOT EXISTS { ?p nav:hasInterpretation ?i . ?i nav:selectedBy ?d }
+    BIND("Competing readings awaiting a reviewer" AS ?why)
+  }
+  BIND(REPLACE(STR(?p), "^.*/", "") AS ?provision)
+}
+ORDER BY ?why ?provision
+
+#name: ai-in-arbitration
+# Demo question: "Which AI-in-arbitration measures could affect AAA's AI Arbitrator?"
+# Enacted and pending. Every row carries its source text and where it came from.
+SELECT ?bill ?status ?jurisdiction ?designation ?norm ?binds ?text ?source WHERE {
+  ?m nav:hasProvision ?p ;
+     nav:billNumber ?bill ;
+     nav:hasStatus/rdfs:label ?status ;
+     nav:inJurisdiction/rdfs:label ?jurisdiction .
+  ?p nav:refersToConcept ghost:ArtificialIntelligence ;
+     nav:designation ?designation ;
+     nav:sourceText ?text ;
+     nav:sourceURL ?source .
+  FILTER(CONTAINS(LCASE(?text), "arbitrat"))
+  VALUES ?normClass { nav:Obligation nav:Permission nav:Prohibition }
+  ?p a ?normClass . ?normClass rdfs:label ?norm .
+  OPTIONAL { ?p nav:binds/rdfs:label ?binds }
+}
+ORDER BY ?jurisdiction ?bill ?designation ?norm
+
+#name: convergence-divergence
+# Provisions in different jurisdictions that both prohibit generative AI in
+# arbitration: where they converge (same restriction) and diverge (whom they
+# bind, status, level of authority). Findings for a person, not conclusions.
+SELECT ?billA ?provA ?bindsA ?statusA ?billB ?provB ?bindsB ?statusB WHERE {
+  ?ma nav:hasProvision ?a ; nav:inJurisdiction ?ja ; nav:billNumber ?billA ; nav:hasStatus/rdfs:label ?statusA .
+  ?mb nav:hasProvision ?b ; nav:inJurisdiction ?jb ; nav:billNumber ?billB ; nav:hasStatus/rdfs:label ?statusB .
+  FILTER(?ja != ?jb && STR(?ma) < STR(?mb))
+  ?a a nav:Prohibition ; nav:sourceText ?ta ; nav:binds/rdfs:label ?bindsA .
+  ?b a nav:Prohibition ; nav:sourceText ?tb ; nav:binds/rdfs:label ?bindsB .
+  FILTER(CONTAINS(LCASE(?ta), "generative artificial intelligence") && CONTAINS(LCASE(?tb), "generative artificial intelligence"))
+  FILTER(CONTAINS(LCASE(?ta), "arbitrat") && CONTAINS(LCASE(?tb), "arbitrat"))
+  BIND(REPLACE(STR(?a), "^.*/", "") AS ?provA)
+  BIND(REPLACE(STR(?b), "^.*/", "") AS ?provB)
+}
+ORDER BY ?provA ?provB
+
+#name: why-classified
+# The chain behind each conclusion: the modal the text uses and the norm type the
+# reasoner derived from it.
+SELECT ?provision ?modal ?derived WHERE {
+  VALUES (?modalCls ?cls) {
+    (nav:ObligativeModal nav:Obligation) (nav:PermissiveModal nav:Permission)
+    (nav:ProhibitiveModal nav:Prohibition) (nav:NormativeModal nav:Recommendation) }
+  ?p nav:hasModal ?mod . ?mod a ?modalCls ; rdfs:label ?modal .
+  ?p a ?cls . ?cls rdfs:label ?derived .
+  ?m nav:hasProvision ?p ; nav:billNumber ?bill . FILTER(?bill != "TEST")
+  BIND(REPLACE(STR(?p), "^.*/", "") AS ?provision)
+}
+ORDER BY ?provision ?modal
+
+#name: measures-with-ghost-ai
+SELECT ?bill ?title WHERE {
+  ?m a ghost:MeasureWithGhostAI ; nav:billNumber ?bill ; nav:shortTitle ?title .
+}
+
+#name: flag-possible-overlap
+# Writes possibleOverlapWith between the prohibitions found above, for review.
+CONSTRUCT { ?a nav:possibleOverlapWith ?b } WHERE {
+  ?ma nav:hasProvision ?a ; nav:inJurisdiction ?ja .
+  ?mb nav:hasProvision ?b ; nav:inJurisdiction ?jb .
+  ?ja nav:federalOf ?jb .
+  ?a a nav:Prohibition ; nav:sourceText ?ta .
+  ?b a nav:Prohibition ; nav:sourceText ?tb .
+  FILTER(CONTAINS(LCASE(?ta), "generative artificial intelligence") && CONTAINS(LCASE(?tb), "generative artificial intelligence"))
+  FILTER(CONTAINS(LCASE(?ta), "arbitrat") && CONTAINS(LCASE(?tb), "arbitrat"))
+}

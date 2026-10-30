@@ -4,8 +4,15 @@
 # Request type by keyword (whole words or phrases, case-insensitive). Two or more bill numbers
 # in a question also mean "comparison". Anything else is a lookup.
 request_types:
+  companions: [companion, companions, companion bill, companion bills, house and senate versions,
+               house and senate version, senate version, house version, same bill, identical bill, identical bills]
   comparison: [compare, comparison, versus, vs, vs., difference between, differ, side by side]
   trend: [trend, trends, trended, trending, over time, by month, per month, how has, how have]
+  landscape: [landscape, overview, big picture, summarize, summarise, summary, sum up, what's happening,
+              whats happening, what is happening, what's going on, state of play]
+
+# With a landscape request, these words mean "everything loaded" rather than one subject.
+overall: [overall, everything, all federal, all ai bills, all bills, whole, entire, in general]
 
 # Status words: a question with one of these defaults to enacted bills only.
 enacted: [enacted, became law, signed into law, public law, passed into law]
@@ -14,6 +21,13 @@ enacted: [enacted, became law, signed into law, public law, passed into law]
 subjects:
   - words: [arbitration, arbitral, arbitrator, arbitrators, arbitrate, dispute resolution, mediation, adjudication]
     codes: [H05, H06]
+
+# Subject expansions: wording that means a subject without naming it. The added word joins the
+# subject text used for topic matching and retrieval.
+expand:
+  - words: [job applicant, job applicants, applicants, applicant, job candidates, screen candidates, resume, resumes,
+            recruiting, recruitment, job applications, reviewing applications, employment decisions]
+    add: hiring
 
 # Two-letter state abbreviations that are also common words; never read as states.
 ambiguous_abbreviations: [IN, OR, ME, OK, HI, AS, US]

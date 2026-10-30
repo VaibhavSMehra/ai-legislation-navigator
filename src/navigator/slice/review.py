@@ -18,13 +18,19 @@ DECISIONS = {"chosen", "ambiguous", "accept_topic", "reject_topic"}
 
 
 def _decided(g: Graph) -> set[tuple[str, str]]:
-    """(provision id, item) pairs already decided: item is 'readings' or a topic code."""
+    """(provision id, item) pairs already decided: item is 'readings', a topic code, or a TORF
+    interpretation set ('torf/s3')."""
     out = set()
     for d in g.subjects(RDF.type, NAV.ReviewDecision):
         prov = g.value(g.value(d, NAV.decidesOn), NAV.nodeId)
         topic = g.value(d, NAV.decidedTopic)
-        out.add((str(prov), str(topic).rsplit("/", 1)[1] if topic is not None else "readings"))
+        item = g.value(d, NAV.decidedItem)
+        out.add((str(prov), str(topic).rsplit("/", 1)[1] if topic is not None else str(item or "readings")))
     return out
+
+
+def decided_items(g: Graph) -> set[tuple[str, str]]:
+    return _decided(g)
 
 
 def pending(g: Graph) -> list[dict]:
@@ -52,9 +58,11 @@ def pending(g: Graph) -> list[dict]:
 
 def decide(g: Graph, path: Path | None, provision: str, decision: str, rationale: str, reviewer: str,
            reading: str | None = None, topic: str | None = None, cited: list[str] | None = None,
-           at: str | None = None) -> str:
+           at: str | None = None, item: str = "readings") -> str:
     """Record one decision in the graph and, if `path` is given, append it to that Turtle file.
     `cited` are provision IDs the reviewer relied on; `at` replays a saved decision's timestamp.
+    `item` names what is decided: "readings" (candidate readings) or a TORF set ("torf/s3", with
+    `reading` "torf/s3/I2"); a TORF reading is the set's nav:Interpretation node.
     Returns the decision's node ID."""
     if decision not in DECISIONS:
         raise ValueError(f"decision must be one of {sorted(DECISIONS)}")
@@ -74,8 +82,13 @@ def decide(g: Graph, path: Path | None, provision: str, decision: str, rationale
     new.add((d, NAV.rationale, Literal(rationale.strip())))
     new.add((d, NAV.reviewer, Literal(reviewer.strip() or "unnamed")))
     new.add((d, NAV.decidedAt, Literal(now, datatype=XSD.dateTime)))
+    if item != "readings":
+        new.add((d, NAV.decidedItem, Literal(item)))
     if reading:
-        new.add((d, NAV.chosenReading, iri(f"{provision}/reading/{reading}")))
+        node = f"{provision}/{reading}" if reading.startswith("torf/") else f"{provision}/reading/{reading}"
+        new.add((d, NAV.chosenReading, iri(node)))
+        if reading.startswith("torf/"):
+            new.add((iri(node), NAV.selectedBy, d))
     if topic:
         new.add((d, NAV.decidedTopic, AAA[topic]))
     for c in cited or []:

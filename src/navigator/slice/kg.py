@@ -182,6 +182,36 @@ def add_extractions(g: Graph, path: Path) -> None:
                         g.add((n, NAV.sameConceptAs, VOCAB[c.split(":", 1)[1]]))
 
 
+def add_bill_summaries(g: Graph, path: Path) -> int:
+    """Plain-language summaries (scripts/slice_llm.py summarize). Sentences citing a provision not in
+    the graph are skipped. Returns how many bills got a summary."""
+    if not path.exists():
+        return 0
+    known = {str(o) for o in g.objects(None, NAV.nodeId)}
+    n = 0
+    for rec in json.loads(path.read_text(encoding="utf-8")):
+        sentences = [s for s in rec.get("sentences", []) if s["provisions"] and set(s["provisions"]) <= known]
+        if rec["bill"] not in known or not sentences:
+            continue
+        node = iri(f"{rec['bill']}/summary")
+        g.add((iri(rec["bill"]), NAV.hasSummary, node))
+        g.add((node, RDF.type, NAV.BillSummary))
+        g.add((node, NAV.method, Literal("model")))
+        g.add((node, NAV.model, Literal(rec.get("model", ""))))
+        if rec.get("tagline"):
+            g.add((node, NAV.tagline, Literal(rec["tagline"])))
+        for k, s in enumerate(sentences):
+            x = iri(f"{rec['bill']}/summary/{k}")
+            g.add((node, NAV.hasSentence, x))
+            g.add((x, RDF.type, NAV.SummarySentence))
+            g.add((x, NAV.text, Literal(s["text"])))
+            g.add((x, NAV.order, Literal(k)))
+            for p in s["provisions"]:
+                g.add((x, NAV.citesProvision, iri(p)))
+        n += 1
+    return n
+
+
 def add_rule_based_concepts(g: Graph, matcher: Matcher) -> int:
     """Fill regulated concepts for provisions the extraction run didn't cover, from counted
     vocabulary matches, marked nav:method "rule-based". Returns how many provisions were filled."""

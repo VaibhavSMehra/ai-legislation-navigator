@@ -26,7 +26,7 @@ def test_health_and_meta(client, monkeypatch):
     monkeypatch.delenv("APP_PASSWORD", raising=False)
     assert client.get("/api/health").json()["status"] == "ok"
     m = client.get("/api/meta").json()
-    assert m["codes_only"] and m["provider"] == "none" and m["jurisdictions"][0]["bills"] == 25
+    assert m["codes_only"] and m["provider"] == "none" and m["jurisdictions"][0]["bills"] == 96
 
 
 def test_ask_returns_cited_json(client, monkeypatch):
@@ -64,6 +64,7 @@ def test_password_gate(client, monkeypatch):
     cookie = ok.headers["set-cookie"].lower()
     assert ok.status_code == 303 and "httponly" in cookie and "s3cret" not in cookie
     assert client.get("/api/meta").status_code == 200
+    client.cookies.clear()  # only the forged cookie: set() alone can keep the valid one alongside it
     client.cookies.set("ailn_session", "9999999999.forged")
     assert client.get("/api/meta").status_code == 401
 

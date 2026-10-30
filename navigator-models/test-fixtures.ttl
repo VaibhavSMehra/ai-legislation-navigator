@@ -1,0 +1,56 @@
+# Ghost AI language model: test sentences V3.3.2
+# Written for testing. These are NOT from any bill. Each carries the result the
+# model is expected to produce, so the build fails if the model drifts.
+
+@prefix test: <https://navigator.example.org/test/> .
+@prefix nav:  <https://navigator.example.org/ont/core#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+
+test:expected a rdf:Property ; rdfs:comment "identified | review | named | none" .
+
+test:TestSet a nav:Measure ;
+    nav:billNumber "TEST" ;
+    nav:shortTitle "Ghost AI language test sentences (not legislation)" ;
+    nav:hasStatus nav:Pending ;
+    nav:hasProvision test:T1 , test:T2 , test:T3 , test:T4 , test:T5 , test:T6 , test:T7 , test:T8 .
+
+test:T1 a nav:Provision ; nav:textStatus "Test sentence, not from a bill" ; nav:exceptionCue false ;
+    nav:sourceText "A covered entity that uses a computational process that learns from data to make predictions about an individual's eligibility for housing shall notify the individual." ;
+    test:expected "identified" ;
+    rdfs:comment "Two AI functions and a strengthening cue, no AI name." .
+
+test:T2 a nav:Provision ; nav:textStatus "Test sentence, not from a bill" ; nav:exceptionCue false ;
+    nav:sourceText "A political committee shall disclose any image produced by a computational process that depicts a candidate." ;
+    test:expected "identified" ;
+    rdfs:comment "One Strong pattern plus a strengthening cue." .
+
+test:T3 a nav:Provision ; nav:textStatus "Test sentence, not from a bill" ; nav:exceptionCue false ;
+    nav:sourceText "An employer shall keep records of any software that ranks applicants." ;
+    test:expected "review" ;
+    rdfs:comment "One Moderate pattern: goes to a reviewer." .
+
+test:T4 a nav:Provision ; nav:textStatus "Test sentence, not from a bill" ; nav:exceptionCue false ;
+    nav:sourceText "The commissioner shall use actuarial tables to make predictions of future claims." ;
+    test:expected "review" ;
+    rdfs:comment "A Strong pattern weakened by an actuarial cue: never identified automatically." .
+
+test:T5 a nav:Provision ; nav:textStatus "Test sentence, not from a bill" ; nav:exceptionCue false ;
+    nav:sourceText "A deployer of a high-risk artificial intelligence system shall complete an impact assessment." ;
+    test:expected "named" ;
+    rdfs:comment "Names AI: found by the search vocabulary, not ghost AI language." .
+
+test:T6 a nav:Provision ; nav:textStatus "Test sentence, not from a bill" ; nav:exceptionCue false ;
+    nav:sourceText "The arbitrator shall issue a written award within 30 days after the hearing closes." ;
+    test:expected "none" ;
+    rdfs:comment "No AI by name or by function." .
+
+test:T7 a nav:Provision ; nav:textStatus "Test sentence, not from a bill" ; nav:exceptionCue false ;
+    nav:sourceText "An agency may not use a system that operates autonomously to determine eligibility for public benefits without human review." ;
+    test:expected "identified" ;
+    rdfs:comment "Acts without human direction and makes or supports decisions." .
+
+test:T8 a nav:Provision ; nav:textStatus "Test sentence, not from a bill" ; nav:exceptionCue false ;
+    nav:sourceText "A landlord shall not use an algorithm that generates recommendations for rental prices." ;
+    test:expected "review" ;
+    rdfs:comment "\"Algorithm\" is a Context term, so it does not name AI; one Strong pattern, no cue." .

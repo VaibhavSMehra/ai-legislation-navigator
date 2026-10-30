@@ -93,3 +93,16 @@ def test_each_url_is_requested_once(tmp_path):
     assert http.calls == ["https://a.gov", "https://b.gov"] and out["https://a.gov"]["status"] == "200"
     graph_build.check_urls(["https://a.gov"], cache, http=http)  # cached: no new request
     assert len(http.calls) == 2
+
+
+@pytest.mark.skipif(not (ROOT / "data" / "graph.public.ttl.gz").exists(), reason="public graph not built")
+def test_headline_topic_required_only_with_an_accepted_label():
+    """shapes 0.4.0: a bill with no accepted label may lack a headline; one with an accepted label may not."""
+    from pyshacl import validate
+    with gzip.open(ROOT / "data" / "graph.public.ttl.gz", "rt", encoding="utf-8") as f:
+        g = Graph().parse(data=f.read(), format="turtle")
+    shapes = Graph().parse(ROOT / "ontology" / "shapes.ttl", format="turtle")
+    assert validate(g, shacl_graph=shapes)[0]
+    g.remove((iri("us-fed/119/hr/9715"), NAV.headlineTopic, None))
+    ok, _, text = validate(g, shacl_graph=shapes)
+    assert not ok and "needs a headline topic" in text

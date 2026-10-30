@@ -1,0 +1,148 @@
+# AI Legislation Navigator: Ghost AI Language Model V3.3.2
+# An additional ontology model. Ghost AI language is legislation written for AI
+# that never uses a common AI term. This model defines AI by what it does, not
+# what it is called, so the knowledge graph can find those provisions.
+# Imports the knowledge graph model (core.ttl). Patterns and the named-AI
+# vocabulary are in ghost-ai-patterns.ttl.
+
+@prefix ghost: <https://navigator.example.org/ont/ghost-ai#> .
+@prefix nav:   <https://navigator.example.org/ont/core#> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:  <http://www.w3.org/2004/02/skos/core#> .
+@prefix dct:   <http://purl.org/dc/terms/> .
+
+<https://navigator.example.org/ont/ghost-ai> a owl:Ontology ;
+    rdfs:label "Ghost AI language model" ;
+    owl:imports <https://navigator.example.org/ont/core> ;
+    owl:versionInfo "V3.3.2" ;
+    dct:created "2026-10-28"^^xsd:date .
+
+#################################################################
+# The AI concept both routes lead to
+#################################################################
+
+ghost:ArtificialIntelligence a skos:Concept ;
+    skos:prefLabel "Artificial intelligence" ;
+    skos:definition "Reached either by name (the AI search vocabulary) or by function (this model)." .
+
+nav:refersToConcept a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range skos:Concept .
+
+#################################################################
+# AI defined by function
+#################################################################
+
+ghost:AIFunction a owl:Class ; rdfs:label "AI function" ;
+    rdfs:comment "Something an AI system does, described without naming AI." .
+
+ghost:LearnsFromData a ghost:AIFunction ; rdfs:label "Learns from data" .
+ghost:GeneratesContent a ghost:AIFunction ; rdfs:label "Generates content" .
+ghost:PredictsOrRecommends a ghost:AIFunction ; rdfs:label "Makes predictions or recommendations" .
+ghost:MakesOrSupportsDecisions a ghost:AIFunction ; rdfs:label "Makes or supports decisions" .
+ghost:ActsWithoutHumanDirection a ghost:AIFunction ; rdfs:label "Acts without human direction" .
+
+#################################################################
+# Patterns, context cues and the named-AI vocabulary
+#################################################################
+
+ghost:Signal a owl:Class ; rdfs:label "Signal strength" .
+ghost:Strong   a ghost:Signal ; rdfs:label "Strong" .
+ghost:Moderate a ghost:Signal ; rdfs:label "Moderate" .
+
+ghost:FunctionalPattern a owl:Class ; rdfs:label "Functional pattern" ;
+    rdfs:comment "Wording in bill text that describes an AI function." .
+ghost:signalsFunction a owl:ObjectProperty ; rdfs:domain ghost:FunctionalPattern ; rdfs:range ghost:AIFunction .
+ghost:hasSignal       a owl:ObjectProperty ; rdfs:range ghost:Signal .
+ghost:regex           a owl:DatatypeProperty ; rdfs:range xsd:string ;
+    rdfs:comment "Case-insensitive regular expression applied to the provision text." .
+ghost:example         a owl:DatatypeProperty ; rdfs:range xsd:string .
+
+ghost:ContextCue a owl:Class ; rdfs:label "Context cue" .
+ghost:StrengtheningCue a owl:Class ; rdfs:subClassOf ghost:ContextCue ;
+    rdfs:label "Strengthening cue" ;
+    rdfs:comment "Wording that makes an AI reading more likely, such as a computational or machine-based system." .
+ghost:WeakeningCue a owl:Class ; rdfs:subClassOf ghost:ContextCue ;
+    rdfs:label "Weakening cue" ;
+    rdfs:comment "Wording that points to non-AI tools, such as actuarial tables or a calculator." .
+
+ghost:NameTerm a owl:Class ; rdfs:label "Named-AI term" ;
+    rdfs:comment "A Strong or Moderate term from the AI search vocabulary. Any one in a provision means it names AI. Context and Watch terms do not count." .
+
+#################################################################
+# Match records written by the matcher
+#################################################################
+
+ghost:FunctionalReference a owl:Class ; rdfs:label "Functional reference" ;
+    rdfs:comment "A link from a provision to the AI concept by function, with the matching text and a confidence level." .
+
+ghost:ConfidenceLevel a owl:Class ; rdfs:label "Confidence level" .
+ghost:High a ghost:ConfidenceLevel ; rdfs:label "High" ;
+    rdfs:comment "Two or more AI functions, or a Strong pattern with a strengthening cue, and no weakening cue." .
+ghost:Low  a ghost:ConfidenceLevel ; rdfs:label "Low" ;
+    rdfs:comment "Any other match. Goes to a reviewer." .
+
+ghost:hasFunctionalReference a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range ghost:FunctionalReference .
+ghost:matchesFunction a owl:ObjectProperty ; rdfs:domain ghost:FunctionalReference ; rdfs:range ghost:AIFunction .
+ghost:viaPattern      a owl:ObjectProperty ; rdfs:domain ghost:FunctionalReference ; rdfs:range ghost:FunctionalPattern .
+ghost:withCue         a owl:ObjectProperty ; rdfs:domain ghost:FunctionalReference ; rdfs:range ghost:ContextCue .
+ghost:confidence      a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain ghost:FunctionalReference ; rdfs:range ghost:ConfidenceLevel .
+ghost:matchedText     a owl:DatatypeProperty ; rdfs:domain ghost:FunctionalReference ; rdfs:range xsd:string .
+ghost:reason          a owl:DatatypeProperty ; rdfs:domain ghost:FunctionalReference ; rdfs:range xsd:string .
+
+ghost:namesAI a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain nav:Provision ; rdfs:range xsd:boolean ;
+    rdfs:comment "True when the provision, or a definition in scope, uses a Strong or Moderate named-AI term." .
+ghost:namedTermFound a owl:DatatypeProperty ; rdfs:domain nav:Provision ; rdfs:range xsd:string .
+
+#################################################################
+# What the reasoner concludes
+#################################################################
+
+# Any provision describing an AI function.
+ghost:FunctionalAIProvision a owl:Class ; rdfs:label "Describes an AI function" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( nav:Provision
+        [ a owl:Restriction ; owl:onProperty ghost:hasFunctionalReference ; owl:someValuesFrom ghost:FunctionalReference ] ) ] ;
+    rdfs:subClassOf [ a owl:Restriction ; owl:onProperty nav:refersToConcept ; owl:hasValue ghost:ArtificialIntelligence ] .
+
+# Any provision that names AI.
+ghost:NamedAIProvision a owl:Class ; rdfs:label "Names AI" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( nav:Provision
+        [ a owl:Restriction ; owl:onProperty ghost:namesAI ; owl:hasValue true ] ) ] ;
+    rdfs:subClassOf [ a owl:Restriction ; owl:onProperty nav:refersToConcept ; owl:hasValue ghost:ArtificialIntelligence ] .
+
+# Ghost AI language: describes an AI function, never names AI.
+ghost:GhostAIProvision a owl:Class ; rdfs:label "Ghost AI language" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( ghost:FunctionalAIProvision
+        [ a owl:Restriction ; owl:onProperty ghost:namesAI ; owl:hasValue false ] ) ] ;
+    rdfs:subClassOf nav:RoutedToInterpretation ;
+    rdfs:comment "Routed to the Interpretation agent, where the tonal ontological recursive framework measures the bias and intent in the wording." .
+
+ghost:HighConfidenceReference a owl:Class ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( ghost:FunctionalReference
+        [ a owl:Restriction ; owl:onProperty ghost:confidence ; owl:hasValue ghost:High ] ) ] .
+ghost:LowConfidenceReference a owl:Class ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( ghost:FunctionalReference
+        [ a owl:Restriction ; owl:onProperty ghost:confidence ; owl:hasValue ghost:Low ] ) ] .
+
+# High confidence: joins identification results, with the reason shown.
+ghost:GhostAIIdentified a owl:Class ; rdfs:label "Ghost AI language: identified" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( ghost:GhostAIProvision
+        [ a owl:Restriction ; owl:onProperty ghost:hasFunctionalReference ; owl:someValuesFrom ghost:HighConfidenceReference ] ) ] .
+
+# Low confidence: goes to a reviewer (unless also identified with high confidence).
+ghost:GhostAIForReview a owl:Class ; rdfs:label "Ghost AI language: for review" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( ghost:GhostAIProvision
+        [ a owl:Restriction ; owl:onProperty ghost:hasFunctionalReference ; owl:someValuesFrom ghost:LowConfidenceReference ] ) ] .
+
+# A measure with at least one ghost AI provision.
+ghost:MeasureWithGhostAI a owl:Class ; rdfs:label "Measure containing ghost AI language" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( nav:Measure
+        [ a owl:Restriction ; owl:onProperty nav:hasProvision ; owl:someValuesFrom ghost:GhostAIProvision ] ) ] .
+
+# A reviewer's call on a match.
+ghost:MatchDecision a owl:Class ; rdfs:subClassOf nav:ReviewerDecision ; rdfs:label "Ghost AI match decision" .
+ghost:decidesReference a owl:ObjectProperty ; rdfs:domain ghost:MatchDecision ; rdfs:range ghost:FunctionalReference .
+ghost:confirmedAsAI a owl:DatatypeProperty ; rdfs:domain ghost:MatchDecision ; rdfs:range xsd:boolean .

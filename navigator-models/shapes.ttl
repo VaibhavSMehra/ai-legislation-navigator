@@ -1,0 +1,116 @@
+# AI Legislation Navigator: validation rules V3.3.2 (SHACL)
+# Every build is checked against these rules. A violation blocks the record
+# from answers until it is fixed or a person resolves it.
+
+@prefix sh:    <http://www.w3.org/ns/shacl#> .
+@prefix nav:   <https://navigator.example.org/ont/core#> .
+@prefix ghost: <https://navigator.example.org/ont/ghost-ai#> .
+@prefix aaa:   <https://navigator.example.org/aaa/codebook#> .
+@prefix skos:  <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix shp:   <https://navigator.example.org/shapes#> .
+
+shp:prefixes sh:declare
+    [ sh:prefix "nav"   ; sh:namespace "https://navigator.example.org/ont/core#"^^xsd:anyURI ] ,
+    [ sh:prefix "ghost" ; sh:namespace "https://navigator.example.org/ont/ghost-ai#"^^xsd:anyURI ] ,
+    [ sh:prefix "aaa"   ; sh:namespace "https://navigator.example.org/aaa/codebook#"^^xsd:anyURI ] ,
+    [ sh:prefix "skos"  ; sh:namespace "http://www.w3.org/2004/02/skos/core#"^^xsd:anyURI ] .
+
+# 1. Every provision carries its own words, its source and when it was retrieved.
+shp:ProvisionSource a sh:NodeShape ;
+    sh:targetClass nav:Provision ;
+    sh:property [ sh:path nav:sourceText ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+                  sh:message "A provision must carry exactly one source text." ] ;
+    sh:sparql [ sh:prefixes shp:prefixes ;
+        sh:message "A provision from a measure must name its source and the time it was retrieved." ;
+        sh:select """
+            SELECT $this WHERE {
+              FILTER NOT EXISTS { $this nav:textStatus ?s . FILTER(STRSTARTS(?s, "Test sentence")) }
+              FILTER NOT EXISTS { $this nav:sourceURL ?u . $this nav:retrievedAt ?t . }
+            }""" ] .
+
+# 2. Exceptions: wording that says "except" must link the exception it names.
+shp:ExceptionLinked a sh:NodeShape ;
+    sh:targetClass nav:Provision ;
+    sh:sparql [ sh:prefixes shp:prefixes ;
+        sh:message "The provision's text contains an exception cue but no exception is linked." ;
+        sh:select """
+            SELECT $this WHERE {
+              $this nav:exceptionCue true .
+              FILTER NOT EXISTS { $this nav:hasException ?e }
+            }""" ] .
+
+# 3. Tags: every topic code is one of AAA's codes, used unchanged.
+shp:TopicCodeFromCodebook a sh:NodeShape ;
+    sh:targetSubjectsOf nav:hasTopicCode ;
+    sh:property [ sh:path nav:hasTopicCode ; sh:class skos:Concept ;
+                  sh:message "A topic code must be a concept." ] ;
+    sh:sparql [ sh:prefixes shp:prefixes ;
+        sh:message "A topic code is not in AAA's codebook." ;
+        sh:select """
+            SELECT $this ?value WHERE {
+              $this nav:hasTopicCode ?value .
+              FILTER NOT EXISTS { ?value skos:inScheme aaa:Codebook }
+            }""" ] .
+
+# 4. Measures: status and jurisdiction from the record, never a summary.
+shp:MeasureRecord a sh:NodeShape ;
+    sh:targetClass nav:Measure ;
+    sh:property [ sh:path nav:hasStatus ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "A measure has exactly one status." ] ;
+    sh:sparql [ sh:prefixes shp:prefixes ;
+        sh:message "A measure must name its jurisdiction and level of authority." ;
+        sh:select """
+            SELECT $this WHERE {
+              $this nav:billNumber ?n . FILTER(?n != "TEST")
+              FILTER NOT EXISTS { $this nav:inJurisdiction ?j . $this nav:atAuthorityLevel ?a . }
+            }""" ] .
+
+# 5. No reading is settled without a person: a selection needs a full reviewer decision.
+shp:ReviewerDecisionComplete a sh:NodeShape ;
+    sh:targetClass nav:ReviewerDecision ;
+    sh:property [ sh:path nav:decidedBy ; sh:minCount 1 ; sh:message "A decision names its reviewer." ] ;
+    sh:property [ sh:path nav:decidedAt ; sh:minCount 1 ; sh:message "A decision is time-stamped." ] ;
+    sh:property [ sh:path nav:rationale ; sh:minCount 1 ; sh:message "A decision records its rationale." ] .
+
+shp:SelectionNeedsDecision a sh:NodeShape ;
+    sh:targetSubjectsOf nav:selectedBy ;
+    sh:property [ sh:path nav:selectedBy ; sh:class nav:ReviewerDecision ;
+                  sh:message "Only a reviewer decision can select a reading." ] .
+
+shp:DecisionCitesBill a sh:NodeShape ;
+    sh:targetClass nav:ReviewerDecision ;
+    sh:sparql [ sh:prefixes shp:prefixes ;
+        sh:message "A decision on a reading must cite the parts of the bill that support it." ;
+        sh:select """
+            SELECT $this WHERE {
+              ?i nav:selectedBy $this .
+              FILTER NOT EXISTS { $this nav:citesProvision ?p }
+            }""" ] .
+
+# 6. Ghost AI language: every match shows its function, its words, its confidence and why.
+shp:FunctionalReferenceComplete a sh:NodeShape ;
+    sh:targetClass ghost:FunctionalReference ;
+    sh:property [ sh:path ghost:matchesFunction ; sh:minCount 1 ; sh:class ghost:AIFunction ;
+                  sh:message "A match names the AI function it found." ] ;
+    sh:property [ sh:path ghost:matchedText ; sh:minCount 1 ;
+                  sh:message "A match carries the words that matched." ] ;
+    sh:property [ sh:path ghost:confidence ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( ghost:High ghost:Low ) ;
+                  sh:message "A match has exactly one confidence level." ] ;
+    sh:property [ sh:path ghost:reason ; sh:minCount 1 ;
+                  sh:message "A match states why it was made." ] ;
+    sh:sparql [ sh:prefixes shp:prefixes ;
+        sh:message "A match with a weakening cue cannot be high confidence." ;
+        sh:select """
+            SELECT $this WHERE {
+              $this ghost:confidence ghost:High ; ghost:withCue ?c .
+              ?c a ghost:WeakeningCue .
+            }""" ] .
+
+# 7. Every provision has been checked for AI names (so ghost AI language can be concluded).
+shp:NameCheckDone a sh:NodeShape ;
+    sh:targetClass nav:Provision ;
+    sh:property [ sh:path ghost:namesAI ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:boolean ;
+                  sh:message "The provision has not been checked against the named-AI vocabulary." ] .

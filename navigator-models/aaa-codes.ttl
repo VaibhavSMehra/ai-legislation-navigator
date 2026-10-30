@@ -1,0 +1,16 @@
+# AAA's taxonomy codes as SKOS concepts. Used unchanged.
+# Codes only: AAA's code titles are not reproduced here.
+# Only the codes the demo records use are loaded; the full codebook (69 codes,
+# 4 watchlist themes) loads the same way.
+
+@prefix aaa:  <https://navigator.example.org/aaa/codebook#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+aaa:Codebook a skos:ConceptScheme ;
+    rdfs:label "AAA codebook (October 6, 2026)" .
+
+aaa:H05 a skos:Concept ; skos:notation "H05" ; skos:inScheme aaa:Codebook .
+aaa:H06 a skos:Concept ; skos:notation "H06" ; skos:inScheme aaa:Codebook .
+aaa:C04 a skos:Concept ; skos:notation "C04" ; skos:inScheme aaa:Codebook .
+aaa:E04 a skos:Concept ; skos:notation "E04" ; skos:inScheme aaa:Codebook .

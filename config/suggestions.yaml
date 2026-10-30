@@ -1,0 +1,21 @@
+# Starter questions on the landing view (plain language: no codes), also GET /suggestions.
+# tests/test_e2e_suggestions.py asks every one and checks the answer, so keep them answerable
+# from the loaded bills. icon: a file in public/icons/.
+- label: Data privacy, at a glance
+  message: Give me the landscape of data privacy
+  icon: shield
+- label: AI in hiring
+  message: Summarize federal AI bills on hiring
+  icon: briefcase
+- label: AI and arbitration
+  message: Which bills address AI in arbitration?
+  icon: scale
+- label: Deepfakes
+  message: What's happening with deepfakes?
+  icon: mask
+- label: Chatbots and kids
+  message: Which bills deal with AI chatbots and children?
+  icon: chat
+- label: The big picture
+  message: Give me the overall federal landscape
+  icon: globe

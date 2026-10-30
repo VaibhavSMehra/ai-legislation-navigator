@@ -4,6 +4,7 @@ Steps (scripts/build_app_graph.py runs them and saves the result):
 1. kg.build over data/bills/ with the matcher and arbitration impact terms.
 2. Model extractions (actors, regulated concepts, nav:method "model"); provisions the run
    didn't cover get regulated concepts from the matcher (nav:method "rule-based").
+   Bill summaries drafted by the local model (nav:BillSummary, nav:method "model"), if present.
 3. Hand-written readings from data/fixtures/readings.json (nav:method "hand-written"); each
    anchor must be found verbatim in its provision or the build fails.
 4. Official links: nav:officialUrl from the bill record, else the per-jurisdiction resolver
@@ -97,6 +98,8 @@ def build(bills: list[dict], paths: dict, jurisdictions_cfg: dict, checks: dict[
     g = kg.build(bills, paths["ontology"], jurisdictions_cfg, matcher, extractions=paths["extractions"],
                  impact=ImpactMatcher.from_markdown(paths["vocabulary"]))
     kg.add_rule_based_concepts(g, matcher)
+    if paths.get("summaries"):
+        kg.add_bill_summaries(g, paths["summaries"])
     kg.add_reading_records(g, reading_records(paths["readings_fixture"], bills), method="hand-written")
     add_links(g, bills, checks)
     return g

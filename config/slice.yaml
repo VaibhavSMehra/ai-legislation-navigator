@@ -30,8 +30,8 @@ arbitration_bills:
     "S. 4855": "Sec. 4: AI chatbot provider duties"
 
 export:
-  max_bills: 25
-  clusters: [H, A]
+  max_bills: null               # null = every classified bill
+  clusters: []                   # [] = all clusters; e.g. [H, A] to rank and cap by those clusters
   runs:                          # accepted labels from these runs, newest prompt version first
     - data/processed/taxonomy_slice
     - data/processed/taxonomy_sample45

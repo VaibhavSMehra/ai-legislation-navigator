@@ -1,0 +1,98 @@
+"""What an answer says about the limits of the loaded bills: jurisdictions not loaded, words no
+section uses, requirements no section meets, whether anything matching is law, companion bills,
+and ranking/precision on long questions. Codes-only public graph, provider "none", TORF off."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from app import presentation as P
+from app import router, service
+from navigator.slice import answer as A
+from navigator.slice import focus as F
+
+ROOT = Path(__file__).resolve().parents[1]
+PUBLIC = ROOT / "data" / "graph.public.ttl.gz"
+needs_graph = pytest.mark.skipif(not PUBLIC.exists(), reason="public graph not built")
+
+
+def test_stems_and_whole_words():
+    assert F.stem("disclosure") == F.stem("disclosed") == F.stem("disclose")
+    assert F.stem("patentability") == "patent"
+    fo = F.Focus.build({"a": "The agency shall act promptly.", "b": "Each prompt to the model."})
+    assert fo.covers("a", F.key_terms("prompt")) == [] and fo.covers("b", F.key_terms("prompts")) == ["prompts"]
+    assert [w for _, w in F.key_terms("Can you find every federal law about patents?")] == ["patents"]
+    assert F.requirement("Find every law requiring arbitrators to disclose the model used.") == \
+        "arbitrators to disclose the model used"
+
+
+def test_repeated_sentences_merge_their_cites():
+    out = A.merge_repeats(["X is labeled A. [cite:p1]", "X is labeled A. [cite:p2]", "Y. [cite:p3]"])
+    assert out == ["X is labeled A. [cite:p1] [cite:p2]", "Y. [cite:p3]"]
+
+
+@pytest.fixture(scope="module")
+def state(tmp_path_factory):
+    return service.load(PUBLIC, decisions=tmp_path_factory.mktemp("d") / "decisions.jsonl")  # TORF off: conftest.py
+
+
+def _bills(r):
+    return {c["bill"] for c in r["citations"].values()}
+
+
+@needs_graph
+def test_state_not_loaded_falls_back_to_federal(state):
+    r = service.ask(state, "Which California statutes address deepfake evidence in court?")
+    assert r["findings"][0].startswith("California bills aren't loaded yet") and "closest U.S. federal" in r["findings"][0]
+    assert r["sentences"] and all(s["cites"] for s in r["sentences"])
+
+
+@needs_graph
+def test_words_no_section_uses_are_said_plainly(state):
+    r = service.ask(state, "Is there any rule on the patentability of an AI-assisted invention?")
+    assert any("mentions patentability or invention" in f for f in r["findings"])
+    assert len(P.build(state, r, 0.1)["cards"]) <= A.BROAD_KEEP
+
+
+@needs_graph
+def test_requirement_no_section_meets_and_law_status(state):
+    r = service.ask(state, "Find every federal law requiring arbitrators to disclose the exact model and prompt "
+                           "used whenever they use generative AI.")
+    req = next(f for f in r["findings"] if f.startswith("No loaded bill section requires arbitrators"))
+    assert "none mentions arbitrators, disclose, model and prompt together" in req and "closest, first below" in req
+    assert any(f.startswith("Existing law: ") for f in r["findings"])  # it asks for a law: say what is law
+
+
+@needs_graph
+def test_screening_applicants_is_hiring(state):
+    assert "hiring" in router.route("Can we use AI to screen job applicants?", state)["subject_text"].split()
+    r = service.ask(state, "Can we use AI to screen job applicants?")
+    assert not r["follow_up"] and r["sentences"] and "S. 4833" in _bills(r)
+
+
+@needs_graph
+def test_companion_bills_are_paired_and_counted_once(state):
+    q = ("Are there House and Senate versions of the same federal AI bill? Compare their current text, sponsors, "
+         "committee assignments, status, and important differences.")
+    assert router.route(q, state)["type"] == "companions"
+    r = service.ask(state, q)
+    assert "91 distinct policy developments, not 96" in r["findings"][0]
+    pair = [s for s in r["sentences"] if s["text"].startswith("H.R. 6266 and S. 3193 are the House and Senate versions")]
+    assert pair and {c.split("/")[3] for c in pair[0]["cites"]} == {"6266", "3193"}  # cites both bills
+    assert any("word for word" in s["text"] for s in r["sentences"])
+    view = P.build(state, r, 0.1)
+    assert next(c for c in view["cards"] if c["bill"] == "H.R. 6266")["companions"] == ["S. 3193"]
+
+
+@needs_graph
+def test_comparing_companions_says_they_are_one_development(state):
+    r = service.ask(state, "Compare H.R. 6266 and S. 3193")
+    assert any("one policy development" in f for f in r["findings"])
+
+
+@needs_graph
+def test_landscape_counts_companion_pairs_once(state):
+    r = service.ask(state, "Give me the overall landscape")
+    assert "distinct policy developments" in r["sentences"][0]["text"]

@@ -9,7 +9,7 @@
 
 <https://example.org/ailn/nav> a owl:Ontology ;
     rdfs:label "AI Legislation Navigator core ontology (vertical slice)" ;
-    owl:versionInfo "nav 0.3.0" .
+    owl:versionInfo "nav 0.5.0" .
 
 # 1. Legislative process ----------------------------------------------------------------
 nav:Bill        a owl:Class ; rdfs:label "Bill or resolution" .
@@ -97,6 +97,15 @@ nav:ImpactMention a owl:Class ; rdfs:label "An arbitration impact term in a prov
 nav:hasImpactMention a owl:ObjectProperty ; rdfs:range nav:ImpactMention .
 nav:impactTerm a owl:ObjectProperty ; rdfs:domain nav:ImpactMention ; rdfs:range nav:ArbitrationImpactTerm .
 
+# 0.4.0: plain-language bill summaries, drafted by the local model from the bill's AI sections.
+# Each sentence cites the provisions it rests on (nav:citesProvision), all of the same bill.
+nav:BillSummary     a owl:Class ; rdfs:label "Plain-language summary of what a bill does about AI" .
+nav:SummarySentence a owl:Class ; rdfs:label "One summary sentence, cited to provisions" .
+nav:hasSummary      a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:BillSummary .
+nav:tagline         a owl:DatatypeProperty ; rdfs:domain nav:BillSummary .
+nav:hasSentence     a owl:ObjectProperty ; rdfs:domain nav:BillSummary ; rdfs:range nav:SummarySentence .
+nav:order           a owl:DatatypeProperty .
+
 # 3. Jurisdiction and authority ----------------------------------------------------------
 nav:Jurisdiction    a owl:Class ; rdfs:label "Jurisdiction (US-federal, later US-CA, ...)" .
 nav:hasJurisdiction a owl:ObjectProperty ; rdfs:domain nav:Bill ; rdfs:range nav:Jurisdiction .
@@ -121,7 +130,56 @@ nav:rationale   a owl:DatatypeProperty .
 nav:reviewer    a owl:DatatypeProperty .
 nav:decidedAt   a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
 nav:decidedTopic a owl:ObjectProperty ; rdfs:range nav:AAACode .
-nav:citesProvision a owl:ObjectProperty ; rdfs:domain nav:ReviewDecision ; rdfs:range nav:Provision .
+nav:citesProvision a owl:ObjectProperty ; rdfs:range nav:Provision ; rdfs:comment "on a ReviewDecision or a SummarySentence" .
+
+# TORF (tonal ontological recursive framework): the core of the interpretation model. Names follow
+# navigator-models/core.ttl. Added to the graph when the app loads (navigator.torf.overlay) from
+# local results, never stored in a committed graph. Structure only: no constant values here.
+nav:TonalUnit     a owl:Class ; rdfs:label "A sentence of a provision, scored by TORF" .
+nav:hasTonalUnit  a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:TonalUnit .
+nav:TonalProfile  a owl:Class ; rdfs:label "Tonal profile: tonal inference, saturation and zone" .
+nav:hasTonalProfile a owl:ObjectProperty ; rdfs:range nav:TonalProfile .
+nav:tonalInference a owl:DatatypeProperty ; rdfs:domain nav:TonalProfile ; rdfs:range xsd:decimal .
+nav:saturation    a owl:DatatypeProperty ; rdfs:domain nav:TonalProfile ; rdfs:range xsd:decimal .
+nav:valuesArePreliminary a owl:DatatypeProperty ; rdfs:domain nav:TonalProfile ; rdfs:range xsd:boolean .
+nav:Zone a owl:Class ; rdfs:label "Heat-map zone" .
+nav:StronglyGenerative  a nav:Zone ; rdfs:label "Strongly generative" .
+nav:MildlyGenerative    a nav:Zone ; rdfs:label "Mildly generative" .
+nav:NeutralZone         a nav:Zone ; rdfs:label "Neutral" .
+nav:MildlyRestrictive   a nav:Zone ; rdfs:label "Mildly restrictive" .
+nav:StronglyRestrictive a nav:Zone ; rdfs:label "Strongly restrictive" .
+nav:inZone        a owl:ObjectProperty ; rdfs:domain nav:TonalProfile ; rdfs:range nav:Zone .
+nav:sentenceIndex a owl:DatatypeProperty ; rdfs:range xsd:integer .
+nav:InterpretationSet a owl:Class ; rdfs:label "The admissible readings of one indeterminate sentence" .
+nav:hasInterpretationSet a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:InterpretationSet .
+nav:Interpretation a owl:Class ; rdfs:label "One admissible reading (TORF)" .
+nav:hasInterpretation a owl:ObjectProperty ; rdfs:domain nav:InterpretationSet ; rdfs:range nav:Interpretation .
+nav:competesWith  a owl:ObjectProperty , owl:SymmetricProperty ;
+    rdfs:domain nav:Interpretation ; rdfs:range nav:Interpretation .
+nav:AmbiguitySource a owl:Class ; rdfs:label "Ambiguity source" .
+nav:ScopeAmbiguity     a nav:AmbiguitySource ; rdfs:label "Scope (a word or qualifier reaches more than one way)" .
+nav:LexicalAmbiguity   a nav:AmbiguitySource ; rdfs:label "Deontic-lexical (an operator reads more than one way)" .
+nav:ThresholdAmbiguity a nav:AmbiguitySource ; rdfs:label "Threshold (near-neutral in a strongly signed context)" .
+nav:hasAmbiguitySource a owl:ObjectProperty ; rdfs:range nav:AmbiguitySource .
+nav:interpretationRank a owl:DatatypeProperty ; rdfs:range xsd:integer .
+nav:confidenceWeight a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+nav:divergence    a owl:DatatypeProperty ; rdfs:domain nav:InterpretationSet ; rdfs:range xsd:decimal ;
+    rdfs:comment "D: the spread of tonal inference across the readings" .
+nav:materialDivergence a owl:DatatypeProperty ; rdfs:domain nav:InterpretationSet ; rdfs:range xsd:boolean ;
+    rdfs:comment "M: two readings fall on opposite sides of the generative/restrictive divide" .
+nav:reach         a owl:DatatypeProperty ; rdfs:domain nav:InterpretationSet ; rdfs:range xsd:integer ;
+    rdfs:comment "R: how many later sentences the choice still moves" .
+nav:surfaced      a owl:DatatypeProperty ; rdfs:domain nav:InterpretationSet ; rdfs:range xsd:boolean ;
+    rdfs:comment "Divergence is material: shown unresolved for a person to decide; never auto-selected" .
+nav:collapsedTo   a owl:ObjectProperty ; rdfs:domain nav:InterpretationSet ; rdfs:range nav:Interpretation .
+nav:selectedBy    a owl:ObjectProperty ; rdfs:domain nav:Interpretation ; rdfs:range nav:ReviewDecision .
+nav:decidedItem   a owl:DatatypeProperty ; rdfs:domain nav:ReviewDecision ;
+    rdfs:comment "What a decision is about when not the candidate readings: a TORF set (\"torf/s3\")" .
+nav:TorfRun       a owl:Class ; rdfs:label "One TORF run (parser, constants version, date)" .
+nav:producedBy    a owl:ObjectProperty ; rdfs:range nav:TorfRun .
+nav:parserIdentity a owl:DatatypeProperty .
+nav:constantsVersion a owl:DatatypeProperty .
+nav:constantsHash a owl:DatatypeProperty .
 
 # 5. User context ----------------------------------------------------------------------
 nav:UserContext a owl:Class ; rdfs:label "Who is asking and why" .

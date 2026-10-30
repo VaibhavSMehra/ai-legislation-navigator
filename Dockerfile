@@ -3,15 +3,9 @@
 # Build:  docker build -t ailn .
 # Run:    docker run --rm -p 8000:8000 -e APP_PASSWORD=... ailn
 
-# 1. Build the React frontend.
-FROM node:22.17.1-slim AS web
-WORKDIR /web
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY frontend/ ./
-RUN npm run build
-
-# 2. Slim Python runtime: FastAPI + uvicorn + rdflib + pandas (no torch, no pyshacl).
+# Slim Python runtime: FastAPI + Chainlit + rdflib + pandas. No torch and no semantic index: the
+# hosted copy is codes-only and uses keyword search (labels and embeddings derive from the
+# confidential taxonomy and stay local).
 FROM python:3.12.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -25,11 +19,13 @@ COPY requirements-app.txt .
 RUN pip install -r requirements-app.txt
 COPY app/ app/
 COPY src/navigator/ src/navigator/
-COPY config/slice.yaml config/jurisdiction_names.yaml config/router.yaml config/
+COPY config/slice.yaml config/jurisdiction_names.yaml config/router.yaml config/suggestions.yaml config/llm.yaml config/
 COPY ontology/nav.ttl ontology/vocab.ttl ontology/shapes.ttl ontology/
 COPY data/vocabulary.md data/graph.public.ttl.gz data/
-COPY --from=web /web/dist frontend/dist
-RUN useradd --create-home appuser && chown -R appuser /app/data
+COPY public/ public/
+COPY .chainlit/config.toml .chainlit/config.toml
+COPY chainlit.md .
+RUN useradd --create-home appuser && chown -R appuser /app
 USER appuser
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s \

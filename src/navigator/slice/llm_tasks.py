@@ -5,6 +5,8 @@
   readings  two competing readings (A and B) of an on-boundary provision. Placeholder, not TORF.
   route     parse a user question into {type, subject, codes, concepts, jurisdictions, status, window}
   narrate   write sentences over computed results, each ending in [cite:<node-id>]
+  summarize a 2-3 sentence plain-language summary and a tagline per bill, from its AI sections;
+            each sentence names the sections it rests on (others are dropped)
 
 Every quote the model returns must be found verbatim in the provision (whitespace and
 punctuation tolerant); items whose quote isn't found are dropped. Calls are cached on disk.
@@ -12,6 +14,8 @@ punctuation tolerant); items whose quote isn't found are dropped. Calls are cach
 
 from __future__ import annotations
 
+import logging
+import re
 from pathlib import Path
 
 import yaml
@@ -22,8 +26,16 @@ from navigator.llm.ollama_client import OllamaClient
 from navigator.slice.export import quote_span
 
 ROOT = Path(__file__).resolve().parents[3]
-TASK_VERSION = {"extract": "x2", "readings": "r1", "route": "q1", "narrate": "n2"}
+log = logging.getLogger(__name__)
+TASK_VERSION = {"extract": "x2", "readings": "r1", "route": "q1", "narrate": "n3", "summarize": "b1"}
 SYSTEM = "You analyze U.S. legislation for a legal research team. Use only the text given. Answer with JSON that matches the schema."
+
+
+def _norm_label(label: str) -> str:
+    """Section labels as the model may echo them, made comparable: "Sec. 2", "SEC. 2", "Section 2"
+    and "sec 2" all become "2"; "Div. A Sec. 5" becomes "a5"."""
+    s = re.sub(r"\b(sections?|secs?|divisions?|div)\b\.?", " ", label.lower())
+    return re.sub(r"[^a-z0-9()~]", "", s)
 
 
 class Tasks:
@@ -33,21 +45,26 @@ class Tasks:
         self.client = OllamaClient(self.ocfg, cfg["refuse_model_substrings"])
         self.cache = DiskCache(ROOT / "data" / "cache" / "llm")
         self.model = self.ocfg["model"]
+        self.last_raw = ""  # raw output of the latest call ("(cached)" on a cache hit), for logs
 
     def check(self) -> dict:
         return self.client.check()
 
     def _call(self, task: str, key: dict, user: str, schema: dict, max_tokens: int) -> dict | None:
         k = DiskCache.key(task=task, task_version=TASK_VERSION[task], provider="ollama", model=self.model, **key)
-        if (hit := self.cache.get(k)) is not None:
+        if (hit := self.cache.get(k)) is not None and hit["data"] is not None:
+            self.last_raw = "(cached)"
             return hit["data"]
         data = None
         for _ in range(2):  # one retry on invalid JSON
             r = self.client.chat_json(SYSTEM, user, schema, max_tokens)
+            self.last_raw = r.raw
+            log.info("%s: %.1fs, %d output tokens, raw=%s", task, r.seconds, r.output_tokens, r.raw[:4000])
             if r.data is not None:
                 data = r.data
                 break
-        self.cache.put(k, {"data": data, "task": task, "model": self.model, **key})
+        if data is not None:  # don't cache a failure: it would return nothing for this input forever
+            self.cache.put(k, {"data": data, "task": task, "model": self.model, **key})
         return data
 
     # --- extraction ------------------------------------------------------------------
@@ -88,6 +105,46 @@ class Tasks:
                     hits = matcher.match(f"{it['name']}. {sec['text'][span[0]:span[1]]}", bill_text=bill_text)
                     item["vocab"] = sorted({m.concept_id for m in hits.counted})
                 out[kind].append(item)
+        return out
+
+    # --- bill summaries ---------------------------------------------------------------
+    def summarize_bill(self, bill: dict, budget: int = 7000) -> dict:
+        """A short plain-language summary of what the bill does about AI, from its AI sections only.
+        Each sentence names the sections it rests on; a sentence naming no given section is dropped."""
+        secs = [s for s in bill["sections"] if s.get("classified")] or bill["sections"]
+        per = max(600, budget // max(1, len(secs)))
+        parts, labels = [], {}
+        for s in secs:
+            text = C.trim_section(s["text"], [(a["start"], a["end"], a["term"]) for a in s["ai_terms"]], per, per // 3)
+            parts.append(f"[{s['label']}] {s['heading']}\n{text}")
+            labels[_norm_label(s["label"])] = s["id"]
+        user = (f"Bill: {bill['bill']}, {bill['title']}\nIts AI-related sections:\n<<<\n" + "\n\n".join(parts) + "\n>>>\n\n"
+                "tagline: what this bill does about AI, in at most 12 plain words (no bill number, no jargon).\n"
+                "sentences: 2 or 3 plain-English sentences for a non-lawyer: what the bill does about AI, who it "
+                "applies to, and its main requirements, limits or rights. Use only the text above; do not guess "
+                "about parts of the bill not shown. For each sentence, list the section labels it is based on, "
+                "exactly as written in the square brackets (for example \"Sec. 2\").")
+        schema = {"type": "object", "required": ["tagline", "sentences"], "properties": {
+            "tagline": {"type": "string"},
+            "sentences": {"type": "array", "minItems": 1, "maxItems": 3, "items": {
+                "type": "object", "required": ["text", "sections"], "properties": {
+                    "text": {"type": "string"},
+                    "sections": {"type": "array", "minItems": 1, "items": {"type": "string"}}}}}}}
+        key = {"bill": bill["id"], "text_sha256": [s["text_sha256"] for s in secs]}
+        data = self._call("summarize", key, user, schema, 500) or {}
+        out = {"bill": bill["id"], "model": self.model, "tagline": str(data.get("tagline", "")).strip().rstrip("."),
+               "sentences": [], "dropped": 0}
+        for s in data.get("sentences", []):
+            names = [_norm_label(x) for x in s.get("sections", [])]
+            names = [n if n in labels else re.sub(r"\(.*", "", n) for n in names]  # "2(a)" -> section "2"
+            provs = list(dict.fromkeys(labels[n] for n in names if n in labels))
+            text = str(s.get("text", "")).strip()
+            if not provs or not text:
+                out["dropped"] += 1
+                continue
+            out["sentences"].append({"text": text, "provisions": provs})
+        if len(out["tagline"].split()) > 16:
+            out["tagline"] = ""
         return out
 
     # --- readings -------------------------------------------------------------------
@@ -134,11 +191,13 @@ class Tasks:
         return self._call("route", {"question": question.strip()}, user, schema, 300)
 
     def narrate(self, question: str, facts: list[dict]) -> list[str]:
-        lines = "\n".join(f"- [cite:{f['cite']}] {f['fact']}" for f in facts)
-        user = (f"Question: {question}\n\nFacts (already computed; do not add others):\n{lines}\n\n"
+        # Numbered facts, each ending in its node ID as a ready-made tag: the model copies tags, never invents IDs.
+        lines = "\n".join(f"{n}. {f['fact']} [cite:{f['cite']}]" for n, f in enumerate(facts, 1))
+        user = (f"Question: {question}\n\nFacts (numbered; already computed; do not add others):\n{lines}\n\n"
                 "Write 2 to 6 short sentences answering the question from these facts only. End every sentence "
-                "with the [cite:...] tag of the fact it uses, copied exactly. A sentence that names several bills needs "
-                "one [cite:...] tag for each bill it names. Mark pending-review labels as pending.")
+                "with the [cite:...] tag of each fact it uses, copied exactly from the end of that fact (the node ID, "
+                "not the fact number). A sentence that names several bills needs one [cite:...] tag for each bill it "
+                "names. Mark pending-review labels as pending.")
         schema = {"type": "object", "required": ["sentences"], "properties": {
             "sentences": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "string"}}}}
         data = self._call("narrate", {"question": question.strip(), "facts": lines}, user, schema, 800) or {}

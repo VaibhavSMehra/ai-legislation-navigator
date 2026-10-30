@@ -19,6 +19,7 @@ PATHS = {
     "vocabulary": ROOT / "data" / "vocabulary.md",
     "extractions": ROOT / "data" / "processed" / "slice" / "extractions.json",
     "readings": ROOT / "data" / "processed" / "slice" / "readings.json",
+    "summaries": ROOT / "data" / "processed" / "slice" / "bill_summaries.json",
     "decisions": ROOT / "data" / "review" / "decisions.ttl",
     "config": ROOT / "config" / "slice.yaml",
 }

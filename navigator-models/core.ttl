@@ -1,0 +1,247 @@
+# AI Legislation Navigator: Knowledge Graph Model V3.3.2
+# The schema of the knowledge graph: the six foundation ontology models.
+# Legislative process, Legal norm, Jurisdiction & authority, Interpretation,
+# User context, Request type. AAA's taxonomy codes are loaded separately
+# (aaa-codes.ttl) and used unchanged.
+# Namespace https://navigator.example.org/ is a placeholder until AAA sets one.
+
+@prefix nav:  <https://navigator.example.org/ont/core#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dct:  <http://purl.org/dc/terms/> .
+
+<https://navigator.example.org/ont/core> a owl:Ontology ;
+    rdfs:label "AI Legislation Navigator knowledge graph model" ;
+    owl:versionInfo "V3.3.2" ;
+    dct:created "2026-10-28"^^xsd:date ;
+    rdfs:comment "The six foundation ontology models that give the knowledge graph's records their meaning." .
+
+#################################################################
+# 1. Legislative process
+#################################################################
+
+nav:Measure a owl:Class ;
+    rdfs:label "Measure" ;
+    rdfs:comment "A bill or enacted law. Context instruments (orders, rules, decisions) are kept out of legislative counts." .
+
+nav:BillVersion a owl:Class ; rdfs:label "Bill version" ;
+    rdfs:comment "Introduced, amended, engrossed, enrolled or chaptered text of a measure." .
+
+nav:Provision a owl:Class ;
+    rdfs:label "Provision" ;
+    rdfs:comment "A delimited span of a measure (section, subsection or clause): the text unit everything else attaches to." .
+
+nav:Person a owl:Class ; rdfs:label "Person" .
+nav:LegislativeAction a owl:Class ; rdfs:label "Legislative action" .
+
+nav:Status a owl:Class ; rdfs:label "Status" .
+nav:Pending  a nav:Status ; rdfs:label "Pending" .
+nav:Enacted  a nav:Status ; rdfs:label "Enacted" .
+nav:Failed   a nav:Status ; rdfs:label "Failed or vetoed" .
+
+nav:hasVersion   a owl:ObjectProperty ; rdfs:domain nav:Measure ; rdfs:range nav:BillVersion .
+nav:hasProvision a owl:ObjectProperty ; rdfs:domain nav:Measure ; rdfs:range nav:Provision .
+nav:partOf       a owl:ObjectProperty ; owl:inverseOf nav:hasProvision .
+nav:sponsoredBy  a owl:ObjectProperty ; rdfs:domain nav:Measure ; rdfs:range nav:Person .
+nav:hasAction    a owl:ObjectProperty ; rdfs:domain nav:Measure ; rdfs:range nav:LegislativeAction .
+nav:hasStatus    a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain nav:Measure ; rdfs:range nav:Status .
+
+nav:billNumber   a owl:DatatypeProperty ; rdfs:domain nav:Measure ; rdfs:range xsd:string .
+nav:shortTitle   a owl:DatatypeProperty ; rdfs:domain nav:Measure ; rdfs:range xsd:string .
+nav:actionDate   a owl:DatatypeProperty ; rdfs:domain nav:LegislativeAction ; rdfs:range xsd:date .
+nav:actionText   a owl:DatatypeProperty ; rdfs:domain nav:LegislativeAction ; rdfs:range xsd:string .
+nav:designation  a owl:DatatypeProperty ; rdfs:domain nav:Provision ; rdfs:range xsd:string ;
+    rdfs:comment "Section or subsection label as printed, e.g. 2a(d)." .
+
+# Source text and provenance: every provision carries its words and where they came from.
+nav:sourceText   a owl:DatatypeProperty ; rdfs:domain nav:Provision ; rdfs:range xsd:string .
+nav:sourceURL    a owl:DatatypeProperty ; rdfs:range xsd:anyURI .
+nav:retrievedAt  a owl:DatatypeProperty ; rdfs:range xsd:dateTime .
+nav:textStatus   a owl:DatatypeProperty ; rdfs:range xsd:string ;
+    rdfs:comment "Official full text, or an excerpt to be replaced by the official text at ingestion." .
+
+#################################################################
+# 2. Legal norm
+#################################################################
+
+nav:ModalOperator a owl:Class ; rdfs:label "Modal operator" .
+nav:ObligativeModal  a owl:Class ; rdfs:subClassOf nav:ModalOperator ; rdfs:label "Obligative modal" .
+nav:PermissiveModal  a owl:Class ; rdfs:subClassOf nav:ModalOperator ; rdfs:label "Permissive modal" .
+nav:NormativeModal   a owl:Class ; rdfs:subClassOf nav:ModalOperator ; rdfs:label "Normative (hortatory) modal" .
+nav:ProhibitiveModal a owl:Class ; rdfs:subClassOf nav:ModalOperator ; rdfs:label "Prohibitive modal" .
+
+# The eight modal operators of the tonal ontological recursive framework.
+# Their constant values are held by the framework, not in this model.
+nav:shall_must      a nav:ObligativeModal  ; rdfs:label "shall / must" .
+nav:will            a nav:ObligativeModal  ; rdfs:label "will" .
+nav:is_required_to  a nav:ObligativeModal  ; rdfs:label "is required to" .
+nav:may_can         a nav:PermissiveModal  ; rdfs:label "may / can" .
+nav:should_ought    a nav:NormativeModal   ; rdfs:label "should / ought" .
+nav:is_encouraged_to a nav:NormativeModal  ; rdfs:label "is encouraged to" .
+nav:may_not_cannot  a nav:ProhibitiveModal ; rdfs:label "may not / cannot" .
+nav:shall_not_must_not a nav:ProhibitiveModal ; rdfs:label "shall not / must not" .
+
+nav:hasModal a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:ModalOperator .
+
+# The reasoner derives what kind of norm a provision states from its modal.
+nav:Obligation a owl:Class ; rdfs:label "Obligation" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( nav:Provision
+        [ a owl:Restriction ; owl:onProperty nav:hasModal ; owl:someValuesFrom nav:ObligativeModal ] ) ] .
+nav:Permission a owl:Class ; rdfs:label "Permission" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( nav:Provision
+        [ a owl:Restriction ; owl:onProperty nav:hasModal ; owl:someValuesFrom nav:PermissiveModal ] ) ] .
+nav:Prohibition a owl:Class ; rdfs:label "Prohibition" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( nav:Provision
+        [ a owl:Restriction ; owl:onProperty nav:hasModal ; owl:someValuesFrom nav:ProhibitiveModal ] ) ] .
+nav:Recommendation a owl:Class ; rdfs:label "Recommendation" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( nav:Provision
+        [ a owl:Restriction ; owl:onProperty nav:hasModal ; owl:someValuesFrom nav:NormativeModal ] ) ] .
+
+nav:Definition         a owl:Class ; rdfs:subClassOf nav:Provision ; rdfs:label "Definition" .
+nav:RuleOfConstruction a owl:Class ; rdfs:subClassOf nav:Provision ; rdfs:label "Rule of construction" .
+nav:DefinedTerm        a owl:Class ; rdfs:label "Defined term" .
+
+nav:Addressee a owl:Class ; rdfs:label "Addressee" ;
+    rdfs:comment "Who a provision binds or empowers." .
+nav:Arbitrator          a nav:Addressee ; rdfs:label "Arbitrator" .
+nav:PartyToArbitration  a nav:Addressee ; rdfs:label "Party to an arbitration" .
+nav:Attorney            a nav:Addressee ; rdfs:label "Attorney" .
+nav:UnstatedAddressee   a nav:Addressee ; rdfs:label "Addressee not stated (passive or general wording)" .
+
+nav:binds          a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:Addressee .
+nav:hasException   a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:Provision ;
+    rdfs:comment "This provision is limited by the linked provision." .
+nav:hasCondition   a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:Provision .
+nav:definesTerm    a owl:ObjectProperty ; rdfs:domain nav:Definition ; rdfs:range nav:DefinedTerm .
+nav:usesDefinedTerm a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:DefinedTerm .
+nav:termLabel      a owl:DatatypeProperty ; rdfs:domain nav:DefinedTerm ; rdfs:range xsd:string .
+nav:exceptionCue   a owl:DatatypeProperty ; rdfs:domain nav:Provision ; rdfs:range xsd:boolean ;
+    rdfs:comment "True when the text contains an exception cue such as 'except' or 'does not apply to'. Validation requires a linked exception." .
+
+# Structural-legal relations between provisions (patent application, FIG. 6).
+nav:obligates  a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:Provision .
+nav:interprets a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:Provision .
+nav:limits     a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:Provision .
+nav:limitedBy  a owl:ObjectProperty ; owl:inverseOf nav:limits .
+nav:hasException rdfs:subPropertyOf nav:limitedBy .
+
+#################################################################
+# 3. Jurisdiction & authority
+#################################################################
+
+nav:Jurisdiction a owl:Class ; rdfs:label "Jurisdiction" .
+nav:AuthorityLevel a owl:Class ; rdfs:label "Level of authority" .
+nav:FederalStatute a nav:AuthorityLevel ; rdfs:label "Federal statute" .
+nav:StateStatute   a nav:AuthorityLevel ; rdfs:label "State statute" .
+nav:CodifiedLaw a owl:Class ; rdfs:label "Codified law" ;
+    rdfs:comment "A code title or chapter a measure amends." .
+
+nav:inJurisdiction   a owl:ObjectProperty ; rdfs:domain nav:Measure ; rdfs:range nav:Jurisdiction .
+nav:atAuthorityLevel a owl:ObjectProperty ; rdfs:domain nav:Measure ; rdfs:range nav:AuthorityLevel .
+nav:amends           a owl:ObjectProperty ; rdfs:domain nav:Measure ; rdfs:range nav:CodifiedLaw .
+nav:federalOf        a owl:ObjectProperty ; rdfs:domain nav:Jurisdiction ; rdfs:range nav:Jurisdiction ;
+    rdfs:comment "The federal jurisdiction over a state." .
+
+# A finding for review, never a conclusion: written by a query, confirmed by a person.
+nav:possibleOverlapWith a owl:ObjectProperty , owl:SymmetricProperty ;
+    rdfs:domain nav:Provision ; rdfs:range nav:Provision ;
+    rdfs:comment "Two provisions in different jurisdictions reach the same subject. Flagged for review; the system does not conclude preemption." .
+
+#################################################################
+# 4. Interpretation (the tonal ontological recursive framework is its core)
+#################################################################
+
+nav:Interpretation a owl:Class ; rdfs:label "Reading" ;
+    rdfs:comment "One admissible reading of a provision." .
+nav:AmbiguitySource a owl:Class ; rdfs:label "Ambiguity source" .
+nav:StructuralAmbiguity a nav:AmbiguitySource ; rdfs:label "Structural (more than one valid parse)" .
+nav:ScopeAmbiguity      a nav:AmbiguitySource ; rdfs:label "Scope (a modifier attaches in more than one place)" .
+nav:LexicalAmbiguity    a nav:AmbiguitySource ; rdfs:label "Deontic-lexical (an operator or verb reads more than one way)" .
+nav:ThresholdAmbiguity  a nav:AmbiguitySource ; rdfs:label "Threshold (score near a zone boundary)" .
+
+nav:TonalProfile a owl:Class ; rdfs:label "Tonal profile" ;
+    rdfs:comment "Output of the tonal ontological recursive framework for one reading: tonal inference, saturation and zone." .
+nav:Zone a owl:Class ; rdfs:label "Heat-map zone" .
+nav:StronglyGenerative  a nav:Zone ; rdfs:label "Strongly generative" .
+nav:MildlyGenerative    a nav:Zone ; rdfs:label "Mildly generative" .
+nav:NeutralZone         a nav:Zone ; rdfs:label "Neutral" .
+nav:MildlyRestrictive   a nav:Zone ; rdfs:label "Mildly restrictive" .
+nav:StronglyRestrictive a nav:Zone ; rdfs:label "Strongly restrictive" .
+nav:StructuralAmbiguityZone a nav:Zone ; rdfs:label "Structural ambiguity" .
+
+nav:ReviewerDecision a owl:Class ; rdfs:label "Reviewer decision" .
+
+nav:hasInterpretation  a owl:ObjectProperty ; rdfs:domain nav:Provision ; rdfs:range nav:Interpretation .
+nav:competesWith       a owl:ObjectProperty , owl:SymmetricProperty ;
+    rdfs:domain nav:Interpretation ; rdfs:range nav:Interpretation .
+nav:hasAmbiguitySource a owl:ObjectProperty ; rdfs:domain nav:Interpretation ; rdfs:range nav:AmbiguitySource .
+nav:hasTonalProfile    a owl:ObjectProperty ; rdfs:domain nav:Interpretation ; rdfs:range nav:TonalProfile .
+nav:inZone             a owl:ObjectProperty ; rdfs:domain nav:TonalProfile ; rdfs:range nav:Zone .
+nav:selectedBy         a owl:ObjectProperty ; rdfs:domain nav:Interpretation ; rdfs:range nav:ReviewerDecision .
+nav:decidedBy          a owl:DatatypeProperty ; rdfs:domain nav:ReviewerDecision ; rdfs:range xsd:string .
+nav:decidedAt          a owl:DatatypeProperty ; rdfs:domain nav:ReviewerDecision ; rdfs:range xsd:dateTime .
+nav:rationale          a owl:DatatypeProperty ; rdfs:domain nav:ReviewerDecision ; rdfs:range xsd:string .
+nav:citesProvision     a owl:ObjectProperty ; rdfs:domain nav:ReviewerDecision ; rdfs:range nav:Provision .
+nav:readingText        a owl:DatatypeProperty ; rdfs:domain nav:Interpretation ; rdfs:range xsd:string .
+nav:tonalInference     a owl:DatatypeProperty ; rdfs:domain nav:TonalProfile ; rdfs:range xsd:decimal .
+nav:saturation         a owl:DatatypeProperty ; rdfs:domain nav:TonalProfile ; rdfs:range xsd:decimal .
+nav:valuesArePreliminary a owl:DatatypeProperty ; rdfs:domain nav:TonalProfile ; rdfs:range xsd:boolean .
+
+# Routing: provisions the knowledge graph sends to the Interpretation agent.
+nav:RoutedToInterpretation a owl:Class ; rdfs:label "Routed to the Interpretation agent" ;
+    rdfs:subClassOf nav:Provision .
+
+# A provision with competing readings is an open case until a person decides.
+nav:FlaggedProvision a owl:Class ; rdfs:label "Flagged provision" ;
+    owl:equivalentClass [ a owl:Class ; owl:intersectionOf ( nav:Provision
+        [ a owl:Restriction ; owl:onProperty nav:hasInterpretation ;
+          owl:someValuesFrom [ a owl:Restriction ; owl:onProperty nav:competesWith ; owl:someValuesFrom nav:Interpretation ] ] ) ] ;
+    rdfs:subClassOf nav:RoutedToInterpretation .
+
+#################################################################
+# 5. User context
+#################################################################
+
+nav:AudienceProfile a owl:Class ; rdfs:label "Audience profile" .
+nav:DefaultAAAProfile      a nav:AudienceProfile ; rdfs:label "AAA default" .
+nav:GovernmentRelations    a nav:AudienceProfile ; rdfs:label "Government relations" ;
+    rdfs:comment "Weights pending measures higher: there is still time to engage." .
+nav:LegalProfile           a nav:AudienceProfile ; rdfs:label "Legal" ;
+    rdfs:comment "Weights enacted law and effective dates higher: what binds AAA now." .
+nav:InstituteProfile       a nav:AudienceProfile ; rdfs:label "Institute (thought leadership)" .
+
+nav:followsTopic   a owl:ObjectProperty ; rdfs:domain nav:AudienceProfile ; rdfs:range skos:Concept .
+nav:prefersStatus  a owl:ObjectProperty ; rdfs:domain nav:AudienceProfile ; rdfs:range nav:Status .
+
+#################################################################
+# 6. Request type
+#################################################################
+
+nav:RequestType a owl:Class ; rdfs:label "Request type" .
+nav:Lookup                 a nav:RequestType ; rdfs:label "Lookup" .
+nav:Comparison             a nav:RequestType ; rdfs:label "Comparison across jurisdictions" .
+nav:Trend                  a nav:RequestType ; rdfs:label "Trend over time" .
+nav:ConvergenceDivergence  a nav:RequestType ; rdfs:label "Convergence and divergence" .
+nav:EmergingTheme          a nav:RequestType ; rdfs:label "Emerging themes and upcoming activity" .
+
+nav:RequestParameter a owl:Class ; rdfs:label "Request parameter" .
+nav:StatusScope   a nav:RequestParameter ; rdfs:label "Enacted, pending or both" .
+nav:AudienceParam a nav:RequestParameter ; rdfs:label "Audience" .
+nav:JurisdictionScope a nav:RequestParameter ; rdfs:label "Jurisdictions" .
+
+nav:requiresParameter a owl:ObjectProperty ; rdfs:domain nav:RequestType ; rdfs:range nav:RequestParameter ;
+    rdfs:comment "When a required parameter is missing, the Request router states a default or asks one follow-up question." .
+nav:ConvergenceDivergence nav:requiresParameter nav:StatusScope , nav:AudienceParam .
+nav:Comparison            nav:requiresParameter nav:JurisdictionScope , nav:AudienceParam .
+nav:Lookup                nav:requiresParameter nav:StatusScope .
+
+#################################################################
+# Taxonomy link (AAA's codes, used unchanged)
+#################################################################
+
+nav:hasTopicCode a owl:ObjectProperty ; rdfs:range skos:Concept ;
+    rdfs:comment "A code from AAA's codebook, applied unchanged." .

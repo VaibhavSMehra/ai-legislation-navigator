@@ -8,6 +8,11 @@
 - Subject: AAA codes typed in the question (H05, cluster letters are not guessed), subject words
   from config/router.yaml, and search-vocabulary concepts. "AI" itself and its "Same as"
   synonyms are not a subject: every loaded bill is about AI.
+- Semantic topics (local embeddings, when the index is built): the question's subject words are
+  matched to topic labels, synonyms and definitions. A strong match adds up to 3 codes; a weak
+  one asks which of the top 3 topics was meant ("choices").
+- Landscape: "landscape", "summarize", "what's happening"...; with "overall" (or no subject at
+  all) it covers everything loaded, or asks first.
 A missing slot is left empty; answer.ask fills a stated default or asks one follow-up question.
 """
 
@@ -19,8 +24,12 @@ from pathlib import Path
 
 import yaml
 
+from navigator.slice.semantic import words
+
 ROOT = Path(__file__).resolve().parents[1]
 CODE = re.compile(r"\b(?:[A-K]\d{2}|W0[1-4])\b")
+# Any federal bill or resolution number, loaded or not ("H.R. 99999", "S 12", "H.Res. 5").
+ANY_BILL = re.compile(r"(?<![\w.])(H\.?\s?R\.?|S\.?|H\.?\s?Res\.?|S\.?\s?Res\.?|H\.?\s?J\.?\s?Res\.?|S\.?\s?J\.?\s?Res\.?)\s?(\d{1,5})\b", re.IGNORECASE)
 
 
 @lru_cache(maxsize=None)
@@ -72,10 +81,18 @@ def route(question: str, state) -> dict:
     r = rules()
     labels = [b["bill"] for b in state.bills]
     bills = bills_in(question, labels)
-    if _has_any(question, r["request_types"]["comparison"]) or len(bills) >= 2:
+    unknown = [f"{m.group(1).upper().replace(' ', '')} {m.group(2)}" for m in ANY_BILL.finditer(question)
+               if not bills_in(m.group(0), labels)]
+    if _has_any(question, r["request_types"].get("companions", [])):
+        kind = "companions"  # "Are there House and Senate versions of the same bill?"
+    elif _has_any(question, r["request_types"]["comparison"]) or len(bills) >= 2:
         kind = "comparison"
     elif _has_any(question, r["request_types"]["trend"]):
         kind = "trend"
+    elif len(bills) == 1:  # "Summarize H.R. 9715", "What does S. 3193 do?": that bill's profile
+        kind = "bill"
+    elif _has_any(question, r["request_types"]["landscape"]):
+        kind = "landscape"
     else:
         kind = "lookup"
 
@@ -87,10 +104,47 @@ def route(question: str, state) -> dict:
             codes += [c for c in rule["codes"] if c not in codes]
     keywords = sorted({m.text for m in state.matcher._raw(question) if m.relation != "Same as"})
     status = "enacted" if _has_any(question, r["enacted"]) else "any"
-    out = {"type": kind, "subject": " ".join(subject_words + keywords), "codes": codes, "keywords": keywords,
-           "jurisdictions": jurisdictions_in(question, names(), set(r["ambiguous_abbreviations"])),
-           "bills": bills, "status": status, "window": "", "missing": ""}
-    if kind in ("lookup", "trend") and not codes and not keywords:
-        out["missing"] = ("Which topic should I look for? Name an AAA code (for example H05) or a term "
-                          "such as 'deepfakes' or 'arbitration'.")
+    places = jurisdictions_in(question, names(), set(r["ambiguous_abbreviations"]))
+    text = subject_text(question, places, bills)
+    for rule in r.get("expand", []):  # "screen job applicants" is about hiring: say so for topic matching
+        if _has_any(question, rule["words"]) and rule["add"] not in text.split():
+            text = f"{text} {rule['add']}".strip()
+    out = {"type": kind, "subject": " ".join(subject_words + keywords) or text, "subject_text": text,
+           "subject_shown": subject_text(question, places, bills, fold=False),
+           "codes": codes, "keywords": keywords, "jurisdictions": places, "bills": bills, "status": status,
+           "window": "", "missing": "", "topics": [], "choices": [], "unknown_bills": unknown,
+           "overall": kind == "landscape" and bool(_has_any(question, r["overall"]))}
+    sem = getattr(state, "semantic", None)
+    if sem is not None and text and not codes and kind not in ("comparison", "bill", "companions"):
+        top = sem.topics_for(text)
+        out["topics"] = [{"code": c, "score": round(s, 3)} for c, s in top]
+        if top and top[0][1] >= sem.t.topic_strong:
+            out["codes"] = codes = [c for c, s in top if s >= top[0][1] - sem.t.topic_margin][:3]
+        elif top and not keywords:
+            out["choices"] = [c for c, _ in top]
+            out["missing"] = "Which of these topics do you mean?"
+    if unknown and not bills and not codes and not keywords:
+        out["missing"] = (f"{', '.join(unknown)} isn't among the {len(labels)} loaded federal bills. "
+                          "Try a topic instead, or a loaded bill such as H.R. 9715.")
+        out["choices"] = []
+        return out
+    if kind == "landscape" and not text and not codes and not keywords and not out["overall"]:
+        out["missing"] = "Summarize what? Pick a topic, or get the overall federal landscape."
+        out["choices"] = ["*"]  # answer.ask adds the most common topics
+    elif (kind in ("lookup", "trend", "landscape") and not codes and not keywords and not out["missing"]
+          and not out["overall"] and not (sem is not None and text)):
+        out["missing"] = ("Which topic should I look for? For example: deepfakes, hiring, data privacy, "
+                          "or arbitration.")
     return out
+
+
+def subject_text(question: str, places: list[str], bills: list[str], fold: bool = True) -> str:
+    """The question's subject words: request words, places, bill numbers and "AI" removed."""
+    q = question
+    for p in places + bills:
+        q = _phrase(p).sub(" ", q)
+    q = CODE.sub(" ", q)
+    r = rules()
+    for phrase in r["request_types"]["landscape"] + r["overall"]:
+        q = _phrase(phrase).sub(" ", q)
+    return " ".join(words(q, fold))

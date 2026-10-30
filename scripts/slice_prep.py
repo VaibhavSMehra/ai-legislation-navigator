@@ -119,7 +119,8 @@ def cmd_find_arbitration(args) -> int:
 
 
 def cmd_export_bills(args) -> int:
-    """data/bills/<bill>.json for up to N bills with accepted labels in the configured clusters."""
+    """data/bills/<bill>.json for every classified bill, or (with export.clusters / max_bills set)
+    up to N bills ranked by accepted labels in those clusters. Arbitration bills always come first."""
     import pickle
 
     import yaml
@@ -136,16 +137,19 @@ def cmd_export_bills(args) -> int:
         u = json.loads(line)
         units_by_bill[u["bill"]].append(u)
 
-    # Accepted labels in the clusters of interest, per bill.
+    # Accepted labels in the clusters of interest, per bill (every cluster when none are configured).
+    clusters = ecfg.get("clusters") or []
     counts = defaultdict(Counter)
+    classified = {bill for bill, units in units_by_bill.items() if any(u["unit_id"] in labels for u in units)}
     for bill, units in units_by_bill.items():
         for u in units:
             for lab in labels.get(u["unit_id"]) or []:
-                if lab["status"] == "accepted" and lab["cluster"] in ecfg["clusters"]:
+                if lab["status"] == "accepted" and (not clusters or lab["cluster"] in clusters):
                     counts[bill][lab["cluster"]] += 1
-    others = sorted((b for b in counts if b not in arb_bills),
-                    key=lambda b: (-counts[b]["H"], -counts[b]["A"], b))
-    chosen = list(arb_bills) + others[: max(0, ecfg["max_bills"] - len(arb_bills))]
+    pool = (classified if not clusters else set(counts)) - set(arb_bills)
+    others = sorted(pool, key=lambda b: (*(-counts[b][c] for c in clusters), -sum(counts[b].values()), b))
+    cap = ecfg.get("max_bills")
+    chosen = list(arb_bills) + (others if cap is None else others[: max(0, cap - len(arb_bills))])
 
     g = pickle.loads((ROOT / "data" / "processed" / "graph" / "graph.pkl").read_bytes())["graph"]
     by_label = {d["label"]: n for n, d in g.nodes(data=True) if d["type"] == "Bill"}
@@ -191,6 +195,7 @@ def cmd_export_bills(args) -> int:
         summary.append((bill, bill in arb_bills, len(secs), sum(s["classified"] for s in secs),
                         sum(1 for s in secs for l in s["labels"] if l["status"] == "accepted"),
                         sum(s["on_boundary"] for s in secs), counts[bill]["H"], counts[bill]["A"]))
+    summary.sort(key=lambda r: (not r[1], r[0]))
     print(f"{len(chosen)} bills -> {out_dir.relative_to(ROOT)} (gitignored)")
     print(f"{'bill':<11} {'arb':<4} {'sections':>8} {'classified':>10} {'accepted':>8} {'onBoundary':>10} {'H':>3} {'A':>3}")
     for row in summary:

@@ -13,6 +13,9 @@ step that included it:
   5  other       + sections whose remaining mentions are "other" (short titles skipped)
   6  defined     + sections using a term the bill defines with an AI term
   7  core_op     + every operative section of a core AI bill (no AI term needed)
+  8  ghost_ai    + sections with no AI term that describe what AI does (Ghost AI language model,
+                 navigator-models/; navigator.tagging.ghost_ai). High confidence only; Low
+                 confidence goes to ghost_review.jsonl for a reviewer
 
 Also checks the other candidate bills under the final rules and reports how many would
 join the relevant set (they are not added; the bill set stays fixed).
@@ -23,6 +26,7 @@ Outputs in data/processed/units/:
   excluded_sections.jsonl  sections with AI terms that are not units, with the reason
   unit_counts.json       counts per step
   extra_bills.csv        candidate bills outside the set that the final rules would qualify
+  ghost_review.jsonl     low-confidence ghost AI sections, with the matched wording and the reason
 
 Usage:
     python scripts/build_units.py [--limit N] [--workers N]
@@ -56,11 +60,12 @@ from navigator.parse import text as bill_text  # noqa: E402
 from navigator.parse.keywords import compile_pattern, compile_terms  # noqa: E402
 from navigator.parse.provisions import provisions  # noqa: E402
 from navigator.sources.bulk import RawStore  # noqa: E402
+from navigator.tagging.ghost_ai import GhostMatcher  # noqa: E402
 from navigator.tagging.legal_effect import Lexicon  # noqa: E402
 from navigator.tagging.mentions import MentionFinder, _categories, group_sections, tier  # noqa: E402
 
 UNITS = ROOT / "data" / "processed" / "units"
-STEPS = ["base", "headings", "name_only", "amendatory", "lead_in", "other", "defined", "core_op"]
+STEPS = ["base", "headings", "name_only", "amendatory", "lead_in", "other", "defined", "core_op", "ghost_ai"]
 OP = {"operative", "competing_interpretations"}
 RELEVANT = {"core AI bill", "qualifying AI provision"}
 
@@ -83,6 +88,7 @@ def _init_worker() -> None:
         exclude=re.compile("|".join(compile_pattern(p) for p in unit["exclude_section_headings"]), re.IGNORECASE),
         binding=tuple(unit["binding_categories"]),
         store=RawStore(ROOT / "data" / "raw" / "bills"),
+        ghost=GhostMatcher.from_model(),
     )
 
 
@@ -127,6 +133,36 @@ def process_bill(job: dict) -> dict:
             if any(c in _categories(w["lex"], s.text) for c in w["binding"]):
                 core_op.add(k)
     steps.append(steps[-1] | core_op)
+
+    # Ghost AI language: sections that never name AI (neither our terms, the model's vocabulary, nor
+    # a term the bill defines with an AI term) but describe an AI function. The model is matched per
+    # provision, as it was built: across a whole section, a cue ("software") and a pattern
+    # ("autonomous") co-occur by chance. A section qualifies through its best provision.
+    ghost, ghost_review = {}, []
+    ai_defined = defs.propagation_terms(defined, w["ai"])
+    rank = {"identified": 2, "review": 1}
+    for k, s in enumerate(sections):
+        if k in steps[-1] or k in excluded_heading or re.search("table of contents", s.heading, re.I):
+            continue
+        if w["f_final"].ai_matches(s.text) or w["f_final"].ai_matches(s.text, terms=ai_defined)                 or w["ghost"].names_ai(s.text):
+            continue  # names AI: the keyword route already decided this section
+        best = None
+        for start, _end, prov in s.provisions:
+            r = w["ghost"].match(prov.body_text)
+            if r.category in rank and (best is None or rank[r.category] > rank[best[1].category]):
+                best = (start, r, prov.label)
+        if best is None:
+            continue
+        start, r, label = best
+        found = {**r.as_dict(), "provision": label,
+                 "references": [{**x, "span": [x["span"][0] + start, x["span"][1] + start]}
+                                for x in r.as_dict()["references"]]}
+        if r.category == "identified":
+            ghost[k] = found
+        else:
+            ghost_review.append({"bill": job["bill"], "package_id": pid, "section": s.label, "section_index": k,
+                                 "heading": s.heading, **found, "snippet": _ghost_snippet(s.text, found)})
+    steps.append(steps[-1] | set(ghost))
     final = steps[-1]
 
     # Classes under the final rules (keyword + defined terms), for tiering bills outside the set.
@@ -151,6 +187,7 @@ def process_bill(job: dict) -> dict:
             continue
         ms = [m for m in by_section.get(idx, []) if m["classification"] != "name_only"]
         used = defs.terms_used(s.text, defined)
+        g = ghost.get(idx)
         units.append({
             "unit_id": hashlib.sha1(f"{pid}|{idx}|{s.label}".encode()).hexdigest()[:12],
             "bill": job["bill"], "package_id": pid, "section": s.label, "section_index": idx,
@@ -159,9 +196,12 @@ def process_bill(job: dict) -> dict:
             "mention_classes": dict(Counter(m["classification"] for m in ms)),
             "directions": dict(Counter(m["direction"] for m in ms if m["classification"] == "operative")),
             "ai_terms": sorted({t for m in ms for t in m["matched_terms"]}),
-            "ai_spans": [[a, b, t] for m in ms for a, b, t in m["spans"]],
+            # Ghost units have no AI term; their matched wording stands in so trimming centers on it.
+            "ai_spans": [[a, b, t] for m in ms for a, b, t in m["spans"]] if not g else
+                        [[*ref["span"], f"ghost:{ref['function']}"] for ref in g["references"]],
             "defined_terms_used": [{"term": d.name, "defined_in": d.provision, "ai_defined": d.ai_defined}
                                    for d in used],
+            **({"ghost_ai": g} if g else {}),
             "text": s.text,
         })
 
@@ -189,10 +229,15 @@ def process_bill(job: dict) -> dict:
     return {
         "bill": job["bill"], "package_id": pid, "in_set": job.get("in_set", False), "final_tier": final_tier,
         "step_counts": [len(st) for st in steps],
-        "units": units, "excluded": excluded,
+        "units": units, "excluded": excluded, "ghost_review": ghost_review,
         "defined_terms": [{"bill": job["bill"], "package_id": pid, "term": d.name, "defined_in": d.provision,
                            "ai_defined": d.ai_defined, "ai_terms_in_definition": list(d.ai_terms)} for d in defined],
     }
+
+
+def _ghost_snippet(text: str, found: dict, side: int = 200) -> str:
+    a, b = found["references"][0]["span"]
+    return ("..." if a > side else "") + text[max(0, a - side):b + side] + ("..." if b + side < len(text) else "")
 
 
 def freeze_bill_set() -> list[dict]:
@@ -246,6 +291,7 @@ def main() -> int:
     write_jsonl(args.out / "units.jsonl", (u for r in inside for u in r["units"]))
     write_jsonl(args.out / "defined_terms.jsonl", (d for r in inside for d in r["defined_terms"]))
     write_jsonl(args.out / "excluded_sections.jsonl", (e for r in inside for e in r["excluded"]))
+    write_jsonl(args.out / "ghost_review.jsonl", (e for r in inside for e in r["ghost_review"]))
     counts = [sum(r["step_counts"][k] for r in inside) for k in range(len(STEPS))]
     extra = [r for r in outside if r["final_tier"] in RELEVANT]
     with (args.out / "extra_bills.csv").open("w", encoding="utf-8", newline="") as f:
@@ -261,6 +307,11 @@ def main() -> int:
         "defined_terms": sum(len(r["defined_terms"]) for r in inside),
         "ai_defined_terms": sum(d["ai_defined"] for r in inside for d in r["defined_terms"]),
         "outside_bills_checked": len(outside), "outside_bills_that_would_qualify": len(extra),
+        "ghost_ai": {"identified_units": sum(u["rule"] == "ghost_ai" for u in units),
+                     "for_review": sum(len(r["ghost_review"]) for r in inside),
+                     "functions": dict(Counter(f for u in units if "ghost_ai" in u for f in u["ghost_ai"]["functions"])),
+                     "outside_bills_with_identified_sections": sum(r["step_counts"][-1] > r["step_counts"][-2]
+                                                                   for r in outside)},
     }
     (args.out / "unit_counts.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
 
@@ -271,6 +322,9 @@ def main() -> int:
     print(f"\nUnits by first rule: {summary['units_by_rule']}")
     print(f"Excluded AI sections by reason: {summary['excluded_by_reason']}")
     print(f"Defined terms: {summary['defined_terms']} ({summary['ai_defined_terms']} AI-defined)")
+    gh = summary["ghost_ai"]
+    print(f"Ghost AI language: {gh['identified_units']} units identified, {gh['for_review']} sections for review; "
+          f"functions {gh['functions']}")
     if outside:
         print(f"Other candidate bills checked: {len(outside)}; would qualify under unit rules: {len(extra)} "
               f"({dict(Counter(r['final_tier'] for r in extra))})")

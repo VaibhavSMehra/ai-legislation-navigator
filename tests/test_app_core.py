@@ -105,9 +105,15 @@ def test_profiles_change_wording_not_facts(state):
 @needs_graph
 def test_states_question_and_follow_ups(state):
     r = service.ask(state, "Which states restrict AI in arbitral decision-making?")
-    assert "Only U.S. federal bills are loaded so far" in r["notes"][0] and not r["sentences"]
+    assert "Only U.S. federal bills are loaded so far" in r["notes"][0]
+    # Not an empty answer: the finding says state bills aren't loaded, then the closest federal ones.
+    assert r["findings"][0].startswith("State bills aren't loaded yet") and r["sentences"]
     assert service.ask(state, "What about it?")["follow_up"]
-    assert service.ask(state, "How has deepfake legislation trended over time?")["follow_up"].startswith("Trends")
+    trend = service.ask(state, "How has deepfake legislation trended over time?")
+    if state.semantic is None:  # no topic code named and none matched: ask for one
+        assert trend["follow_up"].startswith("Trends")
+    else:  # the local embeddings match "deepfake" to topic codes, so the trend is counted
+        assert trend["type"] == "trend" and trend["sentences"] and not trend["follow_up"]
 
 
 @needs_graph

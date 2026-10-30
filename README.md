@@ -5,52 +5,98 @@ resolution: find U.S. bills that substantively address AI, classify their provis
 the client's taxonomy, and cite every answer to the exact bill text. See `CLAUDE.md` for the
 data pipeline and project rules.
 
-This README covers the **web demo**: a FastAPI backend and a React frontend over a prebuilt
-knowledge graph of 25 federal bills, shipped as one Docker image.
+This README covers the **web app**: FastAPI with a Chainlit UI over a prebuilt knowledge graph
+of every classified federal bill (96), plus a JSON API.
 
 - **No model APIs.** All model use sits behind `app/llm.py`; the default `LLM_PROVIDER=none`
-  routes questions with rules and writes answers from templates over computed results.
-- **Every sentence is cited** to a provision, shown as a chip that links to the official
-  bill text (congress.gov), with a text fragment that highlights the passage in supporting
-  browsers.
-- **Codes only when shared.** The hosted image contains `data/graph.public.ttl.gz`, which has
-  bare taxonomy codes (e.g. `H05`) and no taxonomy titles or definitions. The full graph
-  (`data/graph.ttl`, gitignored) stays on your machine.
+  routes questions with rules and local embeddings and writes answers from templates over
+  computed results. `LLM_PROVIDER=ollama` uses the local model (local use only).
+- **Every sentence is cited** to a provision. A numbered marker opens a source card with the
+  exact section text and a link to the official bill text (congress.gov).
+- **Plain language, locally.** Topics show plain-language labels (`config/topic_labels.yaml`,
+  drafted by the local model) with the code as a small tag; questions are matched to topics and
+  sections with a local sentence-transformers model. Labels, synonyms and the embedding indexes
+  derive from the confidential taxonomy, so they are gitignored and stay on this machine.
+- **Codes only when shared.** The Docker image holds `data/graph.public.ttl.gz` (bare codes,
+  no titles or definitions) and no labels or embeddings; it falls back to keyword search.
+- **Honest about scope.** Before the cited answer, findings say what the loaded bills don't
+  contain: a state that isn't loaded (the closest federal bills are shown instead), words no
+  section uses ("patentability"), a requirement no section meets (with the closest section and
+  what it lacks), whether anything matching is law, and that no guidance or regulations are loaded.
+  House-Senate companion bills are paired and counted once.
+- **TORF, locally.** The tonal ontological recursive framework (`src/navigator/torf/`) scores each
+  sentence's legal force on Stanza constituency trees and surfaces competing readings for a
+  person to decide (Reviewer page). Its constant values are unfiled IP: they live only in the
+  gitignored `config/torf_constants.yaml` (template: `config/torf_constants.example.yaml`), and
+  results in gitignored `data/torf/`. Hosted builds have neither and show no tonal scores.
 
 ## Layout
 
 ```
-app/               FastAPI app: routes (main.py), provider interface (llm.py), rule-based
-                   router, answer templates, service layer, password gate
-frontend/          React + Vite + TypeScript + Tailwind + Motion (Ask and Review views)
-src/navigator/     pipeline and graph code (slice/ has the ontology, matcher, queries, answers)
+app/               FastAPI app (main.py), Chainlit UI (chainlit_app.py), provider interface
+                   (llm.py), router, answer templates, service layer, password gate
+public/            UI theme (theme.json), style.css, app.js, custom elements (elements/*.jsx)
+src/navigator/     pipeline and graph code (slice/ has the ontology, matcher, queries, answers,
+                   semantic.py for embeddings + BM25, landscape.py for landscape answers)
 ontology/          nav.ttl, vocab.ttl, shapes.ttl (aaa_codes.ttl is confidential, gitignored)
-scripts/build_app_graph.py   builds data/graph.ttl and data/graph.public.ttl.gz once
+scripts/build_app_graph.py       builds data/graph.ttl and data/graph.public.ttl.gz
+scripts/draft_topic_labels.py    drafts config/topic_labels.yaml with the local model
+scripts/build_semantic_index.py  builds data/semantic/ (topic and section embeddings)
+scripts/build_torf.py            TORF over every provision -> data/torf/ (local only)
+src/navigator/torf/              TORF: constants, trees, Stanza parser, scoring, interpretations, overlay
+src/navigator/slice/focus.py     key terms of a question checked against the loaded text
+src/navigator/tagging/ghost_ai.py  Ghost AI language route (navigator-models/), relevance step 8
 ```
 
 ## Recipe 1: run locally
 
-Needs Python 3.12 and Node 22+.
+Needs Python 3.12 (and Ollama only for the build steps marked "local model").
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-# Only if bills or labels changed (needs the gitignored inputs; validates with SHACL):
-python scripts/build_app_graph.py
+# Only when bills, labels or extractions change (need the gitignored inputs):
+python scripts/slice_prep.py export-bills           # every classified bill -> data/bills/
+python scripts/slice_llm.py extract                 # local model; cached, so re-runs are quick
+python scripts/draft_topic_labels.py                # local model; then review the labels file
+python scripts/build_app_graph.py                   # validates with SHACL and the leak check
+python scripts/build_semantic_index.py              # downloads the embedding model once (~130 MB)
+python scripts/build_torf.py                        # needs config/torf_constants.yaml; parses once (~20 min,
+                                                    # cached), then seconds; Stanza models in data/models/stanza
 
-cd frontend; npm ci; npm run build; cd ..
 uvicorn app.main:app --port 8000
 ```
 
-Open http://localhost:8000. Locally the app loads `data/graph.ttl` when it exists, so it shows
-taxonomy titles; set `GRAPH_PATH=data/graph.public.ttl.gz` to see exactly what the hosted
-demo shows. For frontend work, run `npm run dev` in `frontend/` (http://localhost:5173), which
-proxies `/api` to the backend on port 8000.
+Open http://localhost:8000. Locally the app loads `data/graph.ttl` and the labels, so it shows
+plain-language topics; set `GRAPH_PATH=data/graph.public.ttl.gz` and `TOPIC_LABELS=off` to see
+what a shared copy shows. The Reviewer page is the second chat profile (top left).
 
-Tests: `pytest`. The browser acceptance test (`tests/test_e2e_acceptance.py`) drives an
-installed Edge or Chrome through Playwright and is skipped if neither is found.
+Tests: `pytest`. The browser tests (`tests/test_e2e_*.py`) drive an installed Edge or Chrome
+through Playwright and are skipped if neither is found.
+
+## JSON API
+
+The same app serves a public JSON API at the root. Schema: `docs/openapi.json` (live at
+`/api/docs`); one real response per endpoint: `docs/api_examples.json`.
+
+| Endpoint | What it returns |
+|---|---|
+| `GET /health` | graph loaded, Ollama reachable (503 if a required part is down) |
+| `GET /suggestions` | the suggested questions (`config/suggestions.yaml`) |
+| `POST /ask {question}` | `{answer, citations, slots}`: cited sentences, their citations, what was read from the question |
+| `POST /summarize {topic}` or `{bill_ids}` | the same shape, for a topic code/term or for named bills |
+| `GET /bills/{id}` | one bill (e.g. `us-fed/119/hr/9715`): links and its AI provisions with topic codes |
+| `GET /review/pending` | provisions with competing readings |
+| `POST /review/decision {provision_id, choice, rationale}` | records a decision (`A`, `B` or `ambiguous`) |
+
+CORS allows `http://localhost:5173` and `http://localhost:8080` (`CORS_ORIGINS`). Every request
+is logged with its status and duration, and exceptions with their traceback; with
+`LLM_PROVIDER=ollama` the raw model output and the number of sentences the citation verifier
+rejected are logged too. If the verifier rejects every sentence, or the model call fails, the
+answer is built from templates over the computed facts, still cited. Regenerate the docs after an
+API change with `python scripts/export_api_docs.py` (a test fails if they're stale).
 
 ## Recipe 2: share from your laptop
 
@@ -95,3 +141,10 @@ so. Free services also sleep when idle, so the first request after a while takes
 | `DECISIONS_PATH` | `data/decisions.jsonl` | Where review decisions are appended |
 | `DEMO_EPHEMERAL` | unset | `1` shows "review decisions reset on restart" |
 | `PORT` | `8000` (Docker) | Port uvicorn listens on inside the container |
+| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | Origins allowed to call the API from a browser |
+| `REQUEST_TIMEOUT_SECONDS` | `60`, or `300` with `ollama` | How long a client should wait for an answer (reported by `/health`) |
+| `LOG_LEVEL` | `INFO` | Request and model-output logging |
+| `TOPIC_LABELS` | on if `config/topic_labels.yaml` exists | `off` shows bare codes |
+| `SEMANTIC` | on if `data/semantic/` matches the graph | `off` uses keyword search only |
+| `NO_UI` | unset | `1` serves the JSON API without the Chainlit UI |
+| `HF_HUB_OFFLINE` | unset | `1` never contacts Hugging Face (after the model is downloaded) |

@@ -1,0 +1,54 @@
+# TORF constants: TEMPLATE ONLY, no values.
+#
+# The real file is config/torf_constants.yaml. It is gitignored and never enters a Docker build:
+# the constant values are unfiled IP (TORF provisional patent application) and may be kept as
+# trade secrets. Copy this file to config/torf_constants.yaml and fill in the values from the
+# inventor's tables. Without that file, TORF is off and the app shows no tonal scores.
+#
+# Every value is PRELIMINARY until the inter-annotator calibration (Krippendorff's alpha >= the
+# reliability threshold) has been run; set `preliminary: false` only after that.
+
+version: ""              # a name for this set of values, recorded in every audit log
+source: ""               # where the values come from (document and table)
+preliminary: true
+
+# Modal Constant Dictionary: intent velocity (iota) per modal operator. Longest phrase wins.
+modals:
+  - {phrase: "shall not", category: "", iota: null}
+  - {phrase: "shall", category: "", iota: null}
+  # ... one entry per operator
+
+default_iota: null       # iota for a verb with no governing modal operator
+
+# A clause whose subject starts with "No" ("No person shall ...") is read with the negated
+# operator: map each operator to the one whose iota applies.
+negated_subject: {shall: "shall not", must: "must not", may: "may not", can: "cannot"}
+
+# Verb Constant Dictionary: bias coefficient (beta) per ontological effect type, with the verb
+# lemmas in each class. `extended` lemmas are additions beyond the source table (uncalibrated).
+verb_classes:
+  - {type: "", beta: null, lemmas: [], extended: []}
+
+decay: null              # delta in S_i = beta_i + S_(i-1) * delta
+decay_by_type: {}        # optional per document type, e.g. {statutory: ...}
+
+zones:                   # TI ranges, most generative first; `min` is exclusive, `max` inclusive
+  - {name: "Strongly generative", min: null, max: null}
+neutral_band: null       # |TI| below this is neutral
+priority: null           # |TI| or |saturation| above this is flagged for priority review
+
+# Competing-interpretation thresholds (TORF Methods, sections 2.4-2.6).
+epsilon: null            # boundary band; readings closer than this are merged
+theta: null              # divergence D at or above which readings are surfaced to a person
+coverage_cap: null       # most readings kept per sentence (lower-confidence ones are pruned)
+rank_by: confidence      # confidence | tonal
+
+# Scope readings: confidence weight of the parser's attachment vs the alternative.
+scope_weights: {parsed: null, alternative: null}
+qualifier_weights: {last_item: null, every_item: null}
+
+# Context-sensitive operators: phrases with more than one admissible constant.
+context_sensitive:
+  - phrase: "subject to"
+    choices:
+      - {beta: null, weight: null, reading: ""}

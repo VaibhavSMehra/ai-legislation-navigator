@@ -1,26 +1,42 @@
-"""FastAPI app. Every route is under /api; the built frontend (frontend/dist) is served at /.
+"""FastAPI app. The public JSON API is at the root (/health, /suggestions, /ask, /summarize,
+/bills/{id}, /review/...; schema in docs/openapi.json). /api/* holds health, meta and the older
+UI routes; the Chainlit UI (app/chainlit_app.py) is mounted at /.
 
 Run locally:
     .venv\\Scripts\\uvicorn app.main:app --port 8000
+
+Every request is logged (method, path, status, duration; exceptions with their traceback).
+CORS allows CORS_ORIGINS (default http://localhost:5173 and http://localhost:8080).
 """
 
 from __future__ import annotations
 
+import logging
 import os
+import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from pydantic import BaseModel, Field, model_validator
 
 from app import auth, llm, service
 from navigator.slice import ontology as onto
 
 ROOT = Path(__file__).resolve().parents[1]
-DIST = Path(os.environ.get("FRONTEND_DIST", ROOT / "frontend" / "dist"))
+CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173,http://localhost:8080").split(",")
+                if o.strip()]
+JSON_PREFIXES = ("/api/", "/health", "/suggestions", "/ask", "/summarize", "/bills/", "/review/")
+
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("app.requests")
 
 _state: service.AppState | None = None
 
@@ -34,11 +50,15 @@ def state() -> service.AppState:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    state()  # load the graph once, before the first request
+    s = state()  # load the graph once, before the first request
+    if s.semantic is not None:  # load the embedding model now, not on the first question (~10 s)
+        threading.Thread(target=s.semantic.qvecs, args=("warm up",), daemon=True).start()
     yield
 
 
-app = FastAPI(title="AI Legislation Navigator", docs_url="/api/docs", openapi_url="/api/openapi.json",
+app = FastAPI(title="AI Legislation Navigator", version="0.4.0", docs_url="/api/docs", openapi_url="/api/openapi.json",
+              description="Find AI provisions in U.S. bills and answer questions with every sentence cited to bill "
+                          "text. Topic labels are bare taxonomy codes; no model API is called (LLM_PROVIDER=none).",
               lifespan=lifespan)
 
 
@@ -47,9 +67,30 @@ async def password_gate(request: Request, call_next):
     path = request.url.path
     if not auth.enabled() or path in auth.OPEN_PATHS or auth.valid(request.cookies.get(auth.COOKIE)):
         return await call_next(request)
-    if path.startswith("/api/"):
+    if path.startswith(JSON_PREFIXES):
         return JSONResponse({"detail": "sign in required"}, status_code=401)
     return RedirectResponse("/login", status_code=303)
+
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """Log every request. An unhandled exception becomes a JSON 500 here, inside the CORS layer, so
+    the browser sees the error instead of a CORS failure ("Failed to fetch")."""
+    t0 = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        log.exception("%s %s -> 500 in %.0f ms", request.method, request.url.path, (time.perf_counter() - t0) * 1000)
+        return JSONResponse({"detail": "internal error; see the server log"}, status_code=500)
+    log.info("%s %s -> %d in %.0f ms", request.method, request.url.path, response.status_code,
+             (time.perf_counter() - t0) * 1000)
+    return response
+
+
+# Added last, so it's the outermost layer: preflights are answered before the password gate,
+# and every response (401s and 500s included) carries the CORS headers.
+app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_credentials=True,
+                   allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Content-Type"])
 
 
 @app.get("/login", include_in_schema=False)
@@ -92,13 +133,99 @@ class DecisionBody(BaseModel):
     reviewer: str = Field(default="", max_length=120)
 
 
-@app.get("/api/health")
-def health():
+class SummarizeBody(BaseModel):
+    topic: str = Field(default="", max_length=200, description="A taxonomy code (e.g. H05) or a term (e.g. deepfakes)")
+    bill_ids: list[str] = Field(default_factory=list, max_length=25,
+                                description='Bill IDs ("us-fed/119/hr/9715") or labels ("H.R. 9715")')
+    profile: str = "legal"
+
+    @model_validator(mode="after")
+    def one_subject(self):
+        if bool(self.topic.strip()) == bool(self.bill_ids):
+            raise ValueError("give either topic or bill_ids")
+        return self
+
+
+class ReviewDecisionBody(BaseModel):
+    provision_id: str
+    choice: Literal["A", "B", "ambiguous"]
+    rationale: str = Field(min_length=1, max_length=4000)
+    cited: list[str] = Field(default_factory=list, description="Provision IDs relied on (default: the provision)")
+    reviewer: str = Field(default="", max_length=120)
+
+
+class Slim(BaseModel):
+    answer: dict
+    citations: list[dict]
+    slots: dict
+
+
+@app.get("/api/health", include_in_schema=False)
+def health_light():
+    """Liveness for the hosting platform (Render): doesn't depend on Ollama."""
     s = state()
     return {"status": "ok", "bills": len(s.bills), "graph": s.graph_file, "provider": llm.provider_name()}
 
 
-@app.get("/api/meta")
+# Public API -------------------------------------------------------------------------------
+
+@app.get("/health", tags=["status"])
+def health():
+    """Graph loaded, and Ollama reachable with the model pulled (required only if LLM_PROVIDER=ollama).
+    503 when a required part is down."""
+    ok, report = service.health(_state)
+    return JSONResponse(report, status_code=200 if ok else 503)
+
+
+@app.get("/suggestions", tags=["ask"])
+def suggestions():
+    return {"suggestions": service.suggestions()}
+
+
+@app.post("/ask", tags=["ask"], response_model=Slim)
+def ask_public(body: AskBody):
+    """Answer a question: cited sentences, the citations they use, and the slots read from it."""
+    return service.slim(service.ask(state(), body.question.strip(), body.profile, body.overrides))
+
+
+@app.post("/summarize", tags=["ask"], response_model=Slim)
+def summarize(body: SummarizeBody):
+    """A cited summary of a topic, or of one or more bills (one fact per bill)."""
+    r = service.summarize(state(), body.topic.strip(), body.bill_ids, body.profile)
+    if body.bill_ids and not r["route"].get("bills"):
+        raise HTTPException(404, f"no such bills: {', '.join(body.bill_ids)}")
+    return service.slim(r)
+
+
+@app.get("/bills/{bill_id:path}", tags=["bills"])
+def bill(bill_id: str):
+    """One bill (e.g. us-fed/119/hr/9715): metadata, official links, AI provisions with topic codes."""
+    if (b := service.bill_detail(state(), bill_id)) is None:
+        raise HTTPException(404, "no such bill")
+    return b
+
+
+@app.get("/review/pending", tags=["review"])
+def review_pending():
+    """Provisions with competing readings waiting for a decision."""
+    return {"items": service.review_items(state())}
+
+
+@app.post("/review/decision", tags=["review"])
+def review_decision(body: ReviewDecisionBody):
+    try:
+        return service.decide(state(), body.provision_id, body.choice, body.rationale,
+                              body.cited or [body.provision_id], body.reviewer)
+    except KeyError:
+        raise HTTPException(404, "not in the review queue") from None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+# Frontend API (/api) ------------------------------------------------------------------------
+
+
+@app.get("/api/meta", include_in_schema=False)
 def meta():
     s = state()
     return {
@@ -109,20 +236,22 @@ def meta():
                                                          ("tl", "Thought leadership"))],
         "versions": [onto.version_of(ROOT / "ontology" / f) for f in ("nav.ttl", "vocab.ttl", "shapes.ttl")],
         "decisions_reset_on_restart": os.environ.get("DEMO_EPHEMERAL", "") == "1",
+        "suggestions": service.suggestions(), "request_timeout_seconds": service.request_timeout(),
+        "counts": service.counts(s), "starters": service.starters(),
     }
 
 
-@app.post("/api/ask")
+@app.post("/api/ask", include_in_schema=False)
 def ask(body: AskBody):
     return service.ask(state(), body.question.strip(), body.profile, body.overrides)
 
 
-@app.get("/api/review")
+@app.get("/api/review", include_in_schema=False)
 def review_queue():
     return {"items": service.review_items(state())}
 
 
-@app.post("/api/review/{provision:path}")
+@app.post("/api/review/{provision:path}", include_in_schema=False)
 def review_decide(provision: str, body: DecisionBody):
     try:
         return service.decide(state(), provision, body.choice, body.rationale, body.cited, body.reviewer)
@@ -137,18 +266,11 @@ def api_not_found(rest: str):
     raise HTTPException(404, "no such API route")
 
 
-# Frontend ---------------------------------------------------------------------------------
+# UI -----------------------------------------------------------------------------------------
+# Chainlit serves the UI at / (app/chainlit_app.py). Mounted last, so the routes above win.
+# NO_UI=1 skips it (tests of the JSON API, or a headless deployment).
 
-if (DIST / "assets").exists():
-    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+if os.environ.get("NO_UI") != "1":
+    from chainlit.utils import mount_chainlit
 
-
-@app.get("/{path:path}", include_in_schema=False)
-def frontend(path: str):
-    target = (DIST / path).resolve()
-    if path and target.is_file() and DIST.resolve() in target.parents:
-        return FileResponse(target)
-    index = DIST / "index.html"
-    if index.exists():
-        return FileResponse(index)
-    return HTMLResponse("<p>Frontend not built. Run <code>npm run build</code> in frontend/.</p>", status_code=503)
+    mount_chainlit(app=app, target=str(ROOT / "app" / "chainlit_app.py"), path="/")

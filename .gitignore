@@ -40,6 +40,13 @@ data/processed/*
 # Confidential client material (AAA taxonomy) and anything derived from it
 client_docs/
 config/taxonomy.yaml
+config/topic_labels.yaml
+# TORF constant values (unfiled IP; config/torf_constants.example.yaml is the template) and outputs
+config/torf_constants.yaml
+data/torf/
+# Embedding model weights and indexes (topic index embeds taxonomy definitions)
+data/models/
+data/semantic/
 
 # Local model-call cache
 data/cache/
@@ -56,3 +63,7 @@ data/review/
 # Web app: the full graph carries AAA code titles (local only); the public .gz copy is committed
 data/graph.ttl
 data/decisions.jsonl
+
+# Chainlit runtime files (uploads, generated translations)
+.files/
+.chainlit/translations/

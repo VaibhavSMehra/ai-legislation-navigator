@@ -43,10 +43,11 @@ def strip_taxonomy(g: Graph) -> Graph:
 
 def leaks(public: Graph, taxonomy: Graph) -> list[str]:
     """Taxonomy literals (titles, definitions) that appear anywhere in `public`'s literals."""
+    return text_leaks("\n".join(str(o) for o in public.objects() if isinstance(o, Literal)), taxonomy)
+
+
+def text_leaks(blob: str, taxonomy: Graph) -> list[str]:
+    """Taxonomy literals (titles, definitions) that appear in `blob`, e.g. exported JSON."""
     secret = {str(o) for s, p, o in taxonomy if isinstance(o, Literal) and p not in KEEP
               and len(str(o)) >= MIN_LEAK_LEN}
-    if not secret:
-        return []
-    texts = [str(o) for o in public.objects() if isinstance(o, Literal)]
-    blob = "\n".join(texts)
     return sorted(t for t in secret if t in blob)

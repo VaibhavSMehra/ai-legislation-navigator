@@ -1,0 +1,59 @@
+[project]
+user_env = []
+session_timeout = 3600
+user_session_timeout = 1296000
+cache = false
+persist_user_env = false
+mask_user_env = false
+# Local app: only pages served from this machine may connect.
+allow_origins = ["http://localhost:8000", "http://127.0.0.1:8000"]
+
+[features]
+unsafe_allow_html = false
+latex = false
+user_message_markdown = true
+user_message_autoscroll = true
+assistant_message_autoscroll = true
+auto_tag_thread = false
+edit_message = false
+allow_thread_sharing = false
+favorites = false
+
+[features.slack]
+reaction_on_message_received = false
+
+[features.spontaneous_file_upload]
+    enabled = false
+    accept = []
+    max_files = 0
+    max_size_mb = 0
+
+[features.audio]
+    enabled = false
+    sample_rate = 24000
+
+[features.mcp]
+    enabled = false
+
+    [features.mcp.user_servers]
+        enabled = false
+        allowed_urls = []
+
+[UI]
+name = "Navigator"
+description = "AI legislation in Congress, answered in plain language and cited to the bill text."
+default_theme = "dark"
+layout = "wide"
+default_sidebar_state = "hidden"
+confirm_new_chat = false
+# Status is shown by the Progress element, not Chainlit steps.
+cot = "hidden"
+custom_css = "/public/style.css"
+custom_js = "/public/app.js"
+alert_style = "modern"
+logo_file_url = ""
+default_avatar_file_url = "/public/avatar.svg"
+avatar_size = 28
+
+[meta]
+generated_by = "2.12.0"

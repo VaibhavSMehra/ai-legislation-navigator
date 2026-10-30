@@ -51,7 +51,8 @@ def test_resolve_jurisdictions_uses_the_data():
 def test_states_question_gets_a_not_loaded_note_built_from_data(ctx):
     ans = A.ask("Which states restrict AI in arbitral decision-making?", ctx,
                 FakeTasks(route(codes=["H05"], jurisdictions=["states"])))
-    assert ans.jurisdictions_searched == [] and not ans.sentences
+    assert ans.jurisdictions_searched == list(ctx.jurisdictions)  # falls back to what is loaded
+    assert ans.findings[0].startswith("State bills aren't loaded yet") and "closest" in ans.findings[0]
     note = ans.notes[0]
     label = ctx.config["jurisdictions"][ctx.jurisdictions[0]]["label"]
     assert f"Only {label} bills are loaded so far" in note and "state" in note

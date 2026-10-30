@@ -14,10 +14,12 @@ No external model APIs are wired in: none may be called until AAA approves taxon
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Protocol
 
 PROVIDERS = ("none", "ollama")
+log = logging.getLogger(__name__)
 
 
 class Provider(Protocol):
@@ -46,16 +48,24 @@ class RuleProvider:
 
 
 class OllamaProvider:
-    """Provider "ollama": the existing local-model tasks (slice/llm_tasks.py)."""
+    """Provider "ollama": the existing local-model tasks (slice/llm_tasks.py). If the model can't be
+    reached, routing falls back to the rule router (narration failures are handled by answer.ask)."""
 
     name = "ollama"
 
-    def __init__(self) -> None:
+    def __init__(self, state=None, profile: str = "legal") -> None:
         from navigator.slice.llm_tasks import Tasks
         self._tasks = Tasks()
+        self.state, self.profile = state, profile
 
     def route(self, question: str, codes_text: str, request_types: list[str]) -> dict:
-        return self._tasks.route(question, codes_text, request_types)
+        try:
+            return self._tasks.route(question, codes_text, request_types)
+        except Exception as exc:  # noqa: BLE001 - OllamaError or a connection failure
+            if self.state is None:
+                raise
+            log.warning("model routing failed (%s); using the rule router", exc)
+            return RuleProvider(self.state, self.profile).route(question, codes_text, request_types)
 
     def narrate(self, question: str, facts: list[dict]) -> list[str]:
         return self._tasks.narrate(question, [{"cite": f["cite"], "fact": f["fact"]} for f in facts])
@@ -69,4 +79,4 @@ def provider_name() -> str:
 
 
 def get_provider(state, profile: str = "legal") -> Provider:
-    return OllamaProvider() if provider_name() == "ollama" else RuleProvider(state, profile)
+    return OllamaProvider(state, profile) if provider_name() == "ollama" else RuleProvider(state, profile)
