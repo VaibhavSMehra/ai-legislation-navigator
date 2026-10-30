@@ -18,7 +18,10 @@ import requests
 from navigator.sources.http import SECRET_PARAMS
 
 
-def fixture_key(method: str, url: str) -> str:
+def fixture_key(method: str, url: str, params: dict | None = None) -> str:
+    """Method and full URL (with `params` merged in, as requests would send them), minus secrets."""
+    if params:
+        url = requests.Request(method, url, params=params).prepare().url
     parts = urlsplit(url)
     query = sorted((k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in SECRET_PARAMS)
     return f"{method.upper()} {urlunsplit(parts._replace(query=urlencode(query)))}"
@@ -43,7 +46,7 @@ class RecordingSession(requests.Session):
         resp = super().request(method, url, **kwargs)
         ctype = resp.headers.get("Content-Type", "")
         binary = "pdf" in ctype or "octet-stream" in ctype
-        self.recorded[fixture_key(method, url)] = {
+        self.recorded[fixture_key(method, url, kwargs.get("params"))] = {
             "status": resp.status_code, "content_type": ctype,
             "body": base64.b64encode(resp.content).decode() if binary else resp.content.decode("utf-8"),
             "base64": binary}
@@ -71,7 +74,7 @@ class ReplaySession(requests.Session):
         return cls(json.loads(Path(path).read_text(encoding="utf-8")))
 
     def request(self, method, url, **kwargs):
-        key = fixture_key(method, url)
+        key = fixture_key(method, url, kwargs.get("params"))
         self.calls.append(key)
         if key not in self.recorded:
             raise AssertionError(f"no recorded response for {key}")

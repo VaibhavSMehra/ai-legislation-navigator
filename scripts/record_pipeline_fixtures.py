@@ -72,14 +72,58 @@ def record_federal(args) -> int:
     return 0
 
 
+def record_legiscan(args) -> int:
+    """Run the LegiScan strategy live (queries count against this month's budget in state.db),
+    fetch one bill, and keep the search results and master list for it plus two others."""
+    from navigator.pipeline.sources import legiscan as L
+    from navigator.pipeline.state import State
+
+    session = RecordingSession()
+    http = HttpClient(delay=1.0, max_retries=2, session=session)
+    key = L.load_api_key()
+    with State(ROOT / "data" / "pipeline" / "state.db") as st:
+        client = L.LegiScanClient(key, st, http)
+        src = L.LegiScanSource(client, args.state)
+        changes = src.changes(None)
+        btype, number = L._number(args.bill)
+        target = next(c for c in changes if c["bill_key"].endswith(f"/{btype}/{number}"))
+        src.fetch(target["bill_key"])
+        others = [c["bill_key"] for c in changes if c["bill_key"] != target["bill_key"]][:2]
+        keep = {src.bill_ids[k] for k in [target["bill_key"], *others]}
+        for k, r in session.recorded.items():
+            body = json.loads(r["body"])
+            if "op=getSearchRaw" in k:
+                res = body["searchresult"]
+                res["results"] = [x for x in res["results"] if int(x["bill_id"]) in keep]
+                res["summary"] = {**res["summary"], "count": len(res["results"]), "page_current": 1, "page_total": 1}
+            elif "op=getMasterListRaw" in k:
+                ml = body["masterlist"]
+                body["masterlist"] = {"session": ml["session"],
+                                      **{str(i): b for i, b in enumerate(b for kk, b in ml.items()
+                                                                         if kk != "session" and int(b["bill_id"]) in keep)}}
+            r["body"] = json.dumps(body, ensure_ascii=False)
+        session.recorded = {k: v for k, v in session.recorded.items() if "page=1" in k or "op=getSearchRaw" not in k}
+        path = OUT / "legiscan.json"
+        session.save(path, secrets=[key])
+        (OUT / "legiscan.meta.json").write_text(json.dumps({"state": args.state, "fetched": target["bill_key"],
+                                                            "others": others, "queries": src.queries}, indent=1) + "\n",
+                                                encoding="utf-8")
+        print(f"kept {target['bill_key']} (+{len(others)} unfetched); wrote {path.relative_to(ROOT)} "
+              f"({path.stat().st_size // 1024} KB); LegiScan queries this run: {client.queries_this_run}, "
+              f"this month: {st.queries('legiscan')}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("source", choices=["federal"])
-    ap.add_argument("--since", required=True)
-    ap.add_argument("--now", required=True, help="end of the window (fixed, so the replay URLs match)")
+    ap.add_argument("source", choices=["federal", "legiscan"])
+    ap.add_argument("--since", help="federal: start of the window")
+    ap.add_argument("--now", help="federal: end of the window (fixed, so the replay URLs match)")
     ap.add_argument("--limit", type=int, default=3)
+    ap.add_argument("--state", default="CA", help="legiscan: state code")
+    ap.add_argument("--bill", default="AB1018", help="legiscan: the bill to fetch, e.g. AB1018")
     args = ap.parse_args()
-    return record_federal(args)
+    return record_federal(args) if args.source == "federal" else record_legiscan(args)
 
 
 if __name__ == "__main__":

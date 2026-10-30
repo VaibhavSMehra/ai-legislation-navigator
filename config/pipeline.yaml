@@ -1,0 +1,17 @@
+# Self-updating pipeline settings (python -m navigator.pipeline). No secrets here: keys live in .env.
+
+federal:
+  congress: 119
+  bill_types: [hr, s, hjres, sjres]
+
+legiscan:
+  # Hard stop: the pipeline refuses any LegiScan query once this month's count (data/pipeline/state.db,
+  # table api_usage) reaches the budget. The free tier allows 30,000 queries a month.
+  monthly_budget: 8000
+  # Search terms: the Strong terms of data/vocabulary.md, minus those another Strong term already
+  # covers ("artificial intelligence system" is found by "artificial intelligence") and minus the
+  # bare "AI" (full-text search can't tell it apart from "ai" in other words). Grouped with OR.
+  terms_per_query: 8
+  skip_terms: [AI]
+  credit: "Data from LegiScan (legiscan.com), licensed under CC BY 4.0"
+  license: CC BY 4.0

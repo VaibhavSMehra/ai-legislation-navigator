@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 # Query parameters that carry secrets and must never appear in logs or errors.
-SECRET_PARAMS = {"api_key"}
+SECRET_PARAMS = {"api_key", "key"}  # GovInfo and Congress.gov use api_key; LegiScan uses key
 
 
 def redact_url(url: str) -> str:

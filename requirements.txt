@@ -18,3 +18,4 @@ sentence-transformers==6.2.0
 rank-bm25==0.2.2
 stanza==1.15.0
 owlrl==7.6.2
+pypdf==6.21.4

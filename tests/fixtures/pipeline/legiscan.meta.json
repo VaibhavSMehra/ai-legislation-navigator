@@ -1,0 +1,16 @@
+{
+ "state": "CA",
+ "fetched": "us-ca/2025-2026/ab/1018",
+ "others": [
+  "us-ca/2025-2026/ab/101",
+  "us-ca/2025-2026/ab/102"
+ ],
+ "queries": [
+  "\"chatbot\" OR \"AI agent\" OR \"deepfake\" OR \"AI-enabled\" OR \"voice clone\" OR \"AI in hiring\" OR \"AI-generated\" OR \"deep learning\"",
+  "\"neural network\" OR \"language model\" OR \"AI application\" OR \"frontier model\" OR \"computer vision\" OR \"synthetic image\" OR \"synthetic media\" OR \"digital replica\"",
+  "\"AI in education\" OR \"multimodal model\" OR \"foundation model\" OR \"machine learning\" OR \"conversational AI\" OR \"compute threshold\" OR \"AI in health care\" OR \"AI detection tool\"",
+  "\"frontier developer\" OR \"AI in underwriting\" OR \"predictive policing\" OR \"emotion recognition\" OR \"generative AI system\" OR \"machine intelligence\" OR \"reinforcement learning\" OR \"artificial intelligence\"",
+  "\"automated decision tool\" OR \"general-purpose AI model\" OR \"autonomous weapon system\" OR \"AI in prior authorization\" OR \"AI in the practice of law\" OR \"automated decision system\" OR \"materially deceptive media\" OR \"algorithmic discrimination\"",
+  "\"algorithmic decision-making\" OR \"natural language processing\" OR \"facial recognition technology\" OR \"synthetic political advertisement\" OR \"automated employment decision tool\" OR \"automated decision-making technology\" OR \"disclosure that the user is interacting with AI\""
+ ]
+}
