@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 
 from navigator.parse import text as bill_text
@@ -118,7 +119,8 @@ class FederalSource(Source):
         latest["content_hash"] = content_hash
 
         root = bill_text.parse(xml)
-        sections = group_sections(provisions(root))
+        provs = provisions(root)
+        sections = group_sections(provs)
         node_ids = ids.section_ids(key, [(k, s.label) for k, s in enumerate(sections)])
         html, pdf, page = P.links(latest["package_id"])
         year = int(latest["date"][:4])  # the session the carried text version was printed in
@@ -148,6 +150,9 @@ class FederalSource(Source):
             "sections": [{"id": node_ids[k], "source_ref": f"{latest['package_id']}#{k}", "label": s.label,
                           "heading": s.heading, "section_index": k, "chars": len(s.text),
                           "text": s.text, "text_sha256": sha256(s.text)} for k, s in enumerate(sections)],
+            # The parsed provisions (subsections), so screening sees what the batch unit rules see.
+            # In memory only: the pipeline drops them before saving the processed record.
+            "provisions": [asdict(p) for p in provs],
         }
 
 

@@ -28,22 +28,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))  # run from a checkout without installing the package
 
 from navigator.sources.govinfo import GovInfoClient, load_api_key  # noqa: E402
+from navigator.parse.keywords import load_terms  # noqa: E402,F401  (moved; re-exported)
 
 SCOPE = "collection:BILLS congress:119"
 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-
-
-def load_terms(path: Path) -> list[dict]:
-    """Load the [{term, query}] entries from a terms YAML file."""
-    with path.open(encoding="utf-8") as f:
-        entries = yaml.safe_load(f)["terms"]
-    for e in entries:
-        if not e.get("term") or not e.get("query"):
-            raise ValueError(f"{path}: every entry needs 'term' and 'query': {e!r}")
-    return entries
 
 
 def load_existing(path: Path) -> dict[str, dict]:

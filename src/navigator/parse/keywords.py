@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,16 @@ class Term:
         for m in self.regex.finditer(text):
             if not any(s <= m.start() < e for s, e in spans):
                 yield m
+
+
+def load_terms(path: Path) -> list[dict]:
+    """Load the [{term, query}] entries from a terms YAML file (moved from scripts/fetch_candidates.py)."""
+    with Path(path).open(encoding="utf-8") as f:
+        entries = yaml.safe_load(f)["terms"]
+    for e in entries:
+        if not e.get("term") or not e.get("query"):
+            raise ValueError(f"{path}: every entry needs 'term' and 'query': {e!r}")
+    return entries
 
 
 def compile_pattern(pattern: str) -> str:

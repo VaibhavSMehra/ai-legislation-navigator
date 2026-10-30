@@ -46,6 +46,8 @@ class Tasks:
         self.cache = DiskCache(ROOT / "data" / "cache" / "llm")
         self.model = self.ocfg["model"]
         self.last_raw = ""  # raw output of the latest call ("(cached)" on a cache hit), for logs
+        self.calls = 0  # model calls made (cache hits don't count), for the pipeline's run summary
+        self.cache_only = False  # True: a call that isn't cached raises CacheMiss instead of reaching the model
 
     def check(self) -> dict:
         return self.client.check()
@@ -55,8 +57,12 @@ class Tasks:
         if (hit := self.cache.get(k)) is not None and hit["data"] is not None:
             self.last_raw = "(cached)"
             return hit["data"]
+        if getattr(self, "cache_only", False):
+            from navigator.llm.runner import CacheMiss
+            raise CacheMiss(f"{task} {key}")
         data = None
         for _ in range(2):  # one retry on invalid JSON
+            self.calls = getattr(self, "calls", 0) + 1
             r = self.client.chat_json(SYSTEM, user, schema, max_tokens)
             self.last_raw = r.raw
             log.info("%s: %.1fs, %d output tokens, raw=%s", task, r.seconds, r.output_tokens, r.raw[:4000])

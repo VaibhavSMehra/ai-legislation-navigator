@@ -55,45 +55,27 @@ from export_share_index import read_csv  # noqa: E402
 from export_candidates import BILL_TYPES, parse_package_id  # noqa: E402
 from fetch_candidates import load_terms, utc_now  # noqa: E402
 from navigator.parallel import default_workers, pmap  # noqa: E402
-from navigator.parse import definitions as defs  # noqa: E402
 from navigator.parse import text as bill_text  # noqa: E402
-from navigator.parse.keywords import compile_pattern, compile_terms  # noqa: E402
 from navigator.parse.provisions import provisions  # noqa: E402
 from navigator.sources.bulk import RawStore  # noqa: E402
-from navigator.tagging.ghost_ai import GhostMatcher  # noqa: E402
-from navigator.tagging.legal_effect import Lexicon  # noqa: E402
-from navigator.tagging.mentions import MentionFinder, _categories, group_sections, tier  # noqa: E402
+from navigator.tagging.units import STEPS, UnitRules  # noqa: E402
 
 UNITS = ROOT / "data" / "processed" / "units"
-STEPS = ["base", "headings", "name_only", "amendatory", "lead_in", "other", "defined", "core_op", "ghost_ai"]
-OP = {"operative", "competing_interpretations"}
 RELEVANT = {"core AI bill", "qualifying AI provision"}
 
 _W: dict = {}  # per-worker state
 
 
 def _init_worker() -> None:
-    demo = yaml.safe_load((ROOT / "config" / "demo_rules.yaml").read_text(encoding="utf-8"))
-    unit = yaml.safe_load((ROOT / "config" / "unit_rules.yaml").read_text(encoding="utf-8"))
-    lex = Lexicon.from_yaml(ROOT / "config" / "legal_effect_lexicon.yaml")
-    ai = compile_terms(load_terms(ROOT / "config" / "terms.yaml"))
-    step = lambda **o: MentionFinder(ai, lex, {**demo, **o})  # noqa: E731
+    # The rules live in navigator.tagging.units (shared with the pipeline); the keys below stay for
+    # scripts that read this worker state (slice_prep.py export-bills).
+    rules = UnitRules(ROOT)
     _W.update(
-        demo=demo, unit=unit, lex=lex, ai=ai,
-        f_base=step(),
-        f_name=step(name_words=unit["name_words"]),
-        f_amend=step(name_words=unit["name_words"], binding_categories=unit["binding_categories"]),
-        f_final=step(name_words=unit["name_words"], binding_categories=unit["binding_categories"],
-                     lead_in_carry=True),
-        exclude=re.compile("|".join(compile_pattern(p) for p in unit["exclude_section_headings"]), re.IGNORECASE),
-        binding=tuple(unit["binding_categories"]),
+        rules=rules, demo=rules.demo, unit=rules.unit, lex=rules.lex, ai=rules.ai,
+        f_base=rules.f_base, f_name=rules.f_name, f_amend=rules.f_amend, f_final=rules.f_final,
+        exclude=rules.exclude, binding=rules.binding, ghost=rules.ghost,
         store=RawStore(ROOT / "data" / "raw" / "bills"),
-        ghost=GhostMatcher.from_model(),
     )
-
-
-def _units_from(mentions: list[dict], classes: set[str]) -> set[int]:
-    return {m["section_index"] for m in mentions if m["classification"] in classes}
 
 
 def process_bill(job: dict) -> dict:
@@ -107,102 +89,20 @@ def process_bill(job: dict) -> dict:
         pid, rec, root = pick_version(job["versions"], w["store"], ROOT / "data" / "raw" / "bills",
                                       w["demo"]["version_rank"])
     provs = provisions(root)
-    sections = group_sections(provs)
-    excluded_heading = {k for k, s in enumerate(sections) if w["exclude"].search(s.heading)}
-
-    m_base = w["f_base"].find(provs)
-    m_name = w["f_name"].find(provs)
-    m_amend = w["f_amend"].find(provs)
-    m_final = w["f_final"].find(provs)
-    defined = defs.extract(provs, w["ai"], w["unit"]["defined_terms"], tech=w["f_final"].tech,
-                           is_name_only=w["f_final"].is_name_only)
-    m_defined = w["f_final"].find(provs, defs.propagation_terms(defined, w["ai"]))
-
-    # Excluded headings (definitions, findings, sense of, purposes, short title) apply from step 1 on:
-    # those sections are context, not provisions to classify.
-    base = _units_from(m_base, OP)
-    steps = [base, base - excluded_heading, _units_from(m_name, OP) - excluded_heading,
-             _units_from(m_amend, OP) - excluded_heading, _units_from(m_final, OP) - excluded_heading]
-    steps.append(steps[-1] | (_units_from(m_final, {"other"}) - excluded_heading))
-    steps.append(steps[-1] | (_units_from(m_defined, OP | {"other"}) - excluded_heading))
-    core_op = set()
-    if job.get("tier") == "core AI bill":
-        for k, s in enumerate(sections):
-            if k in excluded_heading or re.search("table of contents", s.heading, re.I):
-                continue
-            if any(c in _categories(w["lex"], s.text) for c in w["binding"]):
-                core_op.add(k)
-    steps.append(steps[-1] | core_op)
-
-    # Ghost AI language: sections that never name AI (neither our terms, the model's vocabulary, nor
-    # a term the bill defines with an AI term) but describe an AI function. The model is matched per
-    # provision, as it was built: across a whole section, a cue ("software") and a pattern
-    # ("autonomous") co-occur by chance. A section qualifies through its best provision.
-    ghost, ghost_review = {}, []
-    ai_defined = defs.propagation_terms(defined, w["ai"])
-    rank = {"identified": 2, "review": 1}
-    for k, s in enumerate(sections):
-        if k in steps[-1] or k in excluded_heading or re.search("table of contents", s.heading, re.I):
-            continue
-        if w["f_final"].ai_matches(s.text) or w["f_final"].ai_matches(s.text, terms=ai_defined)                 or w["ghost"].names_ai(s.text):
-            continue  # names AI: the keyword route already decided this section
-        best = None
-        for start, _end, prov in s.provisions:
-            r = w["ghost"].match(prov.body_text)
-            if r.category in rank and (best is None or rank[r.category] > rank[best[1].category]):
-                best = (start, r, prov.label)
-        if best is None:
-            continue
-        start, r, label = best
-        found = {**r.as_dict(), "provision": label,
-                 "references": [{**x, "span": [x["span"][0] + start, x["span"][1] + start]}
-                                for x in r.as_dict()["references"]]}
-        if r.category == "identified":
-            ghost[k] = found
-        else:
-            ghost_review.append({"bill": job["bill"], "package_id": pid, "section": s.label, "section_index": k,
-                                 "heading": s.heading, **found, "snippet": _ghost_snippet(s.text, found)})
-    steps.append(steps[-1] | set(ghost))
-    final = steps[-1]
-
-    # Classes under the final rules (keyword + defined terms), for tiering bills outside the set.
-    classes = [m["classification"] for m in m_defined if m["classification"] != "name_only"]
     title = job.get("title") or bill_text.title(root) or ""
-    title_has_ai = any(True for t in w["ai"] for _ in t.finditer(title))
-    ai_secs = {m["section_index"] for m in m_defined if m["classification"] != "name_only"}
-    final_tier = tier(classes, title_has_ai, len(ai_secs) / max(len(provs), 1), w["demo"]["tiers"]["core_ai_share"])
-
-    first_step = {}
-    for k, st in enumerate(steps):
-        for idx in st:
-            first_step.setdefault(idx, STEPS[k])
-
-    by_section: dict[int, list[dict]] = {}
-    for m in m_defined:
-        by_section.setdefault(m["section_index"], []).append(m)
+    scr = w["rules"].screen(provs, tier_hint=job.get("tier"), title=title)
+    sections, excluded_heading, steps, final = scr.sections, scr.excluded_heading, scr.steps, scr.final
+    ghost_review = [{"bill": job["bill"], "package_id": pid, "section": sections[k].label, "section_index": k,
+                     "heading": sections[k].heading, **found, "snippet": _ghost_snippet(sections[k].text, found)}
+                    for k, found in scr.ghost_review]
+    by_section = scr.by_section()
 
     units = []
-    for idx, s in enumerate(sections):
-        if idx not in final:
-            continue
-        ms = [m for m in by_section.get(idx, []) if m["classification"] != "name_only"]
-        used = defs.terms_used(s.text, defined)
-        g = ghost.get(idx)
+    for idx in sorted(final):
+        s = sections[idx]
         units.append({
             "unit_id": hashlib.sha1(f"{pid}|{idx}|{s.label}".encode()).hexdigest()[:12],
-            "bill": job["bill"], "package_id": pid, "section": s.label, "section_index": idx,
-            "heading": s.heading, "rule": first_step[idx], "chars": len(s.text),
-            "text_sha256": hashlib.sha256(s.text.encode()).hexdigest(),
-            "mention_classes": dict(Counter(m["classification"] for m in ms)),
-            "directions": dict(Counter(m["direction"] for m in ms if m["classification"] == "operative")),
-            "ai_terms": sorted({t for m in ms for t in m["matched_terms"]}),
-            # Ghost units have no AI term; their matched wording stands in so trimming centers on it.
-            "ai_spans": [[a, b, t] for m in ms for a, b, t in m["spans"]] if not g else
-                        [[*ref["span"], f"ghost:{ref['function']}"] for ref in g["references"]],
-            "defined_terms_used": [{"term": d.name, "defined_in": d.provision, "ai_defined": d.ai_defined}
-                                   for d in used],
-            **({"ghost_ai": g} if g else {}),
-            "text": s.text,
+            "bill": job["bill"], "package_id": pid, **scr.unit_fields(idx),
         })
 
     excluded = []
@@ -227,11 +127,11 @@ def process_bill(job: dict) -> dict:
                              "reason": "table_of_contents", "classes": {}, "ai_terms": [], "snippet": ""})
 
     return {
-        "bill": job["bill"], "package_id": pid, "in_set": job.get("in_set", False), "final_tier": final_tier,
+        "bill": job["bill"], "package_id": pid, "in_set": job.get("in_set", False), "final_tier": scr.final_tier,
         "step_counts": [len(st) for st in steps],
         "units": units, "excluded": excluded, "ghost_review": ghost_review,
         "defined_terms": [{"bill": job["bill"], "package_id": pid, "term": d.name, "defined_in": d.provision,
-                           "ai_defined": d.ai_defined, "ai_terms_in_definition": list(d.ai_terms)} for d in defined],
+                           "ai_defined": d.ai_defined, "ai_terms_in_definition": list(d.ai_terms)} for d in scr.defined],
     }
 
 

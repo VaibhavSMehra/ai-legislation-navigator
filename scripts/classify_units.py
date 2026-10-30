@@ -21,12 +21,10 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import random
 import subprocess
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -39,6 +37,7 @@ from fetch_candidates import utc_now  # noqa: E402
 from navigator.llm import classify as C  # noqa: E402
 from navigator.llm.cache import DiskCache  # noqa: E402
 from navigator.llm.ollama_client import OllamaClient  # noqa: E402
+from navigator.llm.runner import UnitClassifier  # noqa: E402
 from navigator.tagging.legal_effect import Lexicon  # noqa: E402
 
 UNITS = ROOT / "data" / "processed" / "units"
@@ -100,55 +99,14 @@ def main() -> int:
     print(f"Ollama {info['server_version']}: {info['model']} ({info['parameters']}, {info['quantization']}), "
           f"num_ctx {ocfg['num_ctx']}, concurrency {concurrency}")
 
-    clusters = tax["clusters"]
-    cluster_codes = {c["code"] for c in clusters}
-    topics_by_cluster = {c["code"]: [t for t in tax["topics"] if t["cluster"] == c["code"]] for c in clusters}
-    other_by_cluster = {o["cluster"]: o for o in tax["other_codes"]}
     cache = DiskCache(ROOT / "data" / "cache" / "llm")
-    key_base = {"prompt_version": llm["prompt_version"], "taxonomy_version": tax["version"],
-                "provider": llm["provider"], "model": ocfg["model"]}
     definitions = load_definitions()
-
-    # Cross-cutting cluster settings: p3 used a bare cluster code; p4 a dict that narrows the check.
-    cc = ucfg.get("cross_cutting") or ({"cluster": ucfg["cross_cutting_cluster"]} if ucfg.get("cross_cutting_cluster") else {})
-    cross, cross_topics, cross_max = cc.get("cluster"), set(cc.get("topics") or []), cc.get("max_labels")
-    cross_requires = set(cc.get("require_categories") or [])
     lexicon = Lexicon.from_yaml(ROOT / "config" / "legal_effect_lexicon.yaml")
-
-    def has_operative(u: dict) -> bool:
-        """True if the section has operative wording (a duty, prohibition, authority, repeal, amendment)."""
-        return any(m.category in cross_requires for m in lexicon.find(u["text"]))
     units = [json.loads(l) for l in args.units.open(encoding="utf-8")][: args.limit]
     titles = {r["bill"]: r["title"] for r in csv.DictReader((UNITS / "bill_set.csv").open(encoding="utf-8"))}
 
-    stats = {"calls": 0, "cached": 0, "seconds": [], "prompt_tokens": 0, "output_tokens": 0, "warnings": [],
-             "invalid_json_retries": 0}
-    lock = threading.Lock()
-
-    def call(stage: str, key_extra: dict, user: str, schema: dict, max_tokens: int) -> tuple[dict | None, bool]:
-        """Cached schema-constrained call; one retry on invalid JSON. Returns (data, from_cache)."""
-        key = DiskCache.key(stage=stage, **key_extra, **key_base)
-        if not args.no_cache_read and (hit := cache.get(key)) is not None:
-            with lock:
-                stats["cached"] += 1
-            return hit["data"], True
-        for attempt in range(2):
-            r = client.chat_json(C.SYSTEM, user, schema, max_tokens)
-            with lock:
-                stats["calls"] += 1
-                stats["seconds"].append(r.seconds)
-                stats["prompt_tokens"] += r.prompt_tokens
-                stats["output_tokens"] += r.output_tokens
-                stats["warnings"] += r.warnings
-                if r.data is None:
-                    stats["invalid_json_retries"] += 1
-            if r.data is not None:
-                break
-        cache.put(key, {"data": r.data, "raw": r.raw, "at": utc_now(), **key_extra, **key_base, "stage": stage})
-        return r.data, False
-
-    def ctx_for(u: dict) -> dict:
-        text = C.trim_section(u["text"], u["ai_spans"], ucfg["max_section_chars"], ucfg["window_chars"])
+    def context(u: dict) -> dict:
+        """Bill title and definition excerpts (AI-defined terms first, up to max_definition_chars)."""
         defs = sorted(u["defined_terms_used"], key=lambda d: not d["ai_defined"])
         lines, used = [], 0
         for d in defs:
@@ -157,112 +115,16 @@ def main() -> int:
                 line = f"- {d['term']}: {ex}"[: ucfg["max_definition_chars"] - used]
                 lines.append(line)
                 used += len(line)
-        return {"bill_title": titles.get(u["bill"], ""), "label": u["section"], "heading": u["heading"],
-                "definitions": "\n".join(lines), "text": text}
+        return {"bill_title": titles.get(u["bill"], ""), "definitions": "\n".join(lines)}
 
-    def stage1(u: dict, excluded: list[str] | None = None) -> dict:
-        user, schema = C.stage1_prompt(ctx_for(u), clusters, ucfg["max_clusters"], excluded)
-        key = {"text_sha256": u["text_sha256"], **({"excluded": sorted(excluded)} if excluded else {})}
-        data, cached = call("stage1", key, user, schema, ocfg["max_output_tokens"]["stage1"])
-        problems = C.check_stage1(data, cluster_codes, ucfg["max_clusters"])
-        # p2: each cluster comes with a quote. Extra clusters need a verbatim quote to stay; the first
-        # (main) cluster stays either way, so a misquote doesn't drop a qualifying section.
-        chosen, dropped, seen = [], [], set()
-        for k, c in enumerate(C.stage1_clusters(data) if data and data.get("qualifies") else []):
-            if c["code"] in seen or c["code"] not in cluster_codes:
-                continue
-            seen.add(c["code"])
-            ok = C.quote_ok(c.get("quote", ""), u["text"])
-            (chosen if ok or k == 0 else dropped).append({"code": c["code"], "quote": c.get("quote", ""), "quote_ok": ok})
-        return {"unit_id": u["unit_id"], "bill": u["bill"], "package_id": u["package_id"],
-                "section": u["section"], "section_index": u["section_index"],
-                "qualifies": bool(data and data.get("qualifies")) and not problems and bool(chosen),
-                "clusters": [c["code"] for c in chosen][: ucfg["max_clusters"]],
-                "cluster_quotes": chosen, "dropped_clusters": dropped, "excluded": excluded or [],
-                "reason": (data or {}).get("reason", ""), "problems": problems, "cached": cached}
-
-    def stage2(job: tuple[dict, str, str]) -> list[dict]:
-        u, cl, via = job  # via: stage1 | cross_cutting | retry
-        cluster = next(c for c in clusters if c["code"] == cl)
-        if via == "cross_cutting" and cross_topics:
-            # p4: narrowed check, only the procedural cross-cutting topics and no X99 code.
-            topics, other, watch = [t for t in topics_by_cluster[cl] if t["code"] in cross_topics], None, []
-        else:
-            topics, other, watch = topics_by_cluster[cl], other_by_cluster[cl], C.watch_for_cluster(tax["watchlist"], cl)
-        user, schema = C.stage2_prompt(ctx_for(u), cluster, topics, other, watch)
-        key = {"text_sha256": u["text_sha256"], "cluster": cl}
-        if via == "cross_cutting" and cross_topics:
-            key["topics"] = sorted(cross_topics)  # a narrowed call must not share a full-cluster call's cache entry
-        data, _ = call("stage2", key, user, schema, ocfg["max_output_tokens"]["stage2"])
-        base = {"unit_id": u["unit_id"], "bill": u["bill"], "package_id": u["package_id"], "section": u["section"],
-                "section_index": u["section_index"], "cluster": cl, "via": via, "model": ocfg["model"],
-                "prompt_version": llm["prompt_version"], "taxonomy_version": tax["version"], "timestamp": utc_now()}
-        if data is None:
-            return [{**base, "code": "", "status": "review", "problems": ["invalid JSON after retry"]}]
-        if data.get("fits_cluster") is False or not data.get("labels"):
-            # Stage 2 disagrees with stage 1 about this cluster: no label, recorded for review.
-            return [{**base, "code": "", "status": "no_topic",
-                     "problems": ["stage 2 found no topic in this cluster (disagrees with stage 1)"]}]
-        allowed = {t["code"] for t in topics} | ({other["code"]} if other else set())
-        out, quotes_seen = [], set()
-        for lab in C.strip_dupes(data.get("labels") or []):
-            problems = []
-            if lab.get("code") not in allowed:
-                problems.append(f"code {lab.get('code')!r} not in cluster {cl}")
-            if not C.quote_ok(lab.get("evidence_quote", ""), u["text"]):
-                problems.append("evidence quote not found verbatim in section")
-            q = C.normalize(lab.get("evidence_quote", ""))
-            if q in quotes_seen:  # p3: one quote reused for several codes supports only the first
-                problems.append("evidence quote reused for another code")
-            quotes_seen.add(q)
-            if lab.get("confidence") == "low":
-                problems.append("low confidence")
-            out.append({**base, **lab, "watchlist": [w for w in data.get("watchlist") or [] if w != "none"],
-                        "status": "accepted" if not problems else "review", "problems": problems})
-        return out or [{**base, "code": "", "status": "review", "problems": ["no labels returned"]}]
-
+    # The two stages, cross-cutting check, cap and retry live in navigator.llm.runner (shared with
+    # the pipeline worker); cache keys are unchanged.
+    clf = UnitClassifier(llm, tax, client, cache, context=context, cache_read=not args.no_cache_read, lexicon=lexicon)
+    stats = clf.stats
     t0 = time.perf_counter()
-    with GpuMonitor() as gpu, ThreadPoolExecutor(max_workers=concurrency) as pool:
-        s1 = list(pool.map(stage1, units))
-        by_id = {u["unit_id"]: u for u in units}
-        # p3/p4: qualifying units also get a check of the cross-cutting cluster (A). In p4 the check is
-        # narrowed: only sections with operative wording, only the procedural topics, at most N labels.
-        jobs = []
-        for r in s1:
-            if r["qualifies"]:
-                jobs += [(by_id[r["unit_id"]], cl, "stage1") for cl in r["clusters"]]
-                if cross and cross not in r["clusters"] and (not cross_requires or has_operative(by_id[r["unit_id"]])):
-                    jobs.append((by_id[r["unit_id"]], cross, "cross_cutting"))
-        labels = [lab for labs in pool.map(stage2, jobs) for lab in labs]
-        if cross_max is not None:
-            rank = {"high": 0, "medium": 1, "low": 2}
-            by_unit: dict[str, list[dict]] = {}
-            for lab in labels:
-                if lab["via"] == "cross_cutting" and lab["status"] == "accepted":
-                    by_unit.setdefault(lab["unit_id"], []).append(lab)
-            for labs in by_unit.values():
-                for lab in sorted(labs, key=lambda l: rank.get(l.get("confidence"), 3))[cross_max:]:
-                    lab["status"] = "capped"
-                    lab["problems"] = lab["problems"] + [f"cross-cutting cap: at most {cross_max} label(s) per unit"]
-
-        # p3: if stage 2 found no topic in every cluster stage 1 chose, ask stage 1 again without them.
-        retries = []
-        if ucfg.get("stage1_retry"):
-            for r in s1:
-                rows = [l for l in labels if l["unit_id"] == r["unit_id"] and l["via"] == "stage1"]
-                if r["qualifies"] and rows and all(l["status"] == "no_topic" for l in rows):
-                    retries.append((by_id[r["unit_id"]], r["clusters"]))
-        s1_retry = list(pool.map(lambda a: stage1(*a), retries))
-        retry_jobs = [(by_id[r["unit_id"]], cl, "retry") for r in s1_retry if r["qualifies"]
-                      for cl in r["clusters"] if cl != cross]
-        labels += [lab for labs in pool.map(stage2, retry_jobs) for lab in labs]
-        jobs += retry_jobs
-        retry_by_id = {r["unit_id"]: r for r in s1_retry}
-        for r in s1:
-            r["retry"] = retry_by_id.get(r["unit_id"])
-            # Clusters that ended with at least one label: what the graph records as assigned.
-            r["final_clusters"] = sorted({l["cluster"] for l in labels
-                                          if l["unit_id"] == r["unit_id"] and l["status"] not in ("no_topic", "capped")})
+    with GpuMonitor() as gpu:
+        s1, labels, jobs = clf.classify_all(units, concurrency)
+    retries = [None] * clf.last_retries
     wall = time.perf_counter() - t0
     loaded = client.loaded()
 
