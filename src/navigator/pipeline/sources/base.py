@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from abc import ABC, abstractmethod
 from typing import TypedDict
 
@@ -41,6 +42,13 @@ class Change(TypedDict):
 
 def sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def record_hash(rec: dict) -> str:
+    """Hash of everything a record says except when it was retrieved: a status change (new latest
+    action, sponsor) changes it as much as new text does, and re-fetching the same bill doesn't."""
+    body = {**rec, "source": {k: v for k, v in (rec.get("source") or {}).items() if k != "retrieved_at"}}
+    return "sha256:" + sha256(json.dumps(body, sort_keys=True, ensure_ascii=False))
 
 
 def validate_record(rec: dict) -> list[str]:

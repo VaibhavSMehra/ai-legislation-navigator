@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from export_candidates import BILL_TYPES, parse_package_id  # noqa: E402
+from navigator.sources.packages import links  # noqa: E402,F401  (moved; re-exported)
 from fetch_candidates import utc_now  # noqa: E402
 
 DEMO = ROOT / "data" / "processed" / "demo"
@@ -42,16 +43,6 @@ FONT = "Arial"
 def read_csv(path: Path) -> list[dict]:
     lines = path.read_text(encoding="utf-8-sig").splitlines()
     return list(csv.DictReader(l for l in lines if not l.startswith("#")))
-
-
-def links(package_id: str) -> tuple[str, str, str]:
-    congress, btype, number, _ = parse_package_id(package_id)
-    slug = BILL_TYPES[btype][1]
-    return (
-        f"https://www.govinfo.gov/content/pkg/{package_id}/html/{package_id}.htm",
-        f"https://www.govinfo.gov/content/pkg/{package_id}/pdf/{package_id}.pdf",
-        f"https://www.congress.gov/bill/{congress}th-congress/{slug}/{number}",
-    )
 
 
 def build_rows() -> list[dict]:

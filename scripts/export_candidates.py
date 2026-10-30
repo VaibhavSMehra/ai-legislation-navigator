@@ -12,33 +12,15 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# GovInfo bill type code -> Congress.gov URL segment.
-BILL_TYPES = {
-    "hr": ("H.R.", "house-bill"),
-    "s": ("S.", "senate-bill"),
-    "hres": ("H.Res.", "house-resolution"),
-    "sres": ("S.Res.", "senate-resolution"),
-    "hjres": ("H.J.Res.", "house-joint-resolution"),
-    "sjres": ("S.J.Res.", "senate-joint-resolution"),
-    "hconres": ("H.Con.Res.", "house-concurrent-resolution"),
-    "sconres": ("S.Con.Res.", "senate-concurrent-resolution"),
-}
-
-# e.g. BILLS-119hr10210ih -> congress 119, type hr, number 10210, version ih
-# Version codes are letters, occasionally followed by digits and letters (e.g. "eh1s").
-PACKAGE_RE = re.compile(r"^BILLS-(\d+)([a-z]+?)(\d+)([a-z][a-z0-9]*)$")
-
-
-def parse_package_id(pid: str) -> tuple[int, str, int, str]:
-    m = PACKAGE_RE.match(pid)
-    if not m or m.group(2) not in BILL_TYPES:
-        raise ValueError(f"unrecognized package ID: {pid}")
-    return int(m.group(1)), m.group(2), int(m.group(3)), m.group(4)
+sys.path.insert(0, str(ROOT / "src"))
+# Moved to src/navigator/sources/packages.py (the pipeline needs them); re-exported for the scripts.
+from navigator.sources.packages import BILL_TYPES, PACKAGE_RE, parse_package_id  # noqa: E402,F401
 
 
 VERSION_ORDER = ["ih", "is", "rh", "rs", "eh", "es", "enr"]

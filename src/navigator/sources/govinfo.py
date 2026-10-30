@@ -105,6 +105,18 @@ class GovInfoClient:
                 return
             offset_mark = next_mark
 
+    def modified_since(self, collection: str, since: str, **params) -> Iterator[dict]:
+        """Packages in `collection` modified since a UTC timestamp ("2026-10-29T00:00:00Z"), each
+        {packageId, lastModified, docClass, congress, dateIssued, title, packageLink}. Extra
+        params narrow the listing (congress=119, docClass="hr")."""
+        for page in self.paginate_get(f"/collections/{collection}/{since}",
+                                      {"pageSize": MAX_PAGE_SIZE, "offsetMark": "*", **params}):
+            yield from page.get("packages", [])
+
+    def package_content(self, package_id: str, content_type: str = "xml") -> bytes:
+        """A package's content (xml, htm, pdf, mods, ...), kept in memory."""
+        return self.http.get(self._with_key(f"{self.base_url}/packages/{package_id}/{content_type}")).content
+
     def paginate_get(self, path_or_url: str, params: dict | None = None) -> Iterator[dict]:
         """Yield each JSON page from a GET endpoint, following `nextPage` until it is null.
 

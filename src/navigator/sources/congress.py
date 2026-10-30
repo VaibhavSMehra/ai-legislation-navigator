@@ -35,7 +35,7 @@ def load_api_key() -> str:
 
 
 class CongressClient:
-    """Minimal Congress.gov client: paginated bill listing."""
+    """Minimal Congress.gov client: bill listings (all, or updated in a window) and bill details."""
 
     def __init__(self, api_key: str, http: HttpClient | None = None, base_url: str = BASE_URL) -> None:
         self._api_key = api_key
@@ -49,10 +49,25 @@ class CongressClient:
         url = set_query_param(url, "format", "json")
         return self.http.get(set_query_param(url, "api_key", self._api_key)).json()
 
-    def list_bills(self, congress: int, bill_type: str) -> Iterator[dict]:
-        """Yield every bill of `bill_type` in `congress`, following `pagination.next`."""
-        url: str | None = f"{self.base_url}/bill/{congress}/{bill_type}?limit={MAX_LIMIT}"
+    def _paginate(self, url: str | None, key: str) -> Iterator[dict]:
         while url:
             page = self._get(url)
-            yield from page.get("bills", [])
+            yield from page.get(key, [])
             url = (page.get("pagination") or {}).get("next")
+
+    def list_bills(self, congress: int, bill_type: str) -> Iterator[dict]:
+        """Yield every bill of `bill_type` in `congress`, following `pagination.next`."""
+        yield from self._paginate(f"{self.base_url}/bill/{congress}/{bill_type}?limit={MAX_LIMIT}", "bills")
+
+    def updated_bills(self, congress: int, from_dt: str, to_dt: str) -> Iterator[dict]:
+        """Bills of `congress` updated between two UTC timestamps ("2026-10-29T00:00:00Z"), any type."""
+        yield from self._paginate(f"{self.base_url}/bill/{congress}?fromDateTime={from_dt}&toDateTime={to_dt}"
+                                  f"&sort=updateDate+asc&limit={MAX_LIMIT}", "bills")
+
+    def bill(self, congress: int, bill_type: str, number: int) -> dict:
+        """The bill detail record (title, sponsors, latest action, policy area, ...)."""
+        return self._get(f"{self.base_url}/bill/{congress}/{bill_type}/{number}")["bill"]
+
+    def bill_part(self, congress: int, bill_type: str, number: int, part: str, key: str) -> list[dict]:
+        """A paginated sub-resource of a bill: part "text" (key "textVersions"), "committees", ..."""
+        return list(self._paginate(f"{self.base_url}/bill/{congress}/{bill_type}/{number}/{part}?limit={MAX_LIMIT}", key))
