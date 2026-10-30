@@ -44,6 +44,8 @@ config/topic_labels.yaml
 # TORF constant values (unfiled IP; config/torf_constants.example.yaml is the template) and outputs
 config/torf_constants.yaml
 data/torf/
+# Pipeline state (SQLite), run logs, lock file
+data/pipeline/
 # Embedding model weights and indexes (topic index embeds taxonomy definitions)
 data/models/
 data/semantic/
