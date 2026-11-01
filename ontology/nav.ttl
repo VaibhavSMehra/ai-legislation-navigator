@@ -29,6 +29,11 @@ nav:chamber        a owl:DatatypeProperty .
 nav:billType       a owl:DatatypeProperty .
 nav:billNumber     a owl:DatatypeProperty .
 nav:versionCode    a owl:DatatypeProperty .
+nav:versionDate    a owl:DatatypeProperty ; rdfs:domain nav:BillVersion ; rdfs:range xsd:date .
+nav:sectionChange  a owl:DatatypeProperty ; rdfs:domain nav:Provision ;
+    rdfs:comment "new | unchanged | changed since the bill's previous text version (pipeline; for alerts)" .
+nav:previousTextHash a owl:DatatypeProperty ; rdfs:domain nav:Provision ;
+    rdfs:comment "SHA-256 of the section's text in the previous version, when it changed" .
 nav:introducedDate a owl:DatatypeProperty ; rdfs:range xsd:date .
 nav:introducedMonth a owl:DatatypeProperty ; rdfs:comment "YYYY-MM, for trend queries" .
 nav:latestAction   a owl:DatatypeProperty .

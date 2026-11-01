@@ -40,12 +40,15 @@ def bill_links(b: dict) -> dict | None:
     return resolved
 
 
-def reading_records(fixture: Path, bills: list[dict]) -> list[dict]:
-    """Fixture readings with offsets found in the provision text (fails on a missing anchor)."""
+def reading_records(fixture: Path, bills: list[dict], only_loaded: bool = False) -> list[dict]:
+    """Fixture readings with offsets found in the provision text (fails on a missing anchor, and on a
+    provision that isn't loaded unless `only_loaded`, which skips readings of other bills)."""
     texts = {s["id"]: s["text"] for b in bills for s in b["sections"]}
     out = []
     for rec in json.loads(fixture.read_text(encoding="utf-8"))["records"]:
         text = texts.get(rec["provision"])
+        if text is None and only_loaded:
+            continue
         if text is None:
             raise ValueError(f"readings fixture: provision {rec['provision']} isn't loaded")
         readings = []
@@ -93,13 +96,53 @@ def add_links(g: Graph, bills: list[dict], checks: dict[str, dict] | None) -> No
             g.add((bill, NAV.urlChecked, Literal(c["checked"], datatype=XSD.date)))
 
 
+def static_graph(paths: dict) -> Graph:
+    """What every bill shares: the ontology, AAA's codes (local file) and the search vocabulary."""
+    g = Graph()
+    for name in ("nav.ttl", "aaa_codes.ttl", "vocab.ttl"):
+        if (paths["ontology"] / name).exists():
+            g.parse(paths["ontology"] / name, format="turtle")
+    return g
+
+
+class BillContext:
+    """What building one bill's triples needs besides the bill: matchers, the other bills' labels
+    (for companion links), link checks, and the per-provision side files (extractions, summaries,
+    hand-written readings), loaded once."""
+
+    def __init__(self, paths: dict, jurisdictions_cfg: dict, checks: dict[str, dict] | None,
+                 ids_by_label: dict[str, str] | None = None) -> None:
+        self.paths, self.jurisdictions_cfg, self.checks = paths, jurisdictions_cfg, checks
+        self.ids_by_label = ids_by_label or {}
+        self.matcher = Matcher.from_markdown(paths["vocabulary"])
+        self.impact = ImpactMatcher.from_markdown(paths["vocabulary"])
+        ex = paths.get("extractions")
+        self.extractions = json.loads(ex.read_text(encoding="utf-8")) if ex and ex.exists() else []
+        su = paths.get("summaries")
+        self.summaries = json.loads(su.read_text(encoding="utf-8")) if su and su.exists() else []
+
+
+def bill_graph(b: dict, ctx: BillContext) -> Graph:
+    """One bill's triples: the bill, its provisions and their labels, cues and mentions, its
+    extractions (from the record's sections, else the extractions file), rule-based concepts for
+    the rest, its summary, hand-written readings and official links. The static graph is not
+    included. Building every bill this way and adding the static graph gives build()."""
+    g = Graph()
+    kg.add_bill(g, b, ctx.jurisdictions_cfg.get(b["jurisdiction"], {}), ctx.matcher,
+                {**ctx.ids_by_label, b["bill"]: b["id"]}, ctx.impact)
+    own = {s["id"] for s in b["sections"]}
+    from_record = [s["extraction"] for s in b["sections"] if s.get("extraction")]
+    kg.add_extraction_records(g, from_record or [r for r in ctx.extractions if r["provision"] in own])
+    kg.add_rule_based_concepts(g, ctx.matcher)
+    kg.add_summary_records(g, [r for r in ctx.summaries if r["bill"] == b["id"]])
+    kg.add_reading_records(g, reading_records(ctx.paths["readings_fixture"], [b], only_loaded=True), method="hand-written")
+    add_links(g, [b], ctx.checks)
+    return g
+
+
 def build(bills: list[dict], paths: dict, jurisdictions_cfg: dict, checks: dict[str, dict] | None) -> Graph:
-    matcher = Matcher.from_markdown(paths["vocabulary"])
-    g = kg.build(bills, paths["ontology"], jurisdictions_cfg, matcher, extractions=paths["extractions"],
-                 impact=ImpactMatcher.from_markdown(paths["vocabulary"]))
-    kg.add_rule_based_concepts(g, matcher)
-    if paths.get("summaries"):
-        kg.add_bill_summaries(g, paths["summaries"])
-    kg.add_reading_records(g, reading_records(paths["readings_fixture"], bills), method="hand-written")
-    add_links(g, bills, checks)
+    g = static_graph(paths)
+    ctx = BillContext(paths, jurisdictions_cfg, checks, {b["bill"]: b["id"] for b in bills})
+    for b in bills:
+        g += bill_graph(b, ctx)
     return g

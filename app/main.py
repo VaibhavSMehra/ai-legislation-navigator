@@ -11,6 +11,7 @@ CORS allows CORS_ORIGINS (default http://localhost:5173 and http://localhost:808
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import threading
@@ -40,12 +41,53 @@ log = logging.getLogger("app.requests")
 
 _state: service.AppState | None = None
 
+# GRAPH_RELOAD=on: the pipeline bumps data/graph.version after each export; at most once every
+# GRAPH_RELOAD_SECONDS (default 60) a request checks it, and a new version is loaded in a background
+# thread and swapped in when ready, so requests keep using the old graph meanwhile and nothing restarts.
+VERSION_FILE = ROOT / "data" / "graph.version"
+_clock = time.monotonic
+_reload = {"checked": 0.0, "version": None, "thread": None}
+
+
+def _graph_version() -> int | None:
+    try:
+        return int(json.loads(VERSION_FILE.read_text(encoding="utf-8"))["version"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
 
 def state() -> service.AppState:
     global _state
     if _state is None:
+        _reload["version"], _reload["checked"] = _graph_version(), _clock()
         _state = service.load()
+    elif os.environ.get("GRAPH_RELOAD", "").lower() == "on":
+        _maybe_reload()
     return _state
+
+
+def _maybe_reload() -> None:
+    now = _clock()
+    if now - _reload["checked"] < float(os.environ.get("GRAPH_RELOAD_SECONDS", "60")):
+        return
+    _reload["checked"] = now
+    version = _graph_version()
+    busy = _reload["thread"] is not None and _reload["thread"].is_alive()
+    if version is None or version == _reload["version"] or busy:
+        return
+
+    def load() -> None:
+        global _state
+        try:
+            new = service.load()
+        except Exception:  # noqa: BLE001 - keep serving the old graph; try again at the next check
+            log.exception("graph reload to version %s failed; still serving version %s", version, _reload["version"])
+            return
+        _state, _reload["version"] = new, version
+        log.info("graph reloaded: version %s, %d bills", version, len(new.bills))
+
+    _reload["thread"] = threading.Thread(target=load, name="graph-reload", daemon=True)
+    _reload["thread"].start()
 
 
 @asynccontextmanager

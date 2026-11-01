@@ -53,7 +53,8 @@ def add_bill(g: Graph, b: dict, jur_cfg: dict, matcher: Matcher | None, ids_by_l
         g.add((bill, NAV.latestAction, Literal(b["latest_action"]["text"])))
         if b["latest_action"].get("date"):
             g.add((bill, NAV.latestActionDate, Literal(b["latest_action"]["date"], datatype=XSD.date)))
-    g.add((bill, NAV.sourceURL, Literal(b["urls"]["govinfo_html"])))
+    source_url = b["urls"].get("govinfo_html") or b["urls"].get("official") or b["urls"].get("state_link", "")
+    g.add((bill, NAV.sourceURL, Literal(source_url)))
     g.add((bill, NAV.retrievedAt, Literal(b["source"]["retrieved_at"], datatype=XSD.dateTime)))
     g.add((bill, NAV.contentHash, Literal(b["source"]["content_hash"])))
 
@@ -70,6 +71,19 @@ def add_bill(g: Graph, b: dict, jur_cfg: dict, matcher: Matcher | None, ids_by_l
     g.add((version, RDF.type, NAV.BillVersion))
     g.add((version, NAV.versionCode, Literal(b["version"])))
     g.add((version, NAV.sourceURL, Literal(b["source"]["bill_text"])))
+    # Version history (pipeline records): every text version the source lists, oldest first, each
+    # its own BillVersion; the provisions below belong to the latest one (version_id).
+    for v in b.get("versions", []):
+        vn = iri(v["version_id"])
+        g.add((bill, NAV.hasVersion, vn))
+        g.add((vn, RDF.type, NAV.BillVersion))
+        g.add((vn, NAV.versionCode, Literal(v["version"])))
+        if v.get("date"):
+            g.add((vn, NAV.versionDate, Literal(v["date"][:10], datatype=XSD.date)))
+        if v.get("source_url") and vn != version:
+            g.add((vn, NAV.sourceURL, Literal(v["source_url"])))
+        if v.get("content_hash"):
+            g.add((vn, NAV.contentHash, Literal(v["content_hash"])))
     for name in b.get("sponsors", []):
         p = iri(f"person/{b['jurisdiction']}/{_slug(name)}")
         g.add((bill, NAV.sponsoredBy, p))
@@ -98,7 +112,11 @@ def add_bill(g: Graph, b: dict, jur_cfg: dict, matcher: Matcher | None, ids_by_l
         g.add((prov, NAV.heading, Literal(s["heading"])))
         g.add((prov, NAV.text, Literal(text)))
         g.add((prov, NAV.inVersion, version))
-        g.add((prov, NAV.sourceURL, Literal(b["urls"]["govinfo_html"])))
+        g.add((prov, NAV.sourceURL, Literal(source_url)))
+        if s.get("change"):  # pipeline: new | unchanged | changed since the previous version (for alerts)
+            g.add((prov, NAV.sectionChange, Literal(s["change"])))
+            if s.get("previous_sha256"):
+                g.add((prov, NAV.previousTextHash, Literal(s["previous_sha256"])))
         g.add((prov, NAV.sourceSpan, _span(g, prov, s["id"], text, 0, len(text))))
         g.add((prov, NAV.onBoundary, Literal(bool(s["on_boundary"]))))
         for r in s.get("on_boundary_reasons", []):
@@ -163,7 +181,11 @@ def add_extractions(g: Graph, path: Path) -> None:
     """Actors and regulated concepts from slice/extract.py (each with a verified source span)."""
     if not path.exists():
         return
-    for rec in json.loads(path.read_text(encoding="utf-8")):
+    add_extraction_records(g, json.loads(path.read_text(encoding="utf-8")))
+
+
+def add_extraction_records(g: Graph, records: list[dict]) -> None:
+    for rec in records:
         prov = iri(rec["provision"])
         for kind, items in (("actor", rec.get("actors", [])), ("concept", rec.get("concepts", []))):
             for k, it in enumerate(items):
@@ -187,9 +209,13 @@ def add_bill_summaries(g: Graph, path: Path) -> int:
     the graph are skipped. Returns how many bills got a summary."""
     if not path.exists():
         return 0
+    return add_summary_records(g, json.loads(path.read_text(encoding="utf-8")))
+
+
+def add_summary_records(g: Graph, records: list[dict]) -> int:
     known = {str(o) for o in g.objects(None, NAV.nodeId)}
     n = 0
-    for rec in json.loads(path.read_text(encoding="utf-8")):
+    for rec in records:
         sentences = [s for s in rec.get("sentences", []) if s["provisions"] and set(s["provisions"]) <= known]
         if rec["bill"] not in known or not sentences:
             continue

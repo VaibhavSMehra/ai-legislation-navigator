@@ -64,6 +64,9 @@ data/review/
 
 # Web app: the full graph carries AAA code titles (local only); the public .gz copy is committed
 data/graph.ttl
+# Pipeline graph store (holds AAA code titles from the local aaa_codes.ttl) and its export counter
+data/graph.oxigraph/
+data/graph.version
 data/decisions.jsonl
 
 # Chainlit runtime files (uploads, generated translations)
