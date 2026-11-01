@@ -98,6 +98,12 @@ def add_bill(g: Graph, b: dict, jur_cfg: dict, matcher: Matcher | None, ids_by_l
         if comp in ids_by_label:
             g.add((bill, NAV.companionOf, iri(ids_by_label[comp])))
             g.add((iri(ids_by_label[comp]), NAV.companionOf, bill))
+    # Pipeline records name companions by bill ID (labels such as "SB 5" repeat across states).
+    loaded = set(ids_by_label.values())
+    for other in b.get("companion_ids", []):
+        if other in loaded and other != b["id"]:
+            g.add((bill, NAV.companionOf, iri(other)))
+            g.add((iri(other), NAV.companionOf, bill))
 
     bill_text = " ".join(s["text"] for s in b["sections"])
     rows = []

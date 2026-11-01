@@ -204,13 +204,16 @@ def rebuild_semantic_index() -> str:
 def run(sources=("federal",), since: str | None = None, limit: int | None = None, max_llm_minutes: float | None = None,
         dry_run: bool = False, state_path: Path = PIPE / "state.db", store: RecordStore | None = None,
         graph=None, make=make_source, classifier=None, cached_classifier=None, tasks=None, cached_tasks=None,
-        matcher=None, semantic: bool = True, logs: Path = LOGS) -> dict:
+        matcher=None, semantic: bool = True, logs: Path = LOGS, torf_updater=None,
+        concurrency: int | None = None) -> dict:
     """One run. The keyword arguments after dry_run let tests inject fakes; by default everything
     is real: Ollama classifier, record store, pyoxigraph graph."""
     for s in sources:
         if s not in SOURCES:
             raise UnknownSource(f"unknown source {s!r} (sources: {', '.join(SOURCES)})")
     lcfg = yaml.safe_load((ROOT / "config" / "pipeline.yaml").read_text(encoding="utf-8")).get("legiscan", {})
+    if concurrency is None:  # parallel model requests: config/llm.yaml (match OLLAMA_NUM_PARALLEL)
+        concurrency = int(yaml.safe_load((ROOT / "config" / "llm.yaml").read_text(encoding="utf-8"))["ollama"]["concurrency"])
     started, t0 = utc_now(), time.perf_counter()
     store = store or RecordStore()
     tmp_dir = None
@@ -270,13 +273,37 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
             from navigator.slice.llm_tasks import Tasks
             tasks = Tasks()
         w = worker.drain(st, store, clf, tasks=tasks, matcher=matcher, max_minutes=max_llm_minutes,
-                         priority=list(lcfg.get("priority", [])))
+                         priority=list(lcfg.get("priority", [])), concurrency=concurrency)
         summary["worker"] = {k: v for k, v in w.items() if k not in ("failures", "bills")}
         summary["model_calls"] = w["model_calls"]
         summary["failures"] += [{"stage": "classify", **x} for x in w["failures"]]
         for bill_key in w["bills"]:  # bills labeled this run (including sections left from earlier runs)
             if bill_key not in touched and (rec := store.load(bill_key)):
                 touched[bill_key] = rec
+
+        # Enrichment: summaries (model time left in the budget) and TORF for every touched bill.
+        from navigator.pipeline import enrich
+        torf = torf_updater if torf_updater is not None else enrich.TorfUpdater()
+        summary["summaries"], summary["torf_sections"] = 0, 0
+        spent = w.get("minutes", 0.0)
+        t_enrich = time.perf_counter()
+        for bid in list(touched):
+            rec = store.load(bid) or touched[bid]
+            if not rec["sections"]:
+                continue
+            if max_llm_minutes is None or spent + (time.perf_counter() - t_enrich) / 60 < max_llm_minutes:
+                try:
+                    if enrich.summarize(tasks, rec):
+                        summary["summaries"] += 1
+                except Exception as exc:  # noqa: BLE001 - a summary failure must not block the bill
+                    summary["failures"].append({"stage": "summary", "bill": bid, "error": f"{type(exc).__name__}: {exc}"})
+            try:
+                summary["torf_sections"] += torf.update(rec)
+            except Exception as exc:  # noqa: BLE001
+                summary["failures"].append({"stage": "torf", "bill": bid, "error": f"{type(exc).__name__}: {exc}"})
+            store.save(rec)
+            touched[bid] = rec
+        torf.save()
 
         # The graph: one validated upsert per touched bill; a bill with no AI sections leaves it.
         if graph is None:

@@ -33,10 +33,12 @@ USER_AGENT = "AI-Legislation-Navigator/0.1 (Northwestern student project; link c
 def bill_links(b: dict) -> dict | None:
     """{"page", "text"} official URLs: from the record when present, else the resolver."""
     resolved = official_urls(b["jurisdiction"], str(b["session"]), b["bill_type"], b["number"])
-    page = (b.get("urls") or {}).get("congress_gov") or (b.get("urls") or {}).get("official")
+    urls = b.get("urls") or {}
+    page = urls.get("congress_gov") or urls.get("official")
     if page:
         text = resolved["text"] if resolved and resolved["page"] == page else None
-        return {"page": page, "text": text}
+        # State records carry the legislature's link to the text itself (LegiScan's state_link).
+        return {"page": page, "text": text or urls.get("official_text") or None}
     return resolved
 
 
@@ -134,7 +136,7 @@ def bill_graph(b: dict, ctx: BillContext) -> Graph:
     from_record = [s["extraction"] for s in b["sections"] if s.get("extraction")]
     kg.add_extraction_records(g, from_record or [r for r in ctx.extractions if r["provision"] in own])
     kg.add_rule_based_concepts(g, ctx.matcher)
-    kg.add_summary_records(g, [r for r in ctx.summaries if r["bill"] == b["id"]])
+    kg.add_summary_records(g, [b["summary"]] if b.get("summary") else [r for r in ctx.summaries if r["bill"] == b["id"]])
     kg.add_reading_records(g, reading_records(ctx.paths["readings_fixture"], [b], only_loaded=True), method="hand-written")
     add_links(g, [b], ctx.checks)
     return g

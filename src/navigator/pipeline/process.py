@@ -44,11 +44,19 @@ def provisions_of(rec: dict) -> list[Provision]:
 
 
 def unit_of(rec: dict, sec: dict) -> dict:
-    """What the classifier needs about one AI section."""
-    return {"unit_id": sec["unit_id"], "bill": rec["bill"], "package_id": rec.get("package_id") or rec["version_id"],
-            "section": sec["label"], "section_index": sec["section_index"], "heading": sec["heading"],
-            "text": sec["text"], "text_sha256": sec["text_sha256"], "ai_spans": sec["ai_spans"],
-            "defined_terms_used": sec["defined_terms_used"]}
+    """What the classifier needs about one AI section, including its prompt context (bill title,
+    definitions), so classifications running in parallel never share one."""
+    u = {"unit_id": sec["unit_id"], "bill": rec["bill"], "package_id": rec.get("package_id") or rec["version_id"],
+         "section": sec["label"], "section_index": sec["section_index"], "heading": sec["heading"],
+         "text": sec["text"], "text_sha256": sec["text_sha256"], "ai_spans": sec["ai_spans"],
+         "defined_terms_used": sec["defined_terms_used"]}
+    u["_context"] = context_of(rec)(u)
+    return u
+
+
+def unit_context(u: dict) -> dict:
+    """The classifier's `context` callable for pipeline units."""
+    return u["_context"]
 
 
 def context_of(rec: dict):
@@ -147,7 +155,7 @@ class Processor:
         """Label a section from the model cache alone; False if any call it needs isn't cached."""
         if self.classifier is None:
             return False
-        self.classifier.context = context_of(rec)
+        self.classifier.context = unit_context
         try:
             s1, labels = self.classifier.classify(unit_of(rec, sec))
             extraction = None

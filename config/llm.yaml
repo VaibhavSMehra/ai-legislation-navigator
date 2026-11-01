@@ -11,7 +11,7 @@ ollama:
   seed: 0
   think: false            # qwen3 "thinking" adds long hidden output; answers are schema-constrained JSON
   keep_alive: 30m
-  concurrency: 1          # client-side parallel requests; set from the concurrency test
+  concurrency: 2          # client-side parallel requests; matches OLLAMA_NUM_PARALLEL=2 on the server
   timeout_seconds: 300
   ctx_warn_fraction: 0.85 # warn when prompt + max output tokens exceed this share of num_ctx
   max_output_tokens:

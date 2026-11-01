@@ -4,7 +4,8 @@ changes(since)  - GovInfo BILLS packages modified since `since` (a new or revise
                 - Congress.gov bills updated since `since` (actions, sponsors, text)
                 Both are narrowed to one Congress and to BILL_TYPES. A bill seen by both listings
                 is one change; its change_token joins both listings' timestamps.
-fetch(key)      Congress.gov detail, text versions and committees (3 calls), then the latest
+fetch(key)      Congress.gov detail, text versions, committees and related bills (4 calls; an
+                "Identical bill" relation, identified by CRS, makes a companion), then the latest
                 text version's XML from GovInfo (1 call), all in memory through the shared HTTP
                 client. Sections come from the same parser the batch pipeline uses
                 (parse/provisions + tagging/mentions.group_sections), so section IDs match
@@ -47,6 +48,13 @@ def parse_key(key: str) -> tuple[int, str, int]:
     if prefix != ID_PREFIX:
         raise ValueError(f"not a federal bill key: {key}")
     return int(congress), btype, int(number)
+
+
+def identical_bills(related: list[dict], bill_types=BILL_TYPES) -> list[str]:
+    """Companion bill keys: Congress.gov related bills marked "Identical bill" (identified by CRS)."""
+    return sorted({bill_key(r["congress"], str(r["type"]).lower(), r["number"]) for r in related
+                   if any(d.get("type") == "Identical bill" for d in r.get("relationshipDetails") or [])
+                   and str(r["type"]).lower() in bill_types})
 
 
 def _iso(ts: str) -> str:
@@ -113,6 +121,8 @@ class FederalSource(Source):
             raise LookupError(f"{key}: no text version published yet")
         latest = versions[-1]
         committees = self.congress.bill_part(congress, btype, number, "committees", "committees")
+        related = self.congress.bill_part(congress, btype, number, "relatedbills", "relatedBills")
+        companion_ids = identical_bills(related, self.bill_types)
         xml = self.govinfo.package_content(latest["package_id"], "xml")
         retrieved = utc_now()
         content_hash = "sha256:" + sha256_bytes(xml)
@@ -139,7 +149,8 @@ class FederalSource(Source):
             "sponsors": [s.get("fullName", "") for s in sponsors],
             "cosponsor_count": int((bill.get("cosponsors") or {}).get("count", 0) or 0),
             "committees": [c.get("name", "") for c in committees],
-            "companions": [],  # found by text comparison downstream, not by the source
+            "companions": [],  # batch records name companions by label; pipeline records by ID:
+            "companion_ids": companion_ids,
             "urls": {"govinfo_html": html, "govinfo_pdf": pdf, "congress_gov": bill.get("legislationUrl") or page,
                      "billstatus": f"https://www.govinfo.gov/bulkdata/BILLSTATUS/{congress}/{btype}/BILLSTATUS-{congress}{btype}{number}.xml"},
             "source": {"name": "govinfo+congress.gov", "bill_text": f"https://api.govinfo.gov/packages/{latest['package_id']}/xml",

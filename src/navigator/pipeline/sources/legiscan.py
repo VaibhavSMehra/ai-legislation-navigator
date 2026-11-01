@@ -304,6 +304,9 @@ def build_record(client: LegiScanClient, b: dict, bill_key: str, credit: str, li
         "committees": [c.get("name", "") for c in (b.get("referrals") or [])] or
                       ([b["committee"]["name"]] if isinstance(b.get("committee"), dict) and b["committee"].get("name") else []),
         "companions": [],
+        # LegiScan's "Same As" relation (sasts): the same bill in the other chamber, same session.
+        "companion_ids": sorted({_sibling_key(bill_key, x["sast_bill_number"]) for x in b.get("sasts") or []
+                                 if x.get("type") == "Same As" and x.get("sast_bill_number")} - {None}),
         # Official links are built, never requested: the resolver where one exists, else LegiScan's state_link.
         "urls": {"official": official.get("page", "") or b.get("state_link", ""), "official_text": official.get("text", "")
                  or latest.get("state_link", ""), "legiscan": b.get("url", ""), "state_link": b.get("state_link", "")},
@@ -313,6 +316,16 @@ def build_record(client: LegiScanClient, b: dict, bill_key: str, credit: str, li
         "versions": versions,
         "sections": sections,
     }
+
+
+def _sibling_key(bill_key: str, bill_number: str) -> str | None:
+    """The key of another bill in the same state and session ("SB 123" next to us-ca/2025-2026/ab/7)."""
+    try:
+        btype, number = _number(bill_number)
+    except ValueError:
+        return None
+    prefix, session = bill_key.split("/")[:2]
+    return ids.bill_id(prefix, session, btype, number)
 
 
 class LegiScanStates(Source):
