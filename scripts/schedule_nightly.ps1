@@ -7,7 +7,8 @@
       python -m navigator.pipeline run --max-llm-minutes 240
   from the repo, appending the console output to data\pipeline\logs\nightly.log (each run also writes
   its own JSON summary in data\pipeline\logs\). The task runs as you, only while you are signed in
-  (Ollama must be running for classification), starts as soon as possible if 2:00 am was missed, is
+  (Ollama must be running for classification), in a hidden window (closing a visible console would
+  kill the run), starts as soon as possible if 2:00 am was missed, is
   stopped after 6 hours, and never starts a second copy while one is running (the run's lock file
   guards against overlap as well).
 
@@ -40,8 +41,11 @@ $command = "Set-Location -LiteralPath '$repo'; & '$activate'; " +
            "New-Item -ItemType Directory -Force -Path (Split-Path '$log') | Out-Null; " +
            "python -m navigator.pipeline run --max-llm-minutes $MaxLlmMinutes *>> '$log'"
 $action = New-ScheduledTaskAction -Execute "powershell.exe" `
-    -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command `"$command`"" -WorkingDirectory $repo
+    -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"$command`"" -WorkingDirectory $repo
 $trigger = New-ScheduledTaskTrigger -Daily -At $At
+# Local wall-clock time with no UTC offset, so 2:00 am stays 2:00 am across daylight-saving changes
+# (with an offset, the task drifts an hour twice a year).
+$trigger.StartBoundary = (Get-Date $At).ToString("yyyy-MM-dd'T'HH:mm:ss")
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
     -ExecutionTimeLimit (New-TimeSpan -Hours 6)
 
