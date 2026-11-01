@@ -44,12 +44,22 @@ def make_classifier(cache_only: bool = False):
                           lexicon=Lexicon.from_yaml(ROOT / "config" / "legal_effect_lexicon.yaml"))
 
 
+def priority_key(priority: list[str]):
+    """Queue order: the priority states, then federal, then the other states (bill key order within)."""
+    rank = {f"us-{c.lower()}": k for k, c in enumerate(priority)}
+
+    def key(row: dict):
+        prefix = row["bill_key"].split("/", 1)[0]
+        return (rank.get(prefix, len(rank) + (0 if prefix == "us-fed" else 1)), row["bill_key"], row["unit_id"])
+    return key
+
+
 def drain(state: State, store: RecordStore, classifier, tasks=None, matcher=None, max_minutes: float | None = None,
-          clock=time.monotonic) -> dict:
+          clock=time.monotonic, priority: list[str] | None = None) -> dict:
     t0 = clock()
     calls0 = classifier.stats["calls"] + (getattr(tasks, "calls", 0) if tasks else 0)
     out = {"done": 0, "failed": 0, "stale": 0, "stopped_for_time": False, "failures": [], "bills": []}
-    for row in state.pending(max_attempts=MAX_ATTEMPTS):
+    for row in sorted(state.pending(max_attempts=MAX_ATTEMPTS), key=priority_key(priority or [])):
         if max_minutes is not None and (clock() - t0) / 60 >= max_minutes:
             out["stopped_for_time"] = True
             break

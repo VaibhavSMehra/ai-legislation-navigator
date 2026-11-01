@@ -18,7 +18,7 @@ import unicodedata
 LEGAL_EFFECTS = ["requires", "prohibits", "permits", "funds", "studies", "other"]
 CONFIDENCE = ["high", "medium", "low"]
 
-SYSTEM = ("You classify sections of U.S. federal bills against a taxonomy of AI legislation. "
+SYSTEM = ("You classify sections of U.S. federal and state bills against a taxonomy of AI legislation. "
           "Use only the section text given. Answer with JSON that matches the schema.")
 
 QUALIFY_TEST = ("A section qualifies when it creates, changes, restricts, permits, funds, studies, or directs "

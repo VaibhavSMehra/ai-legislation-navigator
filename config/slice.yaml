@@ -8,6 +8,262 @@ jurisdictions:
     label: U.S. federal
     level: federal
     session_label: "{session}th Congress"
+  # State legislatures (LegiScan). Sessions are labeled by years, e.g. 2025-2026.
+  US-AK:
+    id_prefix: us-ak
+    label: Alaska
+    level: state
+    session_label: "{session} session"
+  US-AL:
+    id_prefix: us-al
+    label: Alabama
+    level: state
+    session_label: "{session} session"
+  US-AR:
+    id_prefix: us-ar
+    label: Arkansas
+    level: state
+    session_label: "{session} session"
+  US-AZ:
+    id_prefix: us-az
+    label: Arizona
+    level: state
+    session_label: "{session} session"
+  US-CA:
+    id_prefix: us-ca
+    label: California
+    level: state
+    session_label: "{session} session"
+  US-CO:
+    id_prefix: us-co
+    label: Colorado
+    level: state
+    session_label: "{session} session"
+  US-CT:
+    id_prefix: us-ct
+    label: Connecticut
+    level: state
+    session_label: "{session} session"
+  US-DC:
+    id_prefix: us-dc
+    label: District of Columbia
+    level: state
+    session_label: "{session} session"
+  US-DE:
+    id_prefix: us-de
+    label: Delaware
+    level: state
+    session_label: "{session} session"
+  US-FL:
+    id_prefix: us-fl
+    label: Florida
+    level: state
+    session_label: "{session} session"
+  US-GA:
+    id_prefix: us-ga
+    label: Georgia
+    level: state
+    session_label: "{session} session"
+  US-HI:
+    id_prefix: us-hi
+    label: Hawaii
+    level: state
+    session_label: "{session} session"
+  US-IA:
+    id_prefix: us-ia
+    label: Iowa
+    level: state
+    session_label: "{session} session"
+  US-ID:
+    id_prefix: us-id
+    label: Idaho
+    level: state
+    session_label: "{session} session"
+  US-IL:
+    id_prefix: us-il
+    label: Illinois
+    level: state
+    session_label: "{session} session"
+  US-IN:
+    id_prefix: us-in
+    label: Indiana
+    level: state
+    session_label: "{session} session"
+  US-KS:
+    id_prefix: us-ks
+    label: Kansas
+    level: state
+    session_label: "{session} session"
+  US-KY:
+    id_prefix: us-ky
+    label: Kentucky
+    level: state
+    session_label: "{session} session"
+  US-LA:
+    id_prefix: us-la
+    label: Louisiana
+    level: state
+    session_label: "{session} session"
+  US-MA:
+    id_prefix: us-ma
+    label: Massachusetts
+    level: state
+    session_label: "{session} session"
+  US-MD:
+    id_prefix: us-md
+    label: Maryland
+    level: state
+    session_label: "{session} session"
+  US-ME:
+    id_prefix: us-me
+    label: Maine
+    level: state
+    session_label: "{session} session"
+  US-MI:
+    id_prefix: us-mi
+    label: Michigan
+    level: state
+    session_label: "{session} session"
+  US-MN:
+    id_prefix: us-mn
+    label: Minnesota
+    level: state
+    session_label: "{session} session"
+  US-MO:
+    id_prefix: us-mo
+    label: Missouri
+    level: state
+    session_label: "{session} session"
+  US-MS:
+    id_prefix: us-ms
+    label: Mississippi
+    level: state
+    session_label: "{session} session"
+  US-MT:
+    id_prefix: us-mt
+    label: Montana
+    level: state
+    session_label: "{session} session"
+  US-NC:
+    id_prefix: us-nc
+    label: North Carolina
+    level: state
+    session_label: "{session} session"
+  US-ND:
+    id_prefix: us-nd
+    label: North Dakota
+    level: state
+    session_label: "{session} session"
+  US-NE:
+    id_prefix: us-ne
+    label: Nebraska
+    level: state
+    session_label: "{session} session"
+  US-NH:
+    id_prefix: us-nh
+    label: New Hampshire
+    level: state
+    session_label: "{session} session"
+  US-NJ:
+    id_prefix: us-nj
+    label: New Jersey
+    level: state
+    session_label: "{session} session"
+  US-NM:
+    id_prefix: us-nm
+    label: New Mexico
+    level: state
+    session_label: "{session} session"
+  US-NV:
+    id_prefix: us-nv
+    label: Nevada
+    level: state
+    session_label: "{session} session"
+  US-NY:
+    id_prefix: us-ny
+    label: New York
+    level: state
+    session_label: "{session} session"
+  US-OH:
+    id_prefix: us-oh
+    label: Ohio
+    level: state
+    session_label: "{session} session"
+  US-OK:
+    id_prefix: us-ok
+    label: Oklahoma
+    level: state
+    session_label: "{session} session"
+  US-OR:
+    id_prefix: us-or
+    label: Oregon
+    level: state
+    session_label: "{session} session"
+  US-PA:
+    id_prefix: us-pa
+    label: Pennsylvania
+    level: state
+    session_label: "{session} session"
+  US-RI:
+    id_prefix: us-ri
+    label: Rhode Island
+    level: state
+    session_label: "{session} session"
+  US-SC:
+    id_prefix: us-sc
+    label: South Carolina
+    level: state
+    session_label: "{session} session"
+  US-SD:
+    id_prefix: us-sd
+    label: South Dakota
+    level: state
+    session_label: "{session} session"
+  US-TN:
+    id_prefix: us-tn
+    label: Tennessee
+    level: state
+    session_label: "{session} session"
+  US-TX:
+    id_prefix: us-tx
+    label: Texas
+    level: state
+    session_label: "{session} session"
+  US-UT:
+    id_prefix: us-ut
+    label: Utah
+    level: state
+    session_label: "{session} session"
+  US-VA:
+    id_prefix: us-va
+    label: Virginia
+    level: state
+    session_label: "{session} session"
+  US-VT:
+    id_prefix: us-vt
+    label: Vermont
+    level: state
+    session_label: "{session} session"
+  US-WA:
+    id_prefix: us-wa
+    label: Washington
+    level: state
+    session_label: "{session} session"
+  US-WI:
+    id_prefix: us-wi
+    label: Wisconsin
+    level: state
+    session_label: "{session} session"
+  US-WV:
+    id_prefix: us-wv
+    label: West Virginia
+    level: state
+    session_label: "{session} session"
+  US-WY:
+    id_prefix: us-wy
+    label: Wyoming
+    level: state
+    session_label: "{session} session"
 
 # Step 0a: AI bills that address arbitration or dispute resolution, from
 # scripts/slice_prep.py find-arbitration (reviewed by hand). Always exported.

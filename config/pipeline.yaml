@@ -13,5 +13,12 @@ legiscan:
   # bare "AI" (full-text search can't tell it apart from "ai" in other words). Grouped with OR.
   terms_per_query: 8
   skip_terms: [AI]
+  # States ingested: ALL (the 50 states and DC) or a list of postal codes.
+  states: ALL
+  # Classified first (the queue drains in this order: these states, then federal, then the rest).
+  priority: [CA, NY, IL, TX, CO]
+  # Section labels never classified in state bills: the part before SECTION 1 (title, Legislative
+  # Counsel's Digest or synopsis) summarizes the bill rather than being law.
+  exclude_sections: [Preamble]
   credit: "Data from LegiScan (legiscan.com), licensed under CC BY 4.0"
   license: CC BY 4.0

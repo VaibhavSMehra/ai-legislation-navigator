@@ -91,8 +91,9 @@ class Processor:
     raise CacheMiss, never reaching the model here."""
 
     def __init__(self, state: State, store: RecordStore, rules: UnitRules | None = None, classifier=None,
-                 tasks=None, matcher=None) -> None:
+                 tasks=None, matcher=None, exclude_state_sections: tuple[str, ...] = ("Preamble",)) -> None:
         self.state, self.store = state, store
+        self.exclude_state_sections = set(exclude_state_sections)
         self.rules = rules or UnitRules()
         self.classifier, self.tasks, self.matcher = classifier, tasks, matcher
 
@@ -104,8 +105,11 @@ class Processor:
         out.new_version = bool(prev) and prev.get("version_id") != rec["version_id"]
         by_index = {s["section_index"]: s for s in rec["sections"]}
         sections = []
+        state_bill = rec["jurisdiction"] != "US-federal"
         for idx in sorted(scr.final):
             src_sec = by_index[idx]
+            if state_bill and src_sec["label"] in self.exclude_state_sections:
+                continue  # e.g. a state bill's title and digest: a summary of the bill, not law
             u = {"unit_id": src_sec["id"], "bill": rec["bill"], "package_id": rec.get("package_id") or rec["version_id"],
                  **scr.unit_fields(idx)}
             before = prev_secs.get(src_sec["id"])

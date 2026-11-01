@@ -15,8 +15,8 @@
   7. summary       data/pipeline/logs/run-<id>.json and the runs table in state.db
 
 --dry-run lists, fetches and screens, and reports what would be queued; it writes nothing (no
-state, records, queue, graph or cursor changes). Sources: federal. LegiScan is connected but no
-state is ingested yet, so --sources legiscan is refused.
+state, records, queue, graph or cursor changes). Sources: federal (GovInfo + Congress.gov) and
+legiscan (every state in config/pipeline.yaml; the first run loads them from bulk datasets).
 """
 
 from __future__ import annotations
@@ -47,10 +47,14 @@ PIPE = ROOT / "data" / "pipeline"
 LOCK = PIPE / "run.lock"
 LOGS = PIPE / "logs"
 LOCK_STALE_HOURS = 12
-SOURCES = ("federal",)
+SOURCES = ("federal", "legiscan")
 
 
 class Locked(RuntimeError):
+    pass
+
+
+class UnknownSource(ValueError):
     pass
 
 
@@ -154,14 +158,20 @@ class CountingSession(requests.Session):
         return super().request(*a, **k)
 
 
-def make_source(name: str, session: requests.Session):
+def make_source(name: str, session: requests.Session, state: State | None = None):
     from navigator.sources import congress, govinfo
     from navigator.sources.http import HttpClient
-    if name != "federal":
-        raise ValueError(f"source {name!r} is not ingested yet (only: {', '.join(SOURCES)})")
-    from navigator.pipeline.sources.federal import FederalSource
-    cfg = yaml.safe_load((ROOT / "config" / "pipeline.yaml").read_text(encoding="utf-8"))["federal"]
+    cfg_all = yaml.safe_load((ROOT / "config" / "pipeline.yaml").read_text(encoding="utf-8"))
     http = HttpClient(delay=1.0, max_retries=3, session=session)
+    if name == "legiscan":
+        from navigator.pipeline.sources import legiscan as L
+        states = cfg_all["legiscan"].get("states", "ALL")
+        states = L.ALL_STATES if states == "ALL" else [s.upper() for s in states]
+        return L.LegiScanStates(L.LegiScanClient(L.load_api_key(), state, http), states)
+    if name != "federal":
+        raise UnknownSource(f"unknown source {name!r} (sources: {', '.join(SOURCES)})")
+    from navigator.pipeline.sources.federal import FederalSource
+    cfg = cfg_all["federal"]
     return FederalSource(govinfo.GovInfoClient(govinfo.load_api_key(), http),
                          congress.CongressClient(congress.load_api_key(), http),
                          congress_number=int(cfg["congress"]), bill_types=tuple(cfg["bill_types"]))
@@ -191,7 +201,7 @@ def rebuild_semantic_index() -> str:
     return "ok" if r.returncode == 0 else f"failed (exit {r.returncode}): {r.stderr.strip()[-300:]}"
 
 
-def run(sources=SOURCES, since: str | None = None, limit: int | None = None, max_llm_minutes: float | None = None,
+def run(sources=("federal",), since: str | None = None, limit: int | None = None, max_llm_minutes: float | None = None,
         dry_run: bool = False, state_path: Path = PIPE / "state.db", store: RecordStore | None = None,
         graph=None, make=make_source, classifier=None, cached_classifier=None, tasks=None, cached_tasks=None,
         matcher=None, semantic: bool = True, logs: Path = LOGS) -> dict:
@@ -199,12 +209,13 @@ def run(sources=SOURCES, since: str | None = None, limit: int | None = None, max
     is real: Ollama classifier, record store, pyoxigraph graph."""
     for s in sources:
         if s not in SOURCES:
-            raise ValueError(f"source {s!r} is not ingested yet (only: {', '.join(SOURCES)}); "
-                             "LegiScan is connected but no state is ingested")
+            raise UnknownSource(f"unknown source {s!r} (sources: {', '.join(SOURCES)})")
+    lcfg = yaml.safe_load((ROOT / "config" / "pipeline.yaml").read_text(encoding="utf-8")).get("legiscan", {})
     started, t0 = utc_now(), time.perf_counter()
     store = store or RecordStore()
     tmp_dir = None
-    if dry_run:  # work on a copy of the state, so nothing real changes
+    real_state_path = Path(state_path)
+    if dry_run:  # work on a copy of the state, so nothing real changes (API query counts excepted)
         tmp_dir = Path(tempfile.mkdtemp(prefix="pipeline-dry-"))
         if Path(state_path).exists():
             shutil.copy(state_path, tmp_dir / "state.db")
@@ -224,13 +235,14 @@ def run(sources=SOURCES, since: str | None = None, limit: int | None = None, max
             from navigator.slice.llm_tasks import Tasks
             cached_tasks = Tasks()
             cached_tasks.cache_only = True
-        proc = Processor(st, store, classifier=cached_classifier, tasks=cached_tasks, matcher=matcher)
+        proc = Processor(st, store, classifier=cached_classifier, tasks=cached_tasks, matcher=matcher,
+                         exclude_state_sections=tuple(lcfg.get("exclude_sections", ["Preamble"])))
         touched: dict[str, dict] = {}  # bill id -> processed record
         seen: list[tuple[str, ingest.Fetched]] = []
         collections: dict[str, ingest.Collection] = {}
         for name in sources:
             session = CountingSession()
-            src = make(name, session)
+            src = make(name, session) if make is not make_source else make_source(name, session, st)
             c = ingest.collect(src, st, since=since, limit=limit)
             s = c.summary()
             queued = from_cache = ai_bills = 0
@@ -257,7 +269,8 @@ def run(sources=SOURCES, since: str | None = None, limit: int | None = None, max
         if tasks is None:
             from navigator.slice.llm_tasks import Tasks
             tasks = Tasks()
-        w = worker.drain(st, store, clf, tasks=tasks, matcher=matcher, max_minutes=max_llm_minutes)
+        w = worker.drain(st, store, clf, tasks=tasks, matcher=matcher, max_minutes=max_llm_minutes,
+                         priority=list(lcfg.get("priority", [])))
         summary["worker"] = {k: v for k, v in w.items() if k not in ("failures", "bills")}
         summary["model_calls"] = w["model_calls"]
         summary["failures"] += [{"stage": "classify", **x} for x in w["failures"]]
@@ -297,8 +310,14 @@ def run(sources=SOURCES, since: str | None = None, limit: int | None = None, max
                 summary["semantic_index"] = rebuild_semantic_index()
         return _finish(summary, st, run_id, t0, logs, dry_run)
     finally:
+        used = st.db.execute("SELECT source, month, queries FROM api_usage").fetchall() if dry_run else []
         st.close()
-        if tmp_dir:
+        if tmp_dir and used:  # only when the dry run made counted queries
+            with State(real_state_path) as real:
+                for source, month, n in used:
+                    extra = n - real.queries(source, month)
+                    if extra > 0:
+                        real.count_queries(source, extra, month)
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
@@ -323,7 +342,7 @@ def main(argv=None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
     r = sub.add_parser("run", help="one pipeline run")
-    r.add_argument("--sources", default="federal", help="comma-separated (default federal)")
+    r.add_argument("--sources", default="federal", help="comma-separated: federal, legiscan (default federal; the nightly job adds legiscan once states are switched on)")
     r.add_argument("--since", help="UTC ISO timestamp; default: each source's cursor (first run: the last day)")
     r.add_argument("--limit", type=int, help="fetch at most N changed bills per source")
     r.add_argument("--max-llm-minutes", type=float, help="stop classifying after M minutes; the rest waits")
@@ -340,7 +359,7 @@ def main(argv=None) -> int:
     except Locked as exc:
         print(f"Not started: {exc}")
         return 2
-    except ValueError as exc:
+    except UnknownSource as exc:
         print(f"Not started: {exc}")
         return 2
     print(f"{'DRY RUN: ' if s['dry_run'] else ''}{s['changes_seen']} changes seen, {s['skipped']} skipped (already seen), "

@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 
-from navigator.pipeline.sources.base import Source, record_hash, validate_record
+from navigator.pipeline.sources.base import OutOfScope, Source, record_hash, validate_record
 from navigator.pipeline.state import State, utc_now
 
 log = logging.getLogger(__name__)
@@ -44,13 +44,15 @@ class Collection:
     fetched: int = 0
     unchanged_content: int = 0  # fetched, record hash matched
     deferred: int = 0           # not reached because of --limit
+    out_of_scope: int = 0       # a search hit outside the source's scope (e.g. another state): skipped from now on
     failures: list[dict] = field(default_factory=list)
     changed: list[Fetched] = field(default_factory=list)
 
     def summary(self) -> dict:
         return {"source": self.source, "since": self.since, "changes_seen": self.changes_seen,
                 "skipped": self.skipped, "fetched": self.fetched, "unchanged_content": self.unchanged_content,
-                "changed": len(self.changed), "deferred": self.deferred, "failures": self.failures}
+                "changed": len(self.changed), "deferred": self.deferred, "out_of_scope": self.out_of_scope,
+                "failures": self.failures}
 
 
 def collect(source: Source, state: State, since: str | None = None, limit: int | None = None) -> Collection:
@@ -69,6 +71,10 @@ def collect(source: Source, state: State, since: str | None = None, limit: int |
             continue
         try:
             rec = source.fetch(key)
+        except OutOfScope:
+            out.out_of_scope += 1
+            state.record_bill(key, source.name, token, None)  # remembered, so the next run skips it at once
+            continue
         except Exception as exc:  # noqa: BLE001 - one bad bill must not stop the run
             log.warning("%s: fetch failed: %s", key, exc)
             out.failures.append({"bill_key": key, "stage": "fetch", "error": f"{type(exc).__name__}: {exc}"})

@@ -7,6 +7,8 @@
              classifier. Re-enqueueing the same text is a no-op; new text resets it to pending
   runs       one row per run: started, finished, summary (JSON)
   api_usage  (source, month) -> queries: counted per call, so a monthly budget can be enforced
+  source_ids (source, external_id) -> bill_key: a source's own bill ID (LegiScan bill_id) mapped to
+             ours, so a nightly search result is recognized without a query
 
 All timestamps are UTC ISO 8601 strings. Every write commits immediately, so a run that is
 stopped half way leaves a consistent state and the next run resumes from it.
@@ -47,6 +49,12 @@ CREATE TABLE IF NOT EXISTS runs (
     started  TEXT NOT NULL,
     finished TEXT,
     summary  TEXT
+);
+CREATE TABLE IF NOT EXISTS source_ids (
+    source      TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    bill_key    TEXT NOT NULL,
+    PRIMARY KEY (source, external_id)
 );
 CREATE TABLE IF NOT EXISTS api_usage (
     source  TEXT NOT NULL,
@@ -174,6 +182,23 @@ class State:
         out = dict(row)
         out["summary"] = json.loads(out["summary"]) if out["summary"] else None
         return out
+
+    # Source IDs -----------------------------------------------------------------------------
+
+    def map_id(self, source: str, external_id, bill_key: str) -> None:
+        self._write("INSERT INTO source_ids (source, external_id, bill_key) VALUES (?, ?, ?) "
+                    "ON CONFLICT(source, external_id) DO UPDATE SET bill_key = excluded.bill_key",
+                    (source, str(external_id), bill_key))
+
+    def key_for(self, source: str, external_id) -> str | None:
+        row = self.db.execute("SELECT bill_key FROM source_ids WHERE source = ? AND external_id = ?",
+                              (source, str(external_id))).fetchone()
+        return row["bill_key"] if row else None
+
+    def id_for(self, source: str, bill_key: str) -> str | None:
+        row = self.db.execute("SELECT external_id FROM source_ids WHERE source = ? AND bill_key = ?",
+                              (source, bill_key)).fetchone()
+        return row["external_id"] if row else None
 
     # API usage ------------------------------------------------------------------------------
 

@@ -136,9 +136,9 @@ def test_dry_run_writes_nothing(env):
     assert not env["state_path"].exists() and not env["store"].all() and not env["logs"].exists()
 
 
-def test_legiscan_is_refused_until_states_are_ingested(env):
-    with pytest.raises(ValueError, match="not ingested yet"):
-        R.run(sources=("legiscan",), **env)
+def test_an_unknown_source_is_refused(env):
+    with pytest.raises(R.UnknownSource, match="unknown source"):
+        R.run(sources=("texas-direct",), **env)
 
 
 def test_the_lock_stops_an_overlapping_run(tmp_path):

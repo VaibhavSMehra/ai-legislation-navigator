@@ -78,6 +78,11 @@ def validate_record(rec: dict) -> list[str]:
     return problems
 
 
+class OutOfScope(LookupError):
+    """fetch() found the bill is outside what this source ingests (another state, the U.S.
+    Congress for a state source). The run records it as seen and skips it from then on."""
+
+
 class Source(ABC):
     """A legislation source the pipeline can ask what changed and fetch bills from."""
 
