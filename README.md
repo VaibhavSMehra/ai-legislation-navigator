@@ -161,7 +161,8 @@ python -m navigator.pipeline run [--sources federal] [--since 2026-10-31T00:00:0
 - `--dry-run` fetches and screens and reports what would be queued, and writes nothing.
 - Each run writes a summary (changes seen, fetched, skipped, sections queued, model calls, bills
   updated, failures, API queries) to `data/pipeline/logs/run-<id>-<time>.json` and the `runs`
-  table of `data/pipeline/state.db`. A lock file (`data/pipeline/run.lock`) stops overlapping runs.
+  table of `data/pipeline/state.db`. A lock file (`data/pipeline/run.lock`, holding the run's process
+  ID) stops overlapping runs; if that process is gone (a crashed run), the next run takes the lock over.
 - After an export it rebuilds the semantic index (`--no-semantic` to skip).
 
 Start the app with `GRAPH_RELOAD=on` to have it reload when `data/graph.version` changes (checked at

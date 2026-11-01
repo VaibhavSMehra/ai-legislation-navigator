@@ -141,15 +141,40 @@ def test_legiscan_is_refused_until_states_are_ingested(env):
         R.run(sources=("legiscan",), **env)
 
 
-def test_the_lock_stops_an_overlapping_run_and_a_stale_one_is_taken_over(tmp_path):
+def test_the_lock_stops_an_overlapping_run(tmp_path):
     lock = tmp_path / "run.lock"
     with R.RunLock(lock):
-        with pytest.raises(R.Locked):
+        assert json.loads(lock.read_text())["pid"] == os.getpid()
+        with pytest.raises(R.Locked, match=f"process {os.getpid()}"):
             with R.RunLock(lock):
                 pass
     assert not lock.exists()
-    lock.write_text("{}")
+
+
+def test_a_crashed_runs_lock_is_taken_over_at_once(tmp_path):
+    import subprocess
+    import sys
+    done = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True)
+    dead = int(done.stdout)  # that process has exited
+    assert R.process_alive(dead) is False and R.process_alive(os.getpid()) is True
+    lock = tmp_path / "run.lock"
+    lock.write_text(json.dumps({"pid": dead, "started": "2026-11-01T02:00:00Z"}))
+    with R.RunLock(lock) as held:  # fresh, but its process is gone: no 12-hour wait
+        assert held.took_over
+
+
+def test_a_live_lock_is_never_taken_over_and_age_decides_only_when_unknown(tmp_path):
+    lock = tmp_path / "run.lock"
     old = time.time() - 13 * 3600
+    lock.write_text(json.dumps({"pid": os.getpid()}))  # alive (this test process), and old
+    os.utime(lock, (old, old))
+    with pytest.raises(R.Locked):
+        with R.RunLock(lock):
+            pass
+    lock.write_text("not json")  # no process ID: age decides
+    with pytest.raises(R.Locked):
+        with R.RunLock(lock):
+            pass
     os.utime(lock, (old, old))
     with R.RunLock(lock) as held:
         assert held.took_over

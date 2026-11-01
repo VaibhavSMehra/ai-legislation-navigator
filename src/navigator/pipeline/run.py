@@ -1,7 +1,8 @@
 """`python -m navigator.pipeline run`: one unattended pipeline run (the nightly job).
 
-  1. lock          data/pipeline/run.lock; a second run exits at once (a lock older than
-                   LOCK_STALE_HOURS is a crashed run and is taken over, with a note)
+  1. lock          data/pipeline/run.lock holds the run's process ID; a second run exits at once.
+                   A lock whose process is gone (a crashed run) is taken over immediately; age
+                   (LOCK_STALE_HOURS) decides only when the process can't be identified
   2. collect       each source: what changed since its cursor; fetch only those bills, in memory
                    (navigator.pipeline.ingest)
   3. screen        unit rules -> AI sections -> queue; labels from the model cache when possible
@@ -53,12 +54,68 @@ class Locked(RuntimeError):
     pass
 
 
+def process_alive(pid: int) -> bool | None:
+    """True if a Python process with this ID is running, False if not, None if it can't be told.
+
+    Windows: OpenProcess + GetExitCodeProcess (os.kill(pid, 0) would terminate the process there),
+    and the executable name must contain "python", so a reused ID of another program doesn't count.
+    Elsewhere: os.kill(pid, 0), which only checks."""
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.restype = wintypes.HANDLE
+        handle = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False if ctypes.get_last_error() == 87 else None  # 87: no such process
+        try:
+            code = wintypes.DWORD()
+            if not k32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return None
+            if code.value != 259:  # STILL_ACTIVE
+                return False
+            buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+            if k32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                return "python" in buf.value.lower()
+            return True
+        finally:
+            k32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return None
+    return True
+
+
 class RunLock:
-    """An exclusive lock file. Exists for the whole run; removed at the end, even on errors."""
+    """An exclusive lock file, holding the run's process ID. Exists for the whole run; removed at the
+    end, even on errors.
+
+    A lock already there belongs to another run unless its process has gone: a dead (or non-Python)
+    process ID means that run crashed, and the lock is taken over at once. A live one is never taken
+    over, however old (a hung run is still a run). Only when the process can't be identified does age
+    decide: older than stale_hours is taken over."""
 
     def __init__(self, path: Path = LOCK, stale_hours: float = LOCK_STALE_HOURS) -> None:
         self.path, self.stale_hours = path, stale_hours
         self.took_over = False
+
+    def _holder(self) -> tuple[int | None, float]:
+        try:
+            pid = int(json.loads(self.path.read_text(encoding="utf-8")).get("pid"))
+        except (OSError, ValueError, TypeError, AttributeError):
+            pid = None
+        try:
+            age_h = (time.time() - self.path.stat().st_mtime) / 3600
+        except OSError:
+            age_h = 0.0
+        return pid, age_h
 
     def __enter__(self) -> "RunLock":
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -66,10 +123,13 @@ class RunLock:
             try:
                 fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             except FileExistsError:
-                age_h = (time.time() - self.path.stat().st_mtime) / 3600
-                if age_h < self.stale_hours:
-                    raise Locked(f"another run holds {self.path.name} (started {age_h:.1f} h ago)") from None
-                log.warning("taking over a stale lock (%.1f h old): the previous run crashed", age_h)
+                pid, age_h = self._holder()
+                alive = process_alive(pid) if pid is not None else None
+                if alive or (alive is None and age_h < self.stale_hours):
+                    who = f"process {pid}" if pid is not None else "an unidentified process"
+                    raise Locked(f"another run ({who}) holds {self.path.name}, started {age_h:.1f} h ago") from None
+                why = f"process {pid} is not running" if alive is False else f"{age_h:.1f} h old"
+                log.warning("taking over the lock (%s): the previous run crashed", why)
                 self.path.unlink(missing_ok=True)
                 self.took_over = True
                 continue
