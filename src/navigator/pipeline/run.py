@@ -1,0 +1,298 @@
+"""`python -m navigator.pipeline run`: one unattended pipeline run (the nightly job).
+
+  1. lock          data/pipeline/run.lock; a second run exits at once (a lock older than
+                   LOCK_STALE_HOURS is a crashed run and is taken over, with a note)
+  2. collect       each source: what changed since its cursor; fetch only those bills, in memory
+                   (navigator.pipeline.ingest)
+  3. screen        unit rules -> AI sections -> queue; labels from the model cache when possible
+                   (navigator.pipeline.process)
+  4. classify      drain the queue with the local model until --max-llm-minutes (worker.py)
+  5. graph         upsert every bill touched this run (validated; one named graph per bill); a bill
+                   that no longer has AI sections is removed; then mark the bills seen
+  6. export        data/graph.ttl, data/graph.public.ttl.gz, data/graph.version (the app reloads
+                   with GRAPH_RELOAD=on), then rebuild the semantic index for the new sections
+  7. summary       data/pipeline/logs/run-<id>.json and the runs table in state.db
+
+--dry-run lists, fetches and screens, and reports what would be queued; it writes nothing (no
+state, records, queue, graph or cursor changes). Sources: federal. LegiScan is connected but no
+state is ingested yet, so --sources legiscan is refused.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import requests
+import yaml
+
+from navigator.pipeline import ingest, worker
+from navigator.pipeline.process import Processor
+from navigator.pipeline.state import State, utc_now
+from navigator.pipeline.store import RecordStore
+
+log = logging.getLogger("navigator.pipeline")
+ROOT = Path(__file__).resolve().parents[3]
+PIPE = ROOT / "data" / "pipeline"
+LOCK = PIPE / "run.lock"
+LOGS = PIPE / "logs"
+LOCK_STALE_HOURS = 12
+SOURCES = ("federal",)
+
+
+class Locked(RuntimeError):
+    pass
+
+
+class RunLock:
+    """An exclusive lock file. Exists for the whole run; removed at the end, even on errors."""
+
+    def __init__(self, path: Path = LOCK, stale_hours: float = LOCK_STALE_HOURS) -> None:
+        self.path, self.stale_hours = path, stale_hours
+        self.took_over = False
+
+    def __enter__(self) -> "RunLock":
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        for _ in range(2):
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                age_h = (time.time() - self.path.stat().st_mtime) / 3600
+                if age_h < self.stale_hours:
+                    raise Locked(f"another run holds {self.path.name} (started {age_h:.1f} h ago)") from None
+                log.warning("taking over a stale lock (%.1f h old): the previous run crashed", age_h)
+                self.path.unlink(missing_ok=True)
+                self.took_over = True
+                continue
+            with os.fdopen(fd, "w") as f:
+                f.write(json.dumps({"pid": os.getpid(), "started": utc_now()}))
+            return self
+        raise Locked("could not take the lock")
+
+    def __exit__(self, *exc) -> None:
+        self.path.unlink(missing_ok=True)
+
+
+class CountingSession(requests.Session):
+    """Counts HTTP requests, for the run summary's API query counts."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.count = 0
+
+    def request(self, *a, **k):
+        self.count += 1
+        return super().request(*a, **k)
+
+
+def make_source(name: str, session: requests.Session):
+    from navigator.sources import congress, govinfo
+    from navigator.sources.http import HttpClient
+    if name != "federal":
+        raise ValueError(f"source {name!r} is not ingested yet (only: {', '.join(SOURCES)})")
+    from navigator.pipeline.sources.federal import FederalSource
+    cfg = yaml.safe_load((ROOT / "config" / "pipeline.yaml").read_text(encoding="utf-8"))["federal"]
+    http = HttpClient(delay=1.0, max_retries=3, session=session)
+    return FederalSource(govinfo.GovInfoClient(govinfo.load_api_key(), http),
+                         congress.CongressClient(congress.load_api_key(), http),
+                         congress_number=int(cfg["congress"]), bill_types=tuple(cfg["bill_types"]))
+
+
+class DryStore(RecordStore):
+    """Reads the real records (to compare versions) and keeps writes in memory."""
+
+    def __init__(self, real: RecordStore) -> None:
+        super().__init__(real.root)
+        self.saved: dict[str, dict] = {}
+
+    def load(self, bill_id):
+        return self.saved.get(bill_id) or super().load(bill_id)
+
+    def save(self, rec):
+        self.saved[rec["id"]] = rec
+
+
+def rebuild_semantic_index() -> str:
+    """Re-embed the sections of the newly exported graph (local model), so semantic search covers
+    new bills after the app reloads. Returns "ok" or why it didn't."""
+    script = ROOT / "scripts" / "build_semantic_index.py"
+    if not script.exists():
+        return "skipped: no build script"
+    r = subprocess.run([sys.executable, str(script)], cwd=ROOT, capture_output=True, text=True, timeout=3600)
+    return "ok" if r.returncode == 0 else f"failed (exit {r.returncode}): {r.stderr.strip()[-300:]}"
+
+
+def run(sources=SOURCES, since: str | None = None, limit: int | None = None, max_llm_minutes: float | None = None,
+        dry_run: bool = False, state_path: Path = PIPE / "state.db", store: RecordStore | None = None,
+        graph=None, make=make_source, classifier=None, cached_classifier=None, tasks=None, cached_tasks=None,
+        matcher=None, semantic: bool = True, logs: Path = LOGS) -> dict:
+    """One run. The keyword arguments after dry_run let tests inject fakes; by default everything
+    is real: Ollama classifier, record store, pyoxigraph graph."""
+    for s in sources:
+        if s not in SOURCES:
+            raise ValueError(f"source {s!r} is not ingested yet (only: {', '.join(SOURCES)}); "
+                             "LegiScan is connected but no state is ingested")
+    started, t0 = utc_now(), time.perf_counter()
+    store = store or RecordStore()
+    tmp_dir = None
+    if dry_run:  # work on a copy of the state, so nothing real changes
+        tmp_dir = Path(tempfile.mkdtemp(prefix="pipeline-dry-"))
+        if Path(state_path).exists():
+            shutil.copy(state_path, tmp_dir / "state.db")
+        state_path, store = tmp_dir / "state.db", DryStore(store)
+    summary = {"started": started, "dry_run": dry_run, "sources": {}, "sections_queued": 0, "from_cache": 0,
+               "model_calls": 0, "bills_updated": 0, "bills_removed": 0, "graph_failures": [], "failures": [],
+               "api_queries": {}, "exported": None, "semantic_index": None}
+    st = State(state_path)
+    run_id = None if dry_run else st.start_run(started)
+    try:
+        if matcher is None:
+            from navigator.slice.matcher import Matcher
+            matcher = Matcher.from_markdown(ROOT / "data" / "vocabulary.md")
+        if cached_classifier is None and not dry_run:
+            cached_classifier = worker.make_classifier(cache_only=True)
+        if cached_tasks is None and not dry_run:
+            from navigator.slice.llm_tasks import Tasks
+            cached_tasks = Tasks()
+            cached_tasks.cache_only = True
+        proc = Processor(st, store, classifier=cached_classifier, tasks=cached_tasks, matcher=matcher)
+        touched: dict[str, dict] = {}  # bill id -> processed record
+        seen: list[tuple[str, ingest.Fetched]] = []
+        collections: dict[str, ingest.Collection] = {}
+        for name in sources:
+            session = CountingSession()
+            src = make(name, session)
+            c = ingest.collect(src, st, since=since, limit=limit)
+            s = c.summary()
+            queued = from_cache = ai_bills = 0
+            for f in c.changed:
+                processed, res = proc.process(f.record)
+                queued, from_cache = queued + res.queued, from_cache + res.from_cache
+                ai_bills += res.ai_sections > 0
+                touched[processed["id"]] = processed
+                seen.append((name, f))
+            s.update(sections_queued=queued, from_cache=from_cache, bills_with_ai_sections=ai_bills)
+            summary["sources"][name] = s
+            summary["sections_queued"] += queued
+            summary["from_cache"] += from_cache
+            summary["failures"] += [{"source": name, **x} for x in c.failures]
+            summary["api_queries"][name] = session.count
+            collections[name] = c  # finished below, once the graph has the bills
+
+        if dry_run:
+            summary["would_queue"] = summary["sections_queued"]
+            return _finish(summary, st, run_id, t0, logs, dry_run)
+
+        # Classify what's pending (this run's sections and any left from earlier runs).
+        clf = classifier or worker.make_classifier()
+        if tasks is None:
+            from navigator.slice.llm_tasks import Tasks
+            tasks = Tasks()
+        w = worker.drain(st, store, clf, tasks=tasks, matcher=matcher, max_minutes=max_llm_minutes)
+        summary["worker"] = {k: v for k, v in w.items() if k not in ("failures", "bills")}
+        summary["model_calls"] = w["model_calls"]
+        summary["failures"] += [{"stage": "classify", **x} for x in w["failures"]]
+        for bill_key in w["bills"]:  # bills labeled this run (including sections left from earlier runs)
+            if bill_key not in touched and (rec := store.load(bill_key)):
+                touched[bill_key] = rec
+
+        # The graph: one validated upsert per touched bill; a bill with no AI sections leaves it.
+        if graph is None:
+            from navigator.pipeline.graph import GraphStore
+            graph = GraphStore()
+        in_graph = set(graph.bill_ids())
+        ok_bills = set()
+        for bid, rec in touched.items():
+            rec = store.load(bid) or rec
+            if not rec["sections"]:
+                if bid in in_graph:
+                    graph.remove_bill(bid)
+                    summary["bills_removed"] += 1
+                ok_bills.add(bid)
+                continue
+            r = graph.upsert_bill(rec)
+            if r.ok:
+                summary["bills_updated"] += 1
+                ok_bills.add(bid)
+            else:
+                summary["graph_failures"].append({"bill": bid, "reason": r.reason})
+        for name, f in seen:  # seen only once the graph has them, so a failed bill is fetched again next run
+            if f.record["id"] in ok_bills:
+                ingest.mark_seen(st, name, f)
+        for name, c in collections.items():
+            # The cursor moves only when every change was handled, the graph included.
+            summary["sources"][name]["cursor_advanced"] = not summary["graph_failures"] and ingest.finish(st, c)
+        if summary["bills_updated"] or summary["bills_removed"]:
+            summary["exported"] = graph.export()
+            if semantic:
+                summary["semantic_index"] = rebuild_semantic_index()
+        return _finish(summary, st, run_id, t0, logs, dry_run)
+    finally:
+        st.close()
+        if tmp_dir:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _finish(summary: dict, st: State, run_id: int | None, t0: float, logs: Path, dry_run: bool) -> dict:
+    summary["finished"] = utc_now()
+    summary["seconds"] = round(time.perf_counter() - t0, 1)
+    summary["changes_seen"] = sum(s["changes_seen"] for s in summary["sources"].values())
+    summary["fetched"] = sum(s["fetched"] for s in summary["sources"].values())
+    summary["skipped"] = sum(s["skipped"] for s in summary["sources"].values())
+    summary["changed"] = sum(s["changed"] for s in summary["sources"].values())
+    if not dry_run:
+        summary["run_id"] = run_id
+        st.finish_run(run_id, summary)
+        logs.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        (logs / f"run-{run_id}-{stamp}.json").write_text(json.dumps(summary, indent=1, default=str) + "\n", encoding="utf-8")
+    return summary
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m navigator.pipeline", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="command", required=True)
+    r = sub.add_parser("run", help="one pipeline run")
+    r.add_argument("--sources", default="federal", help="comma-separated (default federal)")
+    r.add_argument("--since", help="UTC ISO timestamp; default: each source's cursor (first run: the last day)")
+    r.add_argument("--limit", type=int, help="fetch at most N changed bills per source")
+    r.add_argument("--max-llm-minutes", type=float, help="stop classifying after M minutes; the rest waits")
+    r.add_argument("--dry-run", action="store_true", help="list, fetch and screen; write nothing")
+    r.add_argument("--no-semantic", action="store_true", help="don't rebuild the semantic index after export")
+    args = ap.parse_args(argv)
+    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    try:
+        with RunLock():
+            s = run(sources=tuple(x.strip() for x in args.sources.split(",") if x.strip()), since=args.since,
+                    limit=args.limit, max_llm_minutes=args.max_llm_minutes, dry_run=args.dry_run,
+                    semantic=not args.no_semantic)
+    except Locked as exc:
+        print(f"Not started: {exc}")
+        return 2
+    except ValueError as exc:
+        print(f"Not started: {exc}")
+        return 2
+    print(f"{'DRY RUN: ' if s['dry_run'] else ''}{s['changes_seen']} changes seen, {s['skipped']} skipped (already seen), "
+          f"{s['fetched']} fetched, {s['changed']} changed; {s['sections_queued']} sections queued, "
+          f"{s['from_cache']} labeled from cache; {s['model_calls']} model calls; {s['bills_updated']} bills updated, "
+          f"{s['bills_removed']} removed; {len(s['failures']) + len(s['graph_failures'])} failures; "
+          f"API queries {s['api_queries']}; {s['seconds']} s")
+    if s.get("exported"):
+        print(f"exported graph version {s['exported']['version']} ({s['exported']['bills']} bills); "
+              f"semantic index: {s['semantic_index']}")
+    return 1 if (s["failures"] or s["graph_failures"]) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

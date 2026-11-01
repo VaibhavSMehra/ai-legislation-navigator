@@ -49,6 +49,8 @@ data/pipeline/
 # Embedding model weights and indexes (topic index embeds taxonomy definitions)
 data/models/
 data/semantic/
+# Frozen semantic index for the frozen test graph (its topic index embeds taxonomy text)
+tests/fixtures/semantic/
 
 # Local model-call cache
 data/cache/

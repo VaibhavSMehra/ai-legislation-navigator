@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = ROOT / "data" / "graph.public.ttl.gz"
+PUBLIC = ROOT / "tests" / "fixtures" / "graph.public.ttl.gz"
 pytestmark = pytest.mark.skipif(not PUBLIC.exists(), reason="public graph not built")
 SEC2 = "us-fed/119/hr/9715/sec-2"
 

@@ -13,7 +13,7 @@ from navigator.slice import llm_tasks
 from navigator.llm.ollama_client import CallResult, OllamaError
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = ROOT / "data" / "graph.public.ttl.gz"
+PUBLIC = ROOT / "tests" / "fixtures" / "graph.public.ttl.gz"
 needs_graph = pytest.mark.skipif(not PUBLIC.exists(), reason="public graph not built")
 ARB = "Which federal bills address AI in arbitration or dispute resolution?"
 

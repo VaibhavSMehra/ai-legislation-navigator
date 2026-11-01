@@ -17,7 +17,7 @@ from navigator.slice import semantic as S
 from navigator.slice.matcher import Matcher
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = ROOT / "data" / "graph.public.ttl.gz"
+PUBLIC = ROOT / "tests" / "fixtures" / "graph.public.ttl.gz"
 needs_graph = pytest.mark.skipif(not PUBLIC.exists(), reason="public graph not built")
 MATCHER = Matcher.from_markdown(ROOT / "data" / "vocabulary.md")
 BARE = SimpleNamespace(bills=[{"bill": "H.R. 9715"}], matcher=MATCHER)

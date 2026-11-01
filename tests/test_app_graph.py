@@ -13,7 +13,7 @@ from navigator.slice import graph_build, public
 from navigator.slice.ontology import AAA, NAV, iri
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = ROOT / "data" / "graph.public.ttl.gz"
+PUBLIC = ROOT / "tests" / "fixtures" / "graph.public.ttl.gz"
 
 
 def _tiny_taxonomy() -> Graph:
@@ -95,11 +95,11 @@ def test_each_url_is_requested_once(tmp_path):
     assert len(http.calls) == 2
 
 
-@pytest.mark.skipif(not (ROOT / "data" / "graph.public.ttl.gz").exists(), reason="public graph not built")
+@pytest.mark.skipif(not (ROOT / "tests" / "fixtures" / "graph.public.ttl.gz").exists(), reason="public graph not built")
 def test_headline_topic_required_only_with_an_accepted_label():
     """shapes 0.4.0: a bill with no accepted label may lack a headline; one with an accepted label may not."""
     from pyshacl import validate
-    with gzip.open(ROOT / "data" / "graph.public.ttl.gz", "rt", encoding="utf-8") as f:
+    with gzip.open(ROOT / "tests" / "fixtures" / "graph.public.ttl.gz", "rt", encoding="utf-8") as f:
         g = Graph().parse(data=f.read(), format="turtle")
     shapes = Graph().parse(ROOT / "ontology" / "shapes.ttl", format="turtle")
     assert validate(g, shacl_graph=shapes)[0]

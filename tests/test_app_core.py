@@ -13,7 +13,7 @@ from navigator.slice import answer as A
 from navigator.slice.matcher import Matcher
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = ROOT / "data" / "graph.public.ttl.gz"
+PUBLIC = ROOT / "tests" / "fixtures" / "graph.public.ttl.gz"
 needs_graph = pytest.mark.skipif(not PUBLIC.exists(), reason="public graph not built")
 ARB = "Which federal bills address AI in arbitration or dispute resolution?"
 SEC2 = "us-fed/119/hr/9715/sec-2"

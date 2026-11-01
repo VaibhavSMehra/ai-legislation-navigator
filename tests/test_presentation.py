@@ -15,7 +15,7 @@ from navigator.slice import landscape as LS
 from navigator.slice.matcher import Matcher
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = ROOT / "data" / "graph.public.ttl.gz"
+PUBLIC = ROOT / "tests" / "fixtures" / "graph.public.ttl.gz"
 needs_graph = pytest.mark.skipif(not PUBLIC.exists(), reason="public graph not built")
 LOADED = SimpleNamespace(bills=[{"bill": b} for b in ("H.R. 9715", "S. 3193", "H.R. 6266")],
                          matcher=Matcher.from_markdown(ROOT / "data" / "vocabulary.md"))

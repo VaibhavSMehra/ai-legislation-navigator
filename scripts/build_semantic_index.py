@@ -53,6 +53,8 @@ def main() -> int:
     from app import service
     graph = args.graph or service.graph_path()
     emb = S.Embedder()
+    S.INDEX_DIR = S.default_index_dir()  # SEMANTIC_DIR, if set, picks another output directory
+    S.INDEX_DIR.mkdir(parents=True, exist_ok=True)
     meta_path = S.INDEX_DIR / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
 

@@ -1,3 +1,19 @@
+# Installable so `python -m navigator.pipeline run` works from any directory: pip install -e .
+# Dependencies stay in requirements.txt (pinned there), so installing changes no versions.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-legislation-navigator"
+version = "0.5.0"
+description = "Find U.S. bills that substantively address AI, classify their provisions, cite every answer"
+requires-python = ">=3.12"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["navigator*"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]
 testpaths = ["tests"]

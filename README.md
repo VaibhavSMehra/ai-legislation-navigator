@@ -130,6 +130,53 @@ that serves the full graph with taxonomy titles.
 Render's free disk resets on restart, so review decisions are lost then; the Review view says
 so. Free services also sleep when idle, so the first request after a while takes longer.
 
+## Self-updating pipeline
+
+One command asks each source what changed since its last run, fetches only those bills (in memory;
+nothing goes to `data/raw/`), screens them with the unit rules, classifies only the AI sections with
+the local model, validates each bill, updates the graph one bill at a time, and exports a new graph
+that the running app picks up without a restart. Federal (GovInfo + Congress.gov) is the only source
+ingested; the LegiScan connection exists (`python -m navigator.pipeline.sources.legiscan --state CA
+--limit 3` is a dry run) but no state is ingested yet.
+
+**Setup (once).** Keys in `.env`: `GOVINFO_API_KEY` (and `CONGRESS_API_KEY`, or the same key), plus
+`LEGISCAN_API_KEY` for the LegiScan dry run. Ollama running with the model in `config/llm.yaml`.
+```powershell
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+pip install -e .                                   # makes `python -m navigator.pipeline` importable
+python -m navigator.pipeline.graph seed            # load the batch export (data/bills) into data/graph.oxigraph
+python -m navigator.pipeline.graph export          # write data/graph.ttl, graph.public.ttl.gz, graph.version
+```
+
+**The command.**
+```powershell
+python -m navigator.pipeline run [--sources federal] [--since 2026-10-31T00:00:00Z] [--limit N] [--max-llm-minutes M] [--dry-run]
+```
+- Without `--since`, each source starts from where its last complete run started (first run: the
+  last day). A run cut short by `--limit` or a failure doesn't move that cursor, so the next run
+  lists the same window again; bills already done are skipped on their change token.
+- A section whose text hasn't changed keeps its labels (no model call); a changed one is re-queued
+  and flagged. Sections not classified within `--max-llm-minutes` wait for the next run.
+- `--dry-run` fetches and screens and reports what would be queued, and writes nothing.
+- Each run writes a summary (changes seen, fetched, skipped, sections queued, model calls, bills
+  updated, failures, API queries) to `data/pipeline/logs/run-<id>-<time>.json` and the `runs`
+  table of `data/pipeline/state.db`. A lock file (`data/pipeline/run.lock`) stops overlapping runs.
+- After an export it rebuilds the semantic index (`--no-semantic` to skip).
+
+Start the app with `GRAPH_RELOAD=on` to have it reload when `data/graph.version` changes (checked at
+most once a minute; `GRAPH_RELOAD_SECONDS` to change that). Without it the app behaves as before.
+
+**The scheduler.** `scripts\schedule_nightly.ps1` registers a Windows Task Scheduler job that runs
+the command every day at 2:00 am with `--max-llm-minutes 240`, appending output to
+`data\pipeline\logs
+ightly.log`. It runs as you, while you're signed in (Ollama has to be up).
+```powershell
+.\scripts\schedule_nightly.ps1 -Show          # print what would be registered
+.\scripts\schedule_nightly.ps1                # register or update it
+.\scripts\schedule_nightly.ps1 -Unregister    # remove it
+```
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -148,3 +195,6 @@ so. Free services also sleep when idle, so the first request after a while takes
 | `SEMANTIC` | on if `data/semantic/` matches the graph | `off` uses keyword search only |
 | `NO_UI` | unset | `1` serves the JSON API without the Chainlit UI |
 | `HF_HUB_OFFLINE` | unset | `1` never contacts Hugging Face (after the model is downloaded) |
+| `GRAPH_RELOAD` | unset | `on` reloads the graph when `data/graph.version` changes (the pipeline's exports) |
+| `GRAPH_RELOAD_SECONDS` | `60` | How often, at most, the app checks `data/graph.version` |
+| `TORF` | on if TORF results and constants exist | `off` hides tonal readings |

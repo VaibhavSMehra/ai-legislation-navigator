@@ -48,7 +48,7 @@ def drain(state: State, store: RecordStore, classifier, tasks=None, matcher=None
           clock=time.monotonic) -> dict:
     t0 = clock()
     calls0 = classifier.stats["calls"] + (getattr(tasks, "calls", 0) if tasks else 0)
-    out = {"done": 0, "failed": 0, "stale": 0, "stopped_for_time": False, "failures": []}
+    out = {"done": 0, "failed": 0, "stale": 0, "stopped_for_time": False, "failures": [], "bills": []}
     for row in state.pending(max_attempts=MAX_ATTEMPTS):
         if max_minutes is not None and (clock() - t0) / 60 >= max_minutes:
             out["stopped_for_time"] = True
@@ -75,6 +75,8 @@ def drain(state: State, store: RecordStore, classifier, tasks=None, matcher=None
         store.save(rec)
         state.mark(row["unit_id"], "done")
         out["done"] += 1
+        if row["bill_key"] not in out["bills"]:
+            out["bills"].append(row["bill_key"])  # labeled this run: its graph needs an update
     out["model_calls"] = classifier.stats["calls"] + (getattr(tasks, "calls", 0) if tasks else 0) - calls0
     out["minutes"] = round((clock() - t0) / 60, 2)
     out["pending_left"] = len(state.pending(max_attempts=MAX_ATTEMPTS))

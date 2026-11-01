@@ -29,7 +29,7 @@ ANSWER_TIMEOUT_MS = (330 if os.environ.get("E2E_LLM_PROVIDER") == "ollama" else 
 
 playwright = pytest.importorskip("playwright.sync_api")
 REMOTE = os.environ.get("E2E_URL", "").rstrip("/")
-pytestmark = pytest.mark.skipif(not REMOTE and not (ROOT / "data" / "graph.public.ttl.gz").exists(),
+pytestmark = pytest.mark.skipif(not REMOTE and not (ROOT / "tests" / "fixtures" / "graph.public.ttl.gz").exists(),
                                 reason="public graph missing")
 
 
@@ -46,7 +46,7 @@ def base_url(tmp_path_factory):
         return
     port = _free_port()
     env = {k: v for k, v in os.environ.items() if k not in ("NO_UI", "APP_PASSWORD")}
-    env.update(GRAPH_PATH=str(ROOT / "data" / "graph.public.ttl.gz"), TOPIC_LABELS="off", HF_HUB_OFFLINE="1",
+    env.update(GRAPH_PATH=str(ROOT / "tests" / "fixtures" / "graph.public.ttl.gz"), TOPIC_LABELS="off", HF_HUB_OFFLINE="1",
                LLM_PROVIDER=os.environ.get("E2E_LLM_PROVIDER", "none"), TORF=os.environ.get("E2E_TORF", "off"),
                DECISIONS_PATH=str(tmp_path_factory.mktemp("e2e") / "decisions.jsonl"))
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],

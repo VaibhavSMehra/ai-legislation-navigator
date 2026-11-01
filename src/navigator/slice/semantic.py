@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -26,7 +27,12 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 MODEL = "BAAI/bge-small-en-v1.5"  # 33M parameters, 384 dimensions, ~130 MB
 MODELS_DIR = ROOT / "data" / "models"
-INDEX_DIR = ROOT / "data" / "semantic"
+# SEMANTIC_DIR overrides where the indexes live (the tests use a frozen copy built for their frozen graph).
+INDEX_DIR = Path(os.environ.get("SEMANTIC_DIR") or ROOT / "data" / "semantic")
+
+
+def default_index_dir() -> Path:
+    return Path(os.environ.get("SEMANTIC_DIR") or ROOT / "data" / "semantic").resolve()
 # bge models expect this instruction on short queries (not on the passages they're matched against).
 QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: "
 CHUNK_CHARS = 500
@@ -230,8 +236,9 @@ class Semantic:
         self._q: dict[str, np.ndarray] = {}
 
     @classmethod
-    def load(cls, texts_by_id: dict[str, str], index_dir: Path = INDEX_DIR) -> Semantic | None:
+    def load(cls, texts_by_id: dict[str, str], index_dir: Path | None = None) -> Semantic | None:
         """None when the section index is missing or was built for different section texts."""
+        index_dir = index_dir or default_index_dir()
         sec_path, top_path, meta_path = index_dir / "sections.npz", index_dir / "topics.npz", index_dir / "meta.json"
         if not sec_path.exists():
             return None

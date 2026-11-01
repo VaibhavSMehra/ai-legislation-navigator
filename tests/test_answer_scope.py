@@ -14,7 +14,7 @@ from navigator.slice import answer as A
 from navigator.slice import focus as F
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = ROOT / "data" / "graph.public.ttl.gz"
+PUBLIC = ROOT / "tests" / "fixtures" / "graph.public.ttl.gz"
 needs_graph = pytest.mark.skipif(not PUBLIC.exists(), reason="public graph not built")
 
 
