@@ -19,4 +19,5 @@ rank-bm25==0.2.2
 stanza==1.15.0
 owlrl==7.6.2
 pypdf==6.21.4
+fonttools==4.68.0  # pypdf uses it to decode Type1 fonts in some state bill PDFs
 pyoxigraph==0.5.13
