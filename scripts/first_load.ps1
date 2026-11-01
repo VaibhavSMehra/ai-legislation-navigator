@@ -5,10 +5,10 @@
 
 .DESCRIPTION
   Runs, once, from the repo with .venv active:
-      python -m navigator.pipeline run --sources federal,legiscan --until-done --checkpoint-minutes 120
+      python -m navigator.pipeline run --sources federal,legiscan --until-done --checkpoint-minutes 120 --max-torf-minutes 30
   It keeps the computer awake while it works, exports the graph every 2 hours (the app picks up
   each export with GRAPH_RELOAD=on), and stops by itself when the queue and the TORF backlog are
-  empty. Output: data\pipeline\logs\first-load.log, plus a JSON run summary. It runs as you while you
+  empty (TORF scoring is capped at 30 minutes; the nightly runs score the rest). Output: data\pipeline\logs\first-load.log, plus a JSON run summary. It runs as you while you
   are signed in (Ollama must be up), on battery too, with no time limit. The nightly job skips its
   run while this one holds the pipeline lock.
 
@@ -21,6 +21,7 @@
 #>
 param(
     [int]$CheckpointMinutes = 120,
+    [int]$MaxTorfMinutes = 30,
     [string]$TaskName = "AI Legislation Navigator - first load",
     [switch]$Status,
     [switch]$Stop
@@ -48,7 +49,8 @@ if (-not (Test-Path $activate)) { throw "No virtual environment at $activate (se
 
 $command = "Set-Location -LiteralPath '$repo'; & '$activate'; " +
            "New-Item -ItemType Directory -Force -Path (Split-Path '$log') | Out-Null; " +
-           "python -m navigator.pipeline run --sources federal,legiscan --until-done --checkpoint-minutes $CheckpointMinutes *>> '$log'"
+           "python -m navigator.pipeline run --sources federal,legiscan --until-done --checkpoint-minutes $CheckpointMinutes " +
+           "--max-torf-minutes $MaxTorfMinutes *>> '$log'"
 $action = New-ScheduledTaskAction -Execute "powershell.exe" `
     -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"$command`"" -WorkingDirectory $repo
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -MultipleInstances IgnoreNew `
