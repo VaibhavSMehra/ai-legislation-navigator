@@ -101,6 +101,18 @@ def test_a_summary_waits_until_every_section_is_classified(processed):
     assert enrich.summarize(t, a) and a["summary"]["tagline"] == "Regulates automated decisions"
 
 
+def test_a_summary_that_repeats_taxonomy_wording_is_dropped(processed):
+    from rdflib import Graph, Literal, URIRef
+    from rdflib.namespace import SKOS
+    a, _ = processed
+    for s in a["sections"]:
+        s["classified"] = True
+    tax = Graph()
+    tax.add((URIRef("urn:test:code"), SKOS.prefLabel, Literal("Regulates automated decisions")))
+    assert not enrich.summarize(FakeTasks(), a, taxonomy=tax) and a["summary"] is None
+    assert enrich.summarize(FakeTasks(), a, taxonomy=Graph()) and a["summary"]["tagline"]
+
+
 class StubParser:
     identity = "stub parser"
     BRACKET = "(ROOT (S (NP (DT The) (NN agency)) (VP (MD shall) (VP (VB protect) (NP (NNS consumers)))) (. .)))"

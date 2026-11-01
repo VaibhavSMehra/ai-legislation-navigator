@@ -215,3 +215,48 @@ def test_until_done_runs_checkpoint_rounds_until_the_queue_is_empty(env):
     # Each section takes 10 "minutes": a 15-minute checkpoint fits two, so two rounds, each exported.
     assert s["rounds"] == 2 and s["worker"]["done"] == 4 and s["worker"]["pending_left"] == 0
     assert graph.exports == 2 and all(x["classified"] for x in graph.bills[rec["id"]]["sections"])
+
+
+class CrashingGraph(FakeGraph):
+    """Stops the run where a crash or a stopped job would: after classification, before the graph."""
+
+    def upsert_bill(self, rec):
+        raise RuntimeError("stopped")
+
+
+class MustNotFetch(OneBill):
+    def fetch(self, key):
+        raise AssertionError(f"{key} was fetched again")
+
+
+def test_a_restart_resumes_saved_records_instead_of_fetching_them_again(env):
+    rec = record([AI_1, AI_2])
+    kw = dict(env, classifier=FakeClassifier(), cached_classifier=CacheOnly())
+    with pytest.raises(RuntimeError):
+        R.run(graph=CrashingGraph(), make=lambda n, s: OneBill(rec), **kw)
+    with State(env["state_path"]) as st:
+        assert st.bill(rec["id"]) is None  # not marked seen: the graph never had it
+    graph = FakeGraph()
+    s = R.run(graph=graph, make=lambda n, s: MustNotFetch(rec), **kw)
+    assert (s["fetched"], s["resumed"], s["bills_updated"], s["model_calls"]) == (0, 1, 1, 0)
+    assert all(x["classified"] for x in graph.bills[rec["id"]]["sections"])
+    assert s["sources"]["federal"]["cursor_advanced"]
+    assert R.run(graph=graph, make=lambda n, s: MustNotFetch(rec), **kw)["skipped"] == 1
+
+
+def test_a_new_change_token_is_fetched_not_resumed(env):
+    rec = record([AI_1])
+    kw = dict(env, classifier=FakeClassifier(), cached_classifier=CacheOnly())
+    with pytest.raises(RuntimeError):
+        R.run(graph=CrashingGraph(), make=lambda n, s: OneBill(rec, token="t1"), **kw)
+    s = R.run(graph=FakeGraph(), make=lambda n, s: OneBill(rec, token="t2"), **kw)
+    assert (s["fetched"], s["resumed"]) == (1, 0)
+
+
+def test_records_saved_before_the_pipeline_noted_tokens_resume_on_the_legiscan_change_hash():
+    from navigator.pipeline import ingest
+    from navigator.pipeline.sources.legiscan import LegiScanStates
+    old = {"id": "us-ak/2025-2026/hb/251", "source": {"change_hash": "abc"}, "pipeline": {}}
+    assert ingest.saved_token(LegiScanStates, old) == "abc"
+    assert ingest.saved_token(LegiScanStates, {**old, "pipeline": {"change_token": None}}) is None  # graph-rejected
+    assert ingest.saved_token(Source, old) is None  # a source with no token in its records always fetches

@@ -252,14 +252,20 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
         for name in sources:
             session = CountingSession()
             src = make(name, session) if make is not make_source else make_source(name, session, st)
-            c = ingest.collect(src, st, since=since, limit=limit)
+            c = ingest.collect(src, st, since=since, limit=limit, store=store)
             s = c.summary()
             queued = from_cache = ai_bills = 0
             for f in c.changed:
                 processed, res = proc.process(f.record)
+                # Noted on the saved record so a run that stops before the graph has it can resume it unfetched.
+                processed.setdefault("pipeline", {}).update(change_token=f.change_token, fetch_hash=f.record_hash)
+                store.save(processed)
                 queued, from_cache = queued + res.queued, from_cache + res.from_cache
                 ai_bills += res.ai_sections > 0
                 touched[processed["id"]] = processed
+                seen.append((name, f))
+            for f in c.resumed:  # processed by a run that stopped early: its sections are already queued
+                touched[f.record["id"]] = f.record
                 seen.append((name, f))
             s.update(sections_queued=queued, from_cache=from_cache, bills_with_ai_sections=ai_bills)
             summary["sources"][name] = s
@@ -345,6 +351,8 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
                     ok_bills.add(bid)
                 else:
                     summary["graph_failures"].append({"bill": bid, "reason": r.reason})
+                    rec.setdefault("pipeline", {})["change_token"] = None  # fetched again next run, not resumed
+                    store.save(rec)
             pending = {}
             if summary["rounds"] == 0:
                 for name, f in seen:  # seen only once the graph has them, so a failed bill is fetched again next run
@@ -390,6 +398,7 @@ def _finish(summary: dict, st: State, run_id: int | None, t0: float, logs: Path,
     summary["fetched"] = sum(s["fetched"] for s in summary["sources"].values())
     summary["skipped"] = sum(s["skipped"] for s in summary["sources"].values())
     summary["changed"] = sum(s["changed"] for s in summary["sources"].values())
+    summary["resumed"] = sum(s.get("resumed", 0) for s in summary["sources"].values())
     if not dry_run:
         summary["run_id"] = run_id
         st.finish_run(run_id, summary)

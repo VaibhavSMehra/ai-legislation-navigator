@@ -409,6 +409,10 @@ class LegiScanStates(Source):
         self.state.map_id(self.name, bid, key)
         return rec
 
+    @staticmethod
+    def saved_token(rec: dict) -> str | None:
+        return (rec.get("source") or {}).get("change_hash")  # the listing's change_token is this hash
+
 
 # LegiScan state_id -> postal code (state_id 52 is the U.S. Congress, which comes from GovInfo).
 STATE_CODES = dict(enumerate(["AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA",

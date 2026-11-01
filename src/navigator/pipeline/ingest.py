@@ -9,6 +9,9 @@ Skip rules (idempotent re-runs):
   - the listing's change_token matches state.db: skipped without fetching
   - fetched, but its record hash (everything except retrieved_at) matches state.db: the token
     is updated and nothing else happens
+  - fetched and processed by an earlier run that stopped before the graph had it (a crash, a
+    stopped job): its saved record, if saved under the same change_token, is reused instead of
+    fetched again ("resumed"); its sections are already queued, so the run carries on from there
 
 The cursor (where the next "changed since" starts) moves to this run's start time only when the
 run handled every change: no --limit cut-off and no failures. Otherwise the next run lists the
@@ -30,7 +33,7 @@ log = logging.getLogger(__name__)
 class Fetched:
     record: dict
     change_token: str | None
-    record_hash: str
+    record_hash: str | None  # None for a resumed record saved before the pipeline noted it
     known: bool  # state.db had seen this bill before (a new version or status, not a new bill)
 
 
@@ -47,15 +50,25 @@ class Collection:
     out_of_scope: int = 0       # a search hit outside the source's scope (e.g. another state): skipped from now on
     failures: list[dict] = field(default_factory=list)
     changed: list[Fetched] = field(default_factory=list)
+    resumed: list[Fetched] = field(default_factory=list)  # saved, already processed records: not fetched
 
     def summary(self) -> dict:
         return {"source": self.source, "since": self.since, "changes_seen": self.changes_seen,
                 "skipped": self.skipped, "fetched": self.fetched, "unchanged_content": self.unchanged_content,
-                "changed": len(self.changed), "deferred": self.deferred, "out_of_scope": self.out_of_scope,
-                "failures": self.failures}
+                "changed": len(self.changed), "resumed": len(self.resumed), "deferred": self.deferred,
+                "out_of_scope": self.out_of_scope, "failures": self.failures}
 
 
-def collect(source: Source, state: State, since: str | None = None, limit: int | None = None) -> Collection:
+def saved_token(source: Source, rec: dict) -> str | None:
+    """The change token a saved record was fetched under: the pipeline's note, or for records saved
+    before it kept one, what the source reads from the record. A run clears the note when the graph
+    rejects the bill, so that bill is fetched again rather than resumed."""
+    pipe = rec.get("pipeline") or {}
+    return pipe["change_token"] if "change_token" in pipe else source.saved_token(rec)
+
+
+def collect(source: Source, state: State, since: str | None = None, limit: int | None = None,
+            store=None) -> Collection:
     started = utc_now()
     since = since or state.cursor(source.name)
     out = Collection(source.name, since, started)
@@ -65,6 +78,11 @@ def collect(source: Source, state: State, since: str | None = None, limit: int |
         key, token = ch["bill_key"], ch["change_token"]
         if state.unchanged(key, token):
             out.skipped += 1
+            continue
+        saved = store.load(key) if store is not None and token is not None else None
+        if saved is not None and saved_token(source, saved) == token:
+            pipe = saved.get("pipeline") or {}
+            out.resumed.append(Fetched(saved, token, pipe.get("fetch_hash"), known=False))
             continue
         if limit is not None and out.fetched >= limit:
             out.deferred += 1

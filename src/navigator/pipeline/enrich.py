@@ -3,7 +3,9 @@
   summary    the AI-drafted plain-language summary and tagline (local model; slice.llm_tasks
              summarize_bill), once every AI section of the bill is classified. Cached by the
              sections' text hashes, so an unchanged bill costs nothing. Stored on the record
-             (rec["summary"]), which the graph builder reads.
+             (rec["summary"]), which the graph builder reads. A summary whose wording happens to
+             repeat a taxonomy title or definition is dropped (the public graph must carry no
+             taxonomy text, and the export refuses one that does); the bill goes unsummarized.
   TORF       tonal scores and competing readings for the bill's sections (navigator.torf), merged
              into data/torf/results.json (local, gitignored). Skipped when the constants file
              (config/torf_constants.yaml) is absent, as on a hosted machine.
@@ -23,15 +25,33 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[3]
 TORF_RESULTS = ROOT / "data" / "torf" / "results.json"
+TAXONOMY = ROOT / "ontology" / "aaa_codes.ttl"  # local only (gitignored); absent on a hosted machine
+_taxonomy = None
 
 
-def summarize(tasks, rec: dict) -> bool:
-    """Add rec["summary"] when every AI section is classified. Returns True if one was written."""
+def _local_taxonomy():
+    global _taxonomy
+    if _taxonomy is None:
+        from rdflib import Graph
+        _taxonomy = Graph().parse(TAXONOMY) if TAXONOMY.exists() else Graph()
+    return _taxonomy
+
+
+def summarize(tasks, rec: dict, taxonomy=None) -> bool:
+    """Add rec["summary"] when every AI section is classified. Returns True if one was written.
+    `taxonomy` (an rdflib Graph) defaults to the local AAA codes file."""
     secs = rec.get("sections") or []
     if not secs or not all(s.get("classified") for s in secs):
         return False  # a later run, after the worker finishes the bill, summarizes it
     out = tasks.summarize_bill(rec)
     rec["summary"] = out if out.get("sentences") else None
+    if rec["summary"] is not None:
+        from navigator.slice import public
+        blob = "\n".join([out.get("tagline", "")] + [s.get("text", "") for s in out["sentences"]])
+        if public.text_leaks(blob, taxonomy if taxonomy is not None else _local_taxonomy()):
+            # Logged by bill only: the matching text is confidential.
+            log.warning("%s: summary dropped, its wording repeats taxonomy text", rec.get("id"))
+            rec["summary"] = None
     return rec["summary"] is not None
 
 

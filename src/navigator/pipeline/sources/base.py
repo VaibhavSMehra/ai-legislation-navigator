@@ -95,3 +95,9 @@ class Source(ABC):
     @abstractmethod
     def fetch(self, bill_key: str) -> dict:
         """The bill record for `bill_key`, built in memory (never written to data/raw/)."""
+
+    @staticmethod
+    def saved_token(rec: dict) -> str | None:
+        """The change token a saved record was fetched under, read from the record itself, for
+        records saved before the pipeline noted it (pipeline.change_token). None: unknown."""
+        return None
