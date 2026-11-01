@@ -8,14 +8,25 @@
     .then((m) => { meta = m; enhance(); })
     .catch(() => {});
 
+  // What's loaded comes from the data (/api/meta), never a fixed list.
+  function stateCount() {
+    return ((meta && meta.jurisdictions) || []).filter((j) => j.code !== "US-federal").length;
+  }
+
   function banner() {
-    if (document.querySelector(".ln-banner")) return;
-    const b = document.createElement("div");
-    b.className = "ln-banner";
-    b.setAttribute("role", "note");
-    b.innerHTML = '<span class="ln-dot" aria-hidden="true"></span><span><b>Prototype.</b> Federal bills only. Labels preliminary.</span>';
-    document.body.prepend(b);
-    document.body.classList.add("ln-has-banner");
+    const states = stateCount();
+    const scope = !meta ? "AI legislation." : states === 0 ? "Federal bills only."
+      : `Federal bills and ${states} state${states === 1 ? "" : "s"}.`;
+    const html = `<span class="ln-dot" aria-hidden="true"></span><span><b>Prototype.</b> ${scope} Labels preliminary.</span>`;
+    let b = document.querySelector(".ln-banner");
+    if (!b) {
+      b = document.createElement("div");
+      b.className = "ln-banner";
+      b.setAttribute("role", "note");
+      document.body.prepend(b);
+      document.body.classList.add("ln-has-banner");
+    }
+    if (b.innerHTML !== html) b.innerHTML = html;
   }
 
   function countUp(el, to) {
@@ -71,7 +82,7 @@
 
   function placeholder() {
     const input = document.getElementById("chat-input");
-    const text = "Ask about AI bills in Congress… e.g. “What’s happening with deepfakes?”";
+    const text = `Ask about AI bills in Congress${stateCount() ? " and the states" : ""}… e.g. “What’s happening with deepfakes?”`;
     if (input && input.getAttribute("placeholder") !== text) input.setAttribute("placeholder", text);
   }
 

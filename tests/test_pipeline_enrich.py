@@ -177,9 +177,17 @@ def test_the_run_summarizes_and_scores_touched_bills(tmp_path):
         def __init__(self):
             self.seen = []
 
-        def update(self, r):
+        enabled, updated = True, 0
+
+        def update(self, r, deadline=None):
             self.seen.append(r["id"])
             return len(r["sections"])
+
+        def backlog(self, store, deadline=None):
+            return 0
+
+        def remaining(self, store):
+            return 0
 
         def save(self):
             pass
@@ -190,3 +198,14 @@ def test_the_run_summarizes_and_scores_touched_bills(tmp_path):
               make=lambda n, sess: OneBill(rec), torf_updater=torf, concurrency=2)
     assert s["summaries"] == 1 and s["torf_sections"] == 2 and torf.seen == [rec["id"]]
     assert graph.bills[rec["id"]]["summary"]["tagline"] == "Regulates automated decisions"
+
+
+def test_torf_stops_at_its_deadline_and_leaves_the_rest(processed, tmp_path):
+    a, _ = processed
+    store = RecordStore(tmp_path / "store")
+    store.save(a)
+    up = enrich.TorfUpdater(tmp_path / "results.json", parser=StubParser())
+    up.C = K.from_dict(TEST)
+    assert up.update(a, deadline=time.monotonic() - 1) == 0  # already past the limit: nothing scored
+    assert up.remaining(store) == 2
+    assert up.backlog(store) == 2 and up.remaining(store) == 0

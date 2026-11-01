@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Every day at 2:00 am the task activates .venv and runs
-      python -m navigator.pipeline run --max-llm-minutes 240
+      python -m navigator.pipeline run --sources federal,legiscan --max-llm-minutes 240 --max-torf-minutes 60
   from the repo, appending the console output to data\pipeline\logs\nightly.log (each run also writes
   its own JSON summary in data\pipeline\logs\). The task runs as you, only while you are signed in
   (Ollama must be running for classification), in a hidden window (closing a visible console would
@@ -20,6 +20,7 @@
 param(
     [string]$At = "2:00am",
     [int]$MaxLlmMinutes = 240,
+    [int]$MaxTorfMinutes = 60,
     [string]$TaskName = "AI Legislation Navigator - nightly pipeline",
     [switch]$Show,
     [switch]$Unregister
@@ -39,7 +40,8 @@ if (-not (Test-Path $activate)) { throw "No virtual environment at $activate (se
 
 $command = "Set-Location -LiteralPath '$repo'; & '$activate'; " +
            "New-Item -ItemType Directory -Force -Path (Split-Path '$log') | Out-Null; " +
-           "python -m navigator.pipeline run --max-llm-minutes $MaxLlmMinutes *>> '$log'"
+           "python -m navigator.pipeline run --sources federal,legiscan --max-llm-minutes $MaxLlmMinutes " +
+           "--max-torf-minutes $MaxTorfMinutes *>> '$log'"
 $action = New-ScheduledTaskAction -Execute "powershell.exe" `
     -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"$command`"" -WorkingDirectory $repo
 $trigger = New-ScheduledTaskTrigger -Daily -At $At

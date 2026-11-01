@@ -134,13 +134,20 @@ so. Free services also sleep when idle, so the first request after a while takes
 
 One command asks each source what changed since its last run, fetches only those bills (in memory;
 nothing goes to `data/raw/`), screens them with the unit rules, classifies only the AI sections with
-the local model, validates each bill, updates the graph one bill at a time, and exports a new graph
-that the running app picks up without a restart. Federal (GovInfo + Congress.gov) is the only source
-ingested; the LegiScan connection exists (`python -m navigator.pipeline.sources.legiscan --state CA
---limit 3` is a dry run) but no state is ingested yet.
+the local model, adds the AI summary and TORF scores, validates each bill, updates the graph one bill
+at a time, and exports a new graph that the running app picks up without a restart.
 
-**Setup (once).** Keys in `.env`: `GOVINFO_API_KEY` (and `CONGRESS_API_KEY`, or the same key), plus
-`LEGISCAN_API_KEY` for the LegiScan dry run. Ollama running with the model in `config/llm.yaml`.
+Sources: `federal` (GovInfo + Congress.gov) and `legiscan` (all 50 states and DC through the LegiScan
+API; data CC BY 4.0, credited in the app). The first state run uses LegiScan's bulk datasets; later
+runs search for changes. States listed under `legiscan.priority` in `config/pipeline.yaml` (CA, NY,
+IL, TX, CO) are classified first. LegiScan queries are counted against a monthly budget
+(`legiscan.monthly_budget`, 8000 of the 30,000 allowed); a run stops fetching when it is reached.
+Companion bills come from Congress.gov ("Identical bill") and LegiScan ("Same As"); official links
+are built from each source's URL fields and are not checked.
+
+**Setup (once).** Keys in `.env`: `GOVINFO_API_KEY` (and `CONGRESS_API_KEY`, or the same key) and
+`LEGISCAN_API_KEY`. Ollama running with the model in `config/llm.yaml`; set `OLLAMA_NUM_PARALLEL=2`
+to match `concurrency: 2` there.
 ```powershell
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -151,14 +158,22 @@ python -m navigator.pipeline.graph export          # write data/graph.ttl, graph
 
 **The command.**
 ```powershell
-python -m navigator.pipeline run [--sources federal] [--since 2026-10-31T00:00:00Z] [--limit N] [--max-llm-minutes M] [--dry-run]
+python -m navigator.pipeline run [--sources federal,legiscan] [--since 2026-10-31T00:00:00Z] [--limit N]
+    [--max-llm-minutes M | --until-done [--checkpoint-minutes 120]] [--max-torf-minutes T] [--dry-run]
 ```
 - Without `--since`, each source starts from where its last complete run started (first run: the
-  last day). A run cut short by `--limit` or a failure doesn't move that cursor, so the next run
-  lists the same window again; bills already done are skipped on their change token.
+  last day for federal, the bulk datasets for states). A run cut short by `--limit` or a failure
+  doesn't move that cursor, so the next run lists the same window again; bills already done are
+  skipped on their change token.
 - A section whose text hasn't changed keeps its labels (no model call); a changed one is re-queued
   and flagged. Sections not classified within `--max-llm-minutes` wait for the next run.
-- `--dry-run` fetches and screens and reports what would be queued, and writes nothing.
+- `--until-done` drops the time cap: the run keeps classifying in rounds of `--checkpoint-minutes`,
+  writing and exporting the graph after each round (so the app shows progress), and stops when the
+  queue and the TORF backlog are empty. On Windows it keeps the computer awake while it runs.
+- `--max-torf-minutes` caps TORF scoring for the run; unscored sections are scored by later runs.
+  TORF is skipped when `config/torf_constants.yaml` is absent.
+- `--dry-run` fetches and screens and reports what would be queued, and writes nothing (except the
+  count of API queries it used).
 - Each run writes a summary (changes seen, fetched, skipped, sections queued, model calls, bills
   updated, failures, API queries) to `data/pipeline/logs/run-<id>-<time>.json` and the `runs`
   table of `data/pipeline/state.db`. A lock file (`data/pipeline/run.lock`, holding the run's process
@@ -168,10 +183,19 @@ python -m navigator.pipeline run [--sources federal] [--since 2026-10-31T00:00:0
 Start the app with `GRAPH_RELOAD=on` to have it reload when `data/graph.version` changes (checked at
 most once a minute; `GRAPH_RELOAD_SECONDS` to change that). Without it the app behaves as before.
 
+**The first load.** `scripts\first_load.ps1` starts the first full load (federal and all states,
+`--until-done`) as a one-off Task Scheduler job, so it keeps going if the terminal closes. Output goes
+to `data\pipeline\logs\first-load.log`. Stopping it keeps the work done; running the script again resumes.
+```powershell
+.\scripts\first_load.ps1            # register and start it
+.\scripts\first_load.ps1 -Status    # state and the last lines of the log
+.\scripts\first_load.ps1 -Stop      # stop it
+```
+
 **The scheduler.** `scripts\schedule_nightly.ps1` registers a Windows Task Scheduler job that runs
-the command every day at 2:00 am with `--max-llm-minutes 240`, appending output to
-`data\pipeline\logs
-ightly.log`. It runs as you, while you're signed in (Ollama has to be up).
+the command every day at 2:00 am with `--sources federal,legiscan --max-llm-minutes 240
+--max-torf-minutes 60`, appending output to `data\pipeline\logs\nightly.log`. It runs as you, while
+you're signed in (Ollama has to be up), and skips its run while the first load holds the lock.
 ```powershell
 .\scripts\schedule_nightly.ps1 -Show          # print what would be registered
 .\scripts\schedule_nightly.ps1                # register or update it

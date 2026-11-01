@@ -41,6 +41,9 @@ class FakeGraph:
         self.exports += 1
         return {"version": self.exports, "bills": len(self.bills), "triples": 0, "public_triples": 0}
 
+    def bump_version(self):
+        self.exports += 1
+
 
 class OneBill(Source):
     name = "federal"
@@ -62,10 +65,20 @@ class NoTasks:
         return {"provision": "", "actors": [], "concepts": []}
 
 
+class NoTorf:
+    enabled, updated = False, 0
+
+    def update(self, r, deadline=None):
+        return 0
+
+    def save(self):
+        pass
+
+
 @pytest.fixture()
 def env(tmp_path):
     return {"state_path": tmp_path / "state.db", "store": RecordStore(tmp_path / "records"), "logs": tmp_path / "logs",
-            "matcher": object(), "semantic": False, "tasks": NoTasks(), "cached_tasks": None}
+            "matcher": object(), "semantic": False, "tasks": NoTasks(), "cached_tasks": None, "torf_updater": NoTorf()}
 
 
 def test_two_federal_runs_the_second_reports_zero_changes(env):
@@ -185,3 +198,20 @@ def test_main_prints_a_summary_and_refuses_while_locked(tmp_path, monkeypatch, c
     (tmp_path / "run.lock").write_text("{}")
     monkeypatch.setattr(R.RunLock.__init__, "__defaults__", (tmp_path / "run.lock", R.LOCK_STALE_HOURS))
     assert R.main(["run", "--dry-run"]) == 2 and "Not started" in capsys.readouterr().out
+
+
+def test_until_done_runs_checkpoint_rounds_until_the_queue_is_empty(env):
+    import navigator.pipeline.worker as W
+    graph, clock = FakeGraph(), _Clock()
+    texts = [AI_1, AI_2, AI_1.replace("each consumer", "each applicant"), AI_2.replace("developer", "deployer")]
+    rec = record(texts)
+    real_drain = W.drain
+    W.drain = lambda *a, **k: real_drain(*a, **{**k, "clock": clock})
+    try:
+        s = R.run(graph=graph, classifier=FakeClassifier(clock=clock, minutes_per_call=10), cached_classifier=CacheOnly(),
+                  make=lambda n, sess: OneBill(rec), until_done=True, checkpoint_minutes=15, concurrency=1, **env)
+    finally:
+        W.drain = real_drain
+    # Each section takes 10 "minutes": a 15-minute checkpoint fits two, so two rounds, each exported.
+    assert s["rounds"] == 2 and s["worker"]["done"] == 4 and s["worker"]["pending_left"] == 0
+    assert graph.exports == 2 and all(x["classified"] for x in graph.bills[rec["id"]]["sections"])

@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -55,25 +56,51 @@ class TorfUpdater:
                             else {"run": {}, "provisions": {}})
         return self.results
 
-    def update(self, rec: dict) -> int:
-        """Score the record's sections not yet scored for their current text. Returns how many."""
+    def _todo(self, rec: dict) -> list[dict]:
+        res = self._load()
+        return [s for s in rec.get("sections", [])
+                if res["provisions"].get(s["id"], {}).get("text_sha256") != s["text_sha256"]
+                and not (s["id"] in res["provisions"] and "text_sha256" not in res["provisions"][s["id"]])]
+
+    def update(self, rec: dict, deadline: float | None = None, chunk: int = 20) -> int:
+        """Score the record's sections not yet scored for their current text, a chunk at a time,
+        stopping at `deadline` (time.monotonic()); what's left is scored by a later run. Sections
+        scored by scripts/build_torf.py (no text hash) are kept. Returns how many were scored."""
         if not self.enabled:
             return 0
         from navigator.torf import interpret
         res = self._load()
-        todo = [s for s in rec.get("sections", [])
-                if res["provisions"].get(s["id"], {}).get("text_sha256") != s["text_sha256"]]
-        if not todo:
+        todo = self._todo(rec)
+        done = 0
+        for i in range(0, len(todo), chunk):
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+            if self.parser is None:
+                from navigator.torf.parser import StanzaParser
+                self.parser = StanzaParser()
+            part = todo[i:i + chunk]
+            for s, sentences in zip(part, self.parser.parse_many([s["text"] for s in part])):
+                r = interpret.analyze(s["text"], sentences, self.C)  # S_0 = 0: state preambles aren't loaded
+                r["text_sha256"], r["preamble_s0"] = s["text_sha256"], False
+                res["provisions"][s["id"]] = r
+                self.updated += 1
+                done += 1
+        return done
+
+    def backlog(self, store, deadline: float | None = None) -> int:
+        """Score sections of any stored bill that no run has scored yet, until `deadline`."""
+        if not self.enabled:
             return 0
-        if self.parser is None:
-            from navigator.torf.parser import StanzaParser
-            self.parser = StanzaParser()
-        for s, sentences in zip(todo, self.parser.parse_many([s["text"] for s in todo])):
-            r = interpret.analyze(s["text"], sentences, self.C)  # S_0 = 0: state preambles aren't loaded
-            r["text_sha256"], r["preamble_s0"] = s["text_sha256"], False
-            res["provisions"][s["id"]] = r
-            self.updated += 1
-        return len(todo)
+        n = 0
+        for rec in store.all():
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+            n += self.update(rec, deadline)
+        return n
+
+    def remaining(self, store) -> int:
+        """Sections still waiting for TORF scores."""
+        return sum(len(self._todo(rec)) for rec in store.all()) if self.enabled else 0
 
     def save(self) -> None:
         if not self.enabled or not self.updated:

@@ -22,6 +22,7 @@ legiscan (every state in config/pipeline.yaml; the first run loads them from bul
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 import os
@@ -205,9 +206,14 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
         dry_run: bool = False, state_path: Path = PIPE / "state.db", store: RecordStore | None = None,
         graph=None, make=make_source, classifier=None, cached_classifier=None, tasks=None, cached_tasks=None,
         matcher=None, semantic: bool = True, logs: Path = LOGS, torf_updater=None,
-        concurrency: int | None = None) -> dict:
+        concurrency: int | None = None, until_done: bool = False, checkpoint_minutes: float = 120,
+        max_torf_minutes: float | None = None) -> dict:
     """One run. The keyword arguments after dry_run let tests inject fakes; by default everything
-    is real: Ollama classifier, record store, pyoxigraph graph."""
+    is real: Ollama classifier, record store, pyoxigraph graph.
+
+    until_done: keep going in rounds of checkpoint_minutes (classify, enrich, write the graph, export)
+    until nothing is left to classify and every section has TORF scores; otherwise one round within
+    max_llm_minutes. max_torf_minutes caps TORF scoring for the whole run (None: no cap)."""
     for s in sources:
         if s not in SOURCES:
             raise UnknownSource(f"unknown source {s!r} (sources: {', '.join(SOURCES)})")
@@ -267,74 +273,103 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
             summary["would_queue"] = summary["sections_queued"]
             return _finish(summary, st, run_id, t0, logs, dry_run)
 
-        # Classify what's pending (this run's sections and any left from earlier runs).
         clf = classifier or worker.make_classifier()
         if tasks is None:
             from navigator.slice.llm_tasks import Tasks
             tasks = Tasks()
-        w = worker.drain(st, store, clf, tasks=tasks, matcher=matcher, max_minutes=max_llm_minutes,
-                         priority=list(lcfg.get("priority", [])), concurrency=concurrency)
-        summary["worker"] = {k: v for k, v in w.items() if k not in ("failures", "bills")}
-        summary["model_calls"] = w["model_calls"]
-        summary["failures"] += [{"stage": "classify", **x} for x in w["failures"]]
-        for bill_key in w["bills"]:  # bills labeled this run (including sections left from earlier runs)
-            if bill_key not in touched and (rec := store.load(bill_key)):
-                touched[bill_key] = rec
-
-        # Enrichment: summaries (model time left in the budget) and TORF for every touched bill.
         from navigator.pipeline import enrich
         torf = torf_updater if torf_updater is not None else enrich.TorfUpdater()
-        summary["summaries"], summary["torf_sections"] = 0, 0
-        spent = w.get("minutes", 0.0)
-        t_enrich = time.perf_counter()
-        for bid in list(touched):
-            rec = store.load(bid) or touched[bid]
-            if not rec["sections"]:
-                continue
-            if max_llm_minutes is None or spent + (time.perf_counter() - t_enrich) / 60 < max_llm_minutes:
-                try:
-                    if enrich.summarize(tasks, rec):
-                        summary["summaries"] += 1
-                except Exception as exc:  # noqa: BLE001 - a summary failure must not block the bill
-                    summary["failures"].append({"stage": "summary", "bill": bid, "error": f"{type(exc).__name__}: {exc}"})
-            try:
-                summary["torf_sections"] += torf.update(rec)
-            except Exception as exc:  # noqa: BLE001
-                summary["failures"].append({"stage": "torf", "bill": bid, "error": f"{type(exc).__name__}: {exc}"})
-            store.save(rec)
-            touched[bid] = rec
-        torf.save()
-
-        # The graph: one validated upsert per touched bill; a bill with no AI sections leaves it.
         if graph is None:
             from navigator.pipeline.graph import GraphStore
             graph = GraphStore()
-        in_graph = set(graph.bill_ids())
-        ok_bills = set()
-        for bid, rec in touched.items():
-            rec = store.load(bid) or rec
-            if not rec["sections"]:
-                if bid in in_graph:
-                    graph.remove_bill(bid)
-                    summary["bills_removed"] += 1
-                ok_bills.add(bid)
-                continue
-            r = graph.upsert_bill(rec)
-            if r.ok:
-                summary["bills_updated"] += 1
-                ok_bills.add(bid)
-            else:
-                summary["graph_failures"].append({"bill": bid, "reason": r.reason})
-        for name, f in seen:  # seen only once the graph has them, so a failed bill is fetched again next run
-            if f.record["id"] in ok_bills:
-                ingest.mark_seen(st, name, f)
-        for name, c in collections.items():
-            # The cursor moves only when every change was handled, the graph included.
-            summary["sources"][name]["cursor_advanced"] = not summary["graph_failures"] and ingest.finish(st, c)
-        if summary["bills_updated"] or summary["bills_removed"]:
-            summary["exported"] = graph.export()
-            if semantic:
-                summary["semantic_index"] = rebuild_semantic_index()
+        summary.update(summaries=0, torf_sections=0, rounds=0,
+                       worker={"done": 0, "failed": 0, "stale": 0, "minutes": 0.0, "pending_left": None})
+        torf_deadline = time.monotonic() + max_torf_minutes * 60 if max_torf_minutes is not None else None
+        pending = dict(touched)  # bills to (re)write in the graph at the end of this round
+        while True:
+            # 1. Classify: one round's budget (--until-done: a checkpoint's worth; otherwise --max-llm-minutes).
+            budget = checkpoint_minutes if until_done else max_llm_minutes
+            w = worker.drain(st, store, clf, tasks=tasks, matcher=matcher, max_minutes=budget,
+                             priority=list(lcfg.get("priority", [])), concurrency=concurrency)
+            for k in ("done", "failed", "stale"):
+                summary["worker"][k] += w[k]
+            summary["worker"]["minutes"] = round(summary["worker"]["minutes"] + w["minutes"], 2)
+            summary["worker"]["pending_left"] = w["pending_left"]
+            summary["model_calls"] += w["model_calls"]
+            summary["failures"] += [{"stage": "classify", **x} for x in w["failures"]]
+            for bill_key in w["bills"]:  # labeled this round (including sections left from earlier runs)
+                if rec := store.load(bill_key):
+                    pending[bill_key] = rec
+
+            # 2. Enrich: summaries (within the model-time budget) and TORF (within its own limit).
+            t_enrich = time.perf_counter()
+            for bid in list(pending):
+                rec = store.load(bid) or pending[bid]
+                if not rec["sections"]:
+                    continue
+                if until_done or budget is None or w["minutes"] + (time.perf_counter() - t_enrich) / 60 < budget:
+                    try:
+                        if enrich.summarize(tasks, rec):
+                            summary["summaries"] += 1
+                    except Exception as exc:  # noqa: BLE001 - a summary failure must not block the bill
+                        summary["failures"].append({"stage": "summary", "bill": bid, "error": f"{type(exc).__name__}: {exc}"})
+                try:
+                    summary["torf_sections"] += torf.update(rec, deadline=torf_deadline)
+                except Exception as exc:  # noqa: BLE001
+                    summary["failures"].append({"stage": "torf", "bill": bid, "error": f"{type(exc).__name__}: {exc}"})
+                store.save(rec)
+                pending[bid] = rec
+            # TORF time left over goes to sections scored in no earlier run (any bill, not only this round's).
+            torf_backlog = 0
+            if getattr(torf, "enabled", False):
+                summary["torf_sections"] += torf.backlog(store, deadline=torf_deadline)
+                torf_backlog = torf.remaining(store)
+            torf.save()
+
+            # 3. The graph: one validated upsert per pending bill; a bill with no AI sections leaves it.
+            in_graph = set(graph.bill_ids())
+            ok_bills, round_updates = set(), 0
+            for bid, rec in pending.items():
+                rec = store.load(bid) or rec
+                if not rec["sections"]:
+                    if bid in in_graph:
+                        graph.remove_bill(bid)
+                        summary["bills_removed"] += 1
+                        round_updates += 1
+                    ok_bills.add(bid)
+                    continue
+                r = graph.upsert_bill(rec)
+                if r.ok:
+                    summary["bills_updated"] += 1
+                    round_updates += 1
+                    ok_bills.add(bid)
+                else:
+                    summary["graph_failures"].append({"bill": bid, "reason": r.reason})
+            pending = {}
+            if summary["rounds"] == 0:
+                for name, f in seen:  # seen only once the graph has them, so a failed bill is fetched again next run
+                    if f.record["id"] in ok_bills:
+                        ingest.mark_seen(st, name, f)
+                for name, c in collections.items():
+                    # The cursor moves only when every change was handled, the graph included.
+                    summary["sources"][name]["cursor_advanced"] = not summary["graph_failures"] and ingest.finish(st, c)
+            summary["rounds"] += 1
+
+            # 4. Export (the app reloads with GRAPH_RELOAD=on); TORF alone just bumps the version.
+            if round_updates:
+                summary["exported"] = graph.export()
+                if semantic:
+                    summary["semantic_index"] = rebuild_semantic_index()
+            elif getattr(torf, "updated", 0):
+                graph.bump_version()
+            log.info("round %d: %d sections classified, %d left; %d bills written; TORF backlog %d",
+                     summary["rounds"], w["done"], w["pending_left"], round_updates, torf_backlog)
+            if not until_done or (w["pending_left"] == 0 and torf_backlog == 0):
+                break
+            if not w["done"] and not w["stopped_for_time"] and torf_backlog and torf_deadline is not None \
+                    and time.monotonic() >= torf_deadline:
+                break  # nothing left to classify and the TORF time is spent
+        summary["torf_backlog"] = torf.remaining(store) if getattr(torf, "enabled", False) else 0
         return _finish(summary, st, run_id, t0, logs, dry_run)
     finally:
         used = st.db.execute("SELECT source, month, queries FROM api_usage").fetchall() if dry_run else []
@@ -364,6 +399,22 @@ def _finish(summary: dict, st: State, run_id: int | None, t0: float, logs: Path,
     return summary
 
 
+class KeepAwake:
+    """Windows: keep the computer from sleeping while a long --until-done run works (released at the
+    end, even on errors). Elsewhere a no-op."""
+
+    def __enter__(self):
+        if sys.platform == "win32":
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+        return self
+
+    def __exit__(self, *exc):
+        if sys.platform == "win32":
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)  # ES_CONTINUOUS: back to normal
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m navigator.pipeline", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -375,14 +426,19 @@ def main(argv=None) -> int:
     r.add_argument("--max-llm-minutes", type=float, help="stop classifying after M minutes; the rest waits")
     r.add_argument("--dry-run", action="store_true", help="list, fetch and screen; write nothing")
     r.add_argument("--no-semantic", action="store_true", help="don't rebuild the semantic index after export")
+    r.add_argument("--until-done", action="store_true",
+                   help="keep classifying (no time cap) until the queue and the TORF backlog are empty, exporting at checkpoints")
+    r.add_argument("--checkpoint-minutes", type=float, default=120, help="with --until-done: export this often (default 120)")
+    r.add_argument("--max-torf-minutes", type=float, help="cap TORF scoring per run; the rest is scored by later runs")
     args = ap.parse_args(argv)
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
-        with RunLock():
+        with RunLock(), (KeepAwake() if args.until_done else contextlib.nullcontext()):
             s = run(sources=tuple(x.strip() for x in args.sources.split(",") if x.strip()), since=args.since,
                     limit=args.limit, max_llm_minutes=args.max_llm_minutes, dry_run=args.dry_run,
-                    semantic=not args.no_semantic)
+                    semantic=not args.no_semantic, until_done=args.until_done,
+                    checkpoint_minutes=args.checkpoint_minutes, max_torf_minutes=args.max_torf_minutes)
     except Locked as exc:
         print(f"Not started: {exc}")
         return 2
