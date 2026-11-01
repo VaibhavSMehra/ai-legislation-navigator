@@ -58,7 +58,8 @@ log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[3]
 CITE = re.compile(r"\[cite:([^\]\s]+)\]")
-REQUEST_TYPES = ["lookup", "comparison", "trend", "landscape", "bill", "companions"]
+REQUEST_TYPES = ["lookup", "comparison", "trend", "landscape", "bill", "companions", "recent"]
+MAX_RECENT = 10  # bills described one by one in a "recent" answer; the rest are counted
 MAX_TEXT_HITS = 8  # retrieved sections added to a lookup or landscape
 BROAD_KEEP = 8  # a broad topic match keeps at least this many sections
 LAW_WORDS = re.compile(r"\b(laws?|statutes?|currently apply|apply to me|in effect|existing law|current law|"
@@ -182,6 +183,11 @@ def ask(question: str, ctx, tasks, overrides: dict | None = None, fallback=None,
         return ans
     if kind == "companions":  # House and Senate versions of the same bill
         _companions(ans, ctx, _bill_ids(route.get("bills", []), ctx))
+        progress("narrate")
+        _narrate(ans, question, ctx, tasks, fallback)
+        return ans
+    if kind == "recent":  # activity in a time window: introduced, acted on, new versions, changed sections
+        _recent(ans, ctx, route, search, include_pending=labels == "all")
         progress("narrate")
         _narrate(ans, question, ctx, tasks, fallback)
         return ans
@@ -485,6 +491,90 @@ def _law_status(ans: Answer, ctx, question: str) -> None:
         ans.findings.append(f"Existing law: {len(law)} of the {len(bill_ids)} matching bills "
                             f"{'has' if len(law) == 1 else 'have'} been enacted (marked Law below). Proposed: the other "
                             f"{len(bill_ids) - len(law)}.")
+
+
+def _subject_bills(ctx, route: dict, search, include_pending: bool) -> set[str] | None:
+    """Bills about the question's subject (topic codes, vocabulary terms, retrieval), or None when
+    the question names no subject (then every bill counts)."""
+    titles = code_titles(ctx.graph)
+    codes = [c for c in route.get("codes", []) if c in titles]
+    concepts = sorted({m.concept_id for k in route.get("keywords", []) for m in ctx.matcher._raw(k)})
+    hits = _retrieve(ctx, route) if route.get("subject_text") else []
+    if not codes and not concepts and not hits:
+        return None
+    provs = set(h.provision for h in hits)
+    if codes or concepts:
+        df = Q.lookup(ctx.graph, search, topics=codes, concepts=concepts, impact_terms=[], include_pending=include_pending)
+        provs |= set(df.provId) if not df.empty else set()
+    ids = {b["id"] for b in ctx.bills}
+    return {_bill_of(p, ids) for p in provs} - {None}
+
+
+def _recent(ans: Answer, ctx, route: dict, search, include_pending: bool = True) -> None:
+    """Bills with activity in the window, newest first: introduced, latest action, a new text
+    version, sections that changed in it. Each bill is cited to a provision (a changed one first)."""
+    from datetime import date as _date
+    from navigator.slice import timeframe as T
+    g = ctx.graph
+    today = getattr(ctx, "today", None) or _date.today()
+    w = route.get("window")
+    win = (T.Window(_date.fromisoformat(w["start"]), _date.fromisoformat(w["end"]), w["label"], "")
+           if w else T.default_window(today))
+    if not w:
+        ans.notes.append(f"No time named: showing {win.label}. Name a window (\"this week\", \"since October 1\") to change it.")
+    jur = set(search)
+    subject = _subject_bills(ctx, route, search, include_pending)
+    rows = []
+    for b in ctx.bills:
+        if b["jurisdiction"] not in jur or (subject is not None and b["id"] not in subject):
+            continue
+        node = iri(b["id"])
+        p = B.profile(g, b["id"])
+        if not p or not p["provisions"]:
+            continue
+        events = []
+        if win.contains(p["introduced"]):
+            events.append((p["introduced"], f"was introduced on {B.nice_date(p['introduced'])}"))
+        if win.contains(p["latest_date"]) and p["latest_action"]:
+            events.append((p["latest_date"], f"{'and had its' if events else 'had its'} latest action on "
+                                             f"{B.nice_date(p['latest_date'])}: {p['latest_action'].rstrip('.')}"))
+        new_versions = [v for v in p["versions"][1:] if win.contains(v["date"])]
+        for v in new_versions:
+            events.append((v["date"], f"a new text version ({v['name']}) on {B.nice_date(v['date'])}"))
+        changed = [x for x in p["provisions"] if x.get("change") == "changed"] if new_versions else []
+        if changed:
+            events.append((new_versions[-1]["date"], "changed in it: " + _join_or([x["section"] for x in changed], "and")))
+        if not events:
+            continue
+        events.sort(key=lambda e: e[0])
+        cite = (changed[0] if changed else p["provisions"][0])["id"]
+        rows.append({"bill": p, "when": events[-1][0], "events": events, "cite": cite,
+                     "introduced": any("introduced" in e[1] for e in events), "versions": bool(new_versions)})
+    newest = max((str(o) for o in g.objects(None, NAV.retrievedAt)), default="")
+    if newest:
+        ans.findings.append(f"Bills are as current as the newest data loaded, retrieved {B.nice_date(newest[:10])}.")
+    if not rows:
+        ans.findings.append(f"No loaded bill{' on this subject' if subject is not None else ''} had activity {win.label}.")
+        return
+    rows.sort(key=lambda r: (r["when"], r["bill"]["bill"]), reverse=True)
+    n, intro, vers = len(rows), sum(r["introduced"] for r in rows), sum(r["versions"] for r in rows)
+    # The count is computed over every matching bill, so it is a finding; each bill gets its own cited sentence.
+    parts = [f"{intro} newly introduced" if intro else "",
+             f"{n - intro} earlier bill{'s' if n - intro != 1 else ''} acted on" if n - intro else "",
+             f"{vers} with a new text version" if vers else ""]
+    ans.findings.append(f"{n} loaded bill{'s' if n != 1 else ''}{' on this subject' if subject is not None else ''} "
+                        f"had activity {win.label}: {', '.join(x for x in parts if x)}. Newest first below.")
+    for r in rows[:MAX_RECENT]:
+        p = r["bill"]
+        title = f"the {p['title']}" if not p["title"].startswith("To ") else p["title"][0].lower() + p["title"][1:].rstrip(".")
+        text = ""
+        for e in r["events"]:  # "...introduced on X and had its latest action on Y; a new text version ..."
+            text += (" " if e[1].startswith("and ") else "; ") + e[1] if text else e[1]
+        fact = f"{p['bill']} ({title}) {text}."
+        ans.citations[r["cite"]] = {**_prov_meta(ctx, r["cite"]), "kind": "recent_bill", "fact": fact, "when": r["when"]}
+    if n > MAX_RECENT:
+        ans.notes.append(f"{n - MAX_RECENT} more bills had activity {win.label}; the count above includes them.")
+    ans.route["window"] = win.as_dict()
 
 
 def _norm(text: str) -> str:

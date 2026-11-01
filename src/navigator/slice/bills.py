@@ -57,7 +57,8 @@ def profile(g, bill_id: str) -> dict | None:
         forces.update(fs)
         provisions.append({"id": str(g.value(p, NAV.nodeId)), "section": str(g.value(p, NAV.sectionLabel)),
                            "heading": str(g.value(p, NAV.heading) or ""),
-                           "topics": [{"code": c, "pending": st != "accepted"} for c, st in codes], "effects": fs})
+                           "topics": [{"code": c, "pending": st != "accepted"} for c, st in codes], "effects": fs,
+                           "change": str(g.value(p, NAV.sectionChange) or "")})
     provisions.sort(key=lambda x: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", x["section"])])
     summary = None
     s = g.value(b, NAV.hasSummary)
@@ -80,7 +81,29 @@ def profile(g, bill_id: str) -> dict | None:
         "headline_topics": headline, "topics": [c for c, _ in topics.most_common()],
         "effects": [f for f, _ in forces.most_common()], "provisions": provisions, "summary": summary,
         "official_url": str(g.value(b, NAV.officialUrl) or "") or None,
+        "versions": versions(g, b),
     }
+
+
+# GovInfo version codes in words (state sources name versions already: "introduced", "amended").
+VERSION_NAMES = {"ih": "introduced in the House", "is": "introduced in the Senate", "rh": "reported in the House",
+                 "rs": "reported in the Senate", "rfs": "referred in the Senate", "rfh": "referred in the House",
+                 "eh": "passed the House", "es": "passed the Senate", "eas": "Senate amendment", "eah": "House amendment",
+                 "pcs": "placed on the Senate calendar", "pch": "placed on the House calendar", "enr": "enrolled",
+                 "ats": "agreed to (Senate)", "ath": "agreed to (House)", "cps": "considered and passed (Senate)",
+                 "cph": "considered and passed (House)", "rds": "received in the Senate", "rhs": "received in the House"}
+
+
+def versions(g, b) -> list[dict]:
+    """The bill's text versions, oldest first: [{code, name, date}] (only versions with a date)."""
+    out = []
+    for v in g.objects(b, NAV.hasVersion):
+        d = g.value(v, NAV.versionDate)
+        if d is None:
+            continue
+        code = str(g.value(v, NAV.versionCode) or "")
+        out.append({"code": code, "name": VERSION_NAMES.get(code, code), "date": str(d)})
+    return sorted(out, key=lambda x: x["date"])
 
 
 def blurb(p: dict) -> list[dict]:
@@ -105,4 +128,12 @@ def blurb(p: dict) -> list[dict]:
         sections = "one of its sections deals" if n == 1 else f"{n} of its sections deal"
         out.append({"text": f"{p['bill']}, {name} was introduced{where}{when}{who}. {status}; {sections} with AI.",
                     "cites": [first], "method": "record"})
+    vs = p.get("versions") or []
+    if len(vs) > 1 and first:
+        changed = [x for x in p["provisions"] if x.get("change") == "changed"]
+        steps = ", then ".join(f"{v['name']} ({nice_date(v['date'])})" for v in vs)
+        tail = (f"; in the latest, {', '.join(x['section'] for x in changed)} changed" if changed
+                else "; its AI sections are unchanged in the latest" if any(x.get("change") for x in p["provisions"]) else "")
+        out.append({"text": f"It has {len(vs)} text versions: {steps}{tail}.",
+                    "cites": [changed[0]["id"] if changed else first], "method": "record"})
     return out

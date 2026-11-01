@@ -8,6 +8,9 @@ request_types:
                house and senate version, senate version, house version, same bill, identical bill, identical bills]
   comparison: [compare, comparison, versus, vs, vs., difference between, differ, side by side]
   trend: [trend, trends, trended, trending, over time, by month, per month, how has, how have]
+  # Activity in a time window ("this week", "since October 1"); words alone use the last 30 days.
+  recent: [what's new, whats new, what is new, new bills, newly introduced, recently, recent, latest, what changed,
+           what has changed, what's changed, changed, moved, updated, introduced this, introduced last, activity]
   landscape: [landscape, overview, big picture, summarize, summarise, summary, sum up, what's happening,
               whats happening, what is happening, what's going on, state of play]
 

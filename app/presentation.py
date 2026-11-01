@@ -125,6 +125,7 @@ def build(state, r: dict, seconds: float) -> dict:
             "topics": [{"code": c, "label": L.label(c)} for c in p["topics"][:4]],
             "official_url": p["official_url"], "rows": rows, "sections": len(p["provisions"]),
             "companions": p["companions"],
+            "versions": [{"name": v["name"], "date": B.nice_date(v["date"])} for v in p.get("versions", [])],
         })
     route = r["route"]
     return {
@@ -158,6 +159,8 @@ def _row(state, r: dict, p: dict, pid: str, n: int) -> dict:
         "url_status": c.get("url_status"), "status": c.get("status") or p["latest_action"],
         "status_date": c.get("status_date") or p["latest_date"],
         "readings": [{"label": x["label"], "text": x["text"]} for x in r.get("readings", {}).get(pid, [])],
+        # "new"/"changed" only mean something against an earlier version; on a bill's first text every section is new.
+        "change": prov.get("change", "") if len(p.get("versions") or []) > 1 else "",
         "torf": (r.get("torf") or {}).get(pid) or service.tonal(state, [pid]).get(pid),
     }
 

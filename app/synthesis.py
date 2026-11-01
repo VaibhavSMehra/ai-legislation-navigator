@@ -47,7 +47,7 @@ def _codes(labels: list[dict], titles: dict[str, str]) -> str:
 
 def _extra(f: dict, state, profile: str) -> str:
     g = state.graph
-    if f.get("kind") in ("landscape", "companion", "closest"):
+    if f.get("kind") in ("landscape", "companion", "closest", "recent", "recent_bill"):
         return ""  # counts across bills or a pair of bills: one bill's details would mislead
     if profile == "gr" and f.get("bill_id"):
         action = g.value(iri(f["bill_id"]), NAV.latestAction)
@@ -70,7 +70,7 @@ def _extra(f: dict, state, profile: str) -> str:
 
 def sentence(f: dict, state, profile: str, titles: dict[str, str]) -> str:
     kind = f.get("kind")
-    cite = " ".join(f"[cite:{c}]" for c in [f["cite"], *(f.get("also", []) if kind in ("landscape", "companion") else [])])
+    cite = " ".join(f"[cite:{c}]" for c in [f["cite"], *(f.get("also", []) if kind in ("landscape", "companion", "recent") else [])])
     where = f"{f.get('bill', '')} {f.get('section', '')}".strip()
     heading = f" ({f['heading']})" if f.get("heading") else ""
     if kind == "trend":
@@ -104,6 +104,6 @@ MAX_SENTENCES = 6  # longer answers read as a dump; answer.ask's closing line na
 def narrate(facts: list[dict], state, profile: str = "legal") -> list[str]:
     from navigator.slice.answer import code_titles
     titles = code_titles(state.graph)
-    if not any(f.get("kind") in ("landscape", "trend", "comparison", "companion") for f in facts):
+    if not any(f.get("kind") in ("landscape", "trend", "comparison", "companion", "recent") for f in facts):
         facts = facts[:MAX_SENTENCES]
     return [sentence(f, state, profile if profile in PROFILES else "legal", titles) for f in facts]

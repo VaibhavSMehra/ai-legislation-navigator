@@ -19,11 +19,13 @@ A missing slot is left empty; answer.ask fills a stated default or asks one foll
 from __future__ import annotations
 
 import re
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
 import yaml
 
+from navigator.slice import timeframe
 from navigator.slice.semantic import words
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,6 +81,8 @@ def jurisdictions_in(question: str, cfg: dict, ambiguous) -> list[str]:
 
 def route(question: str, state) -> dict:
     r = rules()
+    today = getattr(state, "today", None) or date.today()
+    window = timeframe.parse_window(question, today)
     labels = [b["bill"] for b in state.bills]
     bills = bills_in(question, labels)
     unknown = [f"{m.group(1).upper().replace(' ', '')} {m.group(2)}" for m in ANY_BILL.finditer(question)
@@ -91,6 +95,8 @@ def route(question: str, state) -> dict:
         kind = "trend"
     elif len(bills) == 1:  # "Summarize H.R. 9715", "What does S. 3193 do?": that bill's profile
         kind = "bill"
+    elif window is not None or _has_any(question, r["request_types"].get("recent", [])):
+        kind = "recent"  # "What's new this week?", "Which AI bills moved since October 1?"
     elif _has_any(question, r["request_types"]["landscape"]):
         kind = "landscape"
     else:
@@ -105,14 +111,16 @@ def route(question: str, state) -> dict:
     keywords = sorted({m.text for m in state.matcher._raw(question) if m.relation != "Same as"})
     status = "enacted" if _has_any(question, r["enacted"]) else "any"
     places = jurisdictions_in(question, names(), set(r["ambiguous_abbreviations"]))
-    text = subject_text(question, places, bills)
+    asked = _phrase(window.matched).sub(" ", question) if window else question  # time words aren't the subject
+    text = subject_text(asked, places, bills)
     for rule in r.get("expand", []):  # "screen job applicants" is about hiring: say so for topic matching
         if _has_any(question, rule["words"]) and rule["add"] not in text.split():
             text = f"{text} {rule['add']}".strip()
     out = {"type": kind, "subject": " ".join(subject_words + keywords) or text, "subject_text": text,
-           "subject_shown": subject_text(question, places, bills, fold=False),
+           "subject_shown": subject_text(asked, places, bills, fold=False),
            "codes": codes, "keywords": keywords, "jurisdictions": places, "bills": bills, "status": status,
-           "window": "", "missing": "", "topics": [], "choices": [], "unknown_bills": unknown,
+           "window": window.as_dict() if window else "", "missing": "", "topics": [], "choices": [],
+           "unknown_bills": unknown,
            "overall": kind == "landscape" and bool(_has_any(question, r["overall"]))}
     sem = getattr(state, "semantic", None)
     if sem is not None and text and not codes and kind not in ("comparison", "bill", "companions"):
@@ -145,6 +153,6 @@ def subject_text(question: str, places: list[str], bills: list[str], fold: bool 
         q = _phrase(p).sub(" ", q)
     q = CODE.sub(" ", q)
     r = rules()
-    for phrase in r["request_types"]["landscape"] + r["overall"]:
+    for phrase in r["request_types"]["landscape"] + r["request_types"].get("recent", []) + r["overall"]:
         q = _phrase(phrase).sub(" ", q)
     return " ".join(words(q, fold))

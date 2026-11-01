@@ -94,7 +94,10 @@ function Row({ row, open, onToggle, index }) {
       <button className="ln-src-btn" aria-expanded={open} onClick={onToggle}>
         <span className="ln-num">{row.n}</span>
         <span style={{ minWidth: 0 }}>
-          <span className="ln-row-title"><b>{row.section}</b>{row.heading ? <span className="ln-muted"> · {row.heading}</span> : null}</span>
+          <span className="ln-row-title"><b>{row.section}</b>{row.heading ? <span className="ln-muted"> · {row.heading}</span> : null}
+            {row.change === "changed" && <span className="ln-changed" title="This section's text changed in the bill's latest version">Changed</span>}
+            {row.change === "new" && <span className="ln-changed new" title="This section is new in the bill's latest version">New</span>}
+          </span>
           {row.why && <span className="ln-why">{row.why}</span>}
           {row.torf && (
             <span className="ln-heat-line">
@@ -190,6 +193,13 @@ function Card({ card, openRows, toggleRow, expanded, setExpanded, showBlurb, ind
               {card.summary.map((s, i) => <span key={i}>{s.text} <Marks marks={s.marks} />{" "}</span>)}
               <span className="ln-ai" title={`Drafted by the local model (${card.model}) from the bill's AI sections; each sentence is tied to the sections it cites.`}>AI-drafted summary</span>
             </p>
+          )}
+          {(card.versions || []).length > 1 && (
+            <ol className="ln-versions" aria-label="Text versions">
+              {card.versions.map((v, i) => (
+                <li key={i} className={i === card.versions.length - 1 ? "latest" : ""}><span>{v.name}</span><time>{v.date}</time></li>
+              ))}
+            </ol>
           )}
           <div className="ln-facts">
             {card.sponsor && <span><b>Sponsor</b> {card.sponsor}</span>}
