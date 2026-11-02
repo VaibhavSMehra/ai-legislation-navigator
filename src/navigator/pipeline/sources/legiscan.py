@@ -145,9 +145,15 @@ BLOCK_TAGS = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", 
 
 
 def html_text(raw: bytes) -> str:
-    """Visible text of an HTML document, with a line break after each block element."""
+    """Visible text of an HTML document, with a line break after each block element. The bytes are
+    decoded first (UTF-8, else Windows-1252): given bytes with no declared charset, as California's
+    pages are, lxml assumes Latin-1 and an apostrophe comes out as three characters."""
     import lxml.html
-    root = lxml.html.document_fromstring(raw)
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+    root = lxml.html.document_fromstring(text)
     for bad in root.xpath("//script|//style"):
         bad.drop_tree()
     for el in root.iter():

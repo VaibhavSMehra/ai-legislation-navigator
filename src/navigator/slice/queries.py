@@ -8,8 +8,13 @@ is always a parameter; nothing here names a jurisdiction.
 
 from __future__ import annotations
 
+import gzip
+import os
+import weakref
+from pathlib import Path
+
 import pandas as pd
-from rdflib import Graph, URIRef
+from rdflib import BNode, Graph, Literal, URIRef
 
 from navigator.slice.ontology import AAA, VOCAB
 
@@ -143,7 +148,65 @@ def concept_iris(ids) -> list[URIRef]:
     return [VOCAB[c.split(":", 1)[-1]] for c in ids] or [URIRef(NONE)]
 
 
+# A graph can have a pyoxigraph copy to run these queries on. rdflib's in-memory SPARQL evaluates
+# the joins row by row: a lookup returning ~10,000 rows takes minutes on the graph with state bills,
+# and oxigraph takes under a second. Same query text, same results. QUERY_ENGINE=rdflib turns it off.
+_STORES: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def use_store(g: Graph, path: Path) -> None:
+    """Load the Turtle file `g` was parsed from (.ttl or .ttl.gz) into an in-memory pyoxigraph store
+    and run this module's queries for `g` there. The copy must hold the triples these queries read;
+    review decisions add only decision nodes, which they don't."""
+    import pyoxigraph as ox
+    data = gzip.open(path, "rb").read() if path.suffix == ".gz" else path.read_bytes()
+    store = ox.Store()
+    store.bulk_load(input=data, format=ox.RdfFormat.TURTLE)
+    _STORES[g] = store
+
+
+def relabel(g: Graph, changes) -> None:
+    """Replace rdfs:label values in `g` and in its query copy: changes = [(subject, old, new)]."""
+    from rdflib.namespace import RDFS
+    for s, old, new in changes:
+        g.set((s, RDFS.label, new))
+    store = _STORES.get(g)
+    if store is not None and changes:
+        lab = RDFS.label.n3()
+        store.update("DELETE DATA { " + " ".join(f"{s.n3()} {lab} {o.n3()} ." for s, o, _ in changes) + " } ; "
+                     "INSERT DATA { " + " ".join(f"{s.n3()} {lab} {n.n3()} ." for s, _, n in changes) + " }")
+
+
+def _store_for(g: Graph):
+    return None if os.environ.get("QUERY_ENGINE", "").lower() == "rdflib" else _STORES.get(g)
+
+
+def _py(t):
+    """A pyoxigraph term as the Python value rdflib's toPython() gives for the same term."""
+    import pyoxigraph as ox
+    if t is None:
+        return None
+    if isinstance(t, ox.NamedNode):
+        return URIRef(t.value).toPython()
+    if isinstance(t, ox.BlankNode):
+        return BNode(t.value).toPython()
+    if t.language:
+        return Literal(t.value, lang=t.language).toPython()
+    return Literal(t.value, datatype=URIRef(t.datatype.value)).toPython()
+
+
+def _ox_frame(store, q: str, bindings: dict) -> pd.DataFrame:
+    for var, val in bindings.items():  # an initial binding becomes a VALUES block at the head of WHERE
+        q = q.replace("WHERE {", f"WHERE {{ VALUES ?{var} {{ {val.n3()} }}", 1)
+    res = store.query(q)
+    cols = [v.value for v in res.variables]
+    return pd.DataFrame([[_py(sol[c]) for c in cols] for sol in res], columns=cols)
+
+
 def _frame(g: Graph, q: str, bindings: dict | None = None) -> pd.DataFrame:
+    store = _store_for(g)
+    if store is not None:
+        return _ox_frame(store, q, bindings or {})
     res = g.query(q, initBindings=bindings or {})
     cols = [str(v) for v in res.vars]
     return pd.DataFrame([[None if x is None else x.toPython() for x in row] for row in res], columns=cols)
@@ -169,6 +232,9 @@ def lookup(g: Graph, jurisdictions, topics=(), concepts=(), impact_terms=(), inc
     df["confidence"] = df.confidence.fillna("") if "confidence" in df else ""
     statuses = {"accepted", "pending_review"} if include_pending else {"accepted"}
     df = df[df.jurCode.isin(list(jurisdictions)) & df.status.isin(statuses)]
+    # Two spans can start at the same offset (a term inside a longer match): keep the shorter, so the
+    # choice doesn't depend on the order the store returns rows in.
+    df = df.sort_values(["provId", "matchedBy", "start", "end", "quote"], na_position="last", kind="stable")
     df = df.drop_duplicates(["provId", "matchedBy", "code", "concept", "start"])
     return df[LOOKUP_COLUMNS].sort_values(["billLabel", "section", "code"], na_position="last").reset_index(drop=True)
 

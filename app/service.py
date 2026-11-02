@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
-from rdflib import RDF, Graph
+from rdflib import RDF, RDFS, Graph
 
 from app import llm
 from app.synthesis import force_label
@@ -86,6 +86,23 @@ def _parse(path: Path) -> Graph:
     return Graph().parse(path, format="turtle")
 
 
+def state_bill_labels(g: Graph) -> list[tuple]:
+    """State bills carry the state's own number ("SB894"), which doesn't say whose bill it is: shown
+    as "CA SB 894", so every answer, card and citation names the state. Federal labels stay."""
+    from rdflib import Literal
+    out = []
+    for b in g.subjects(RDF.type, NAV.Bill):
+        code = str(g.value(g.value(b, NAV.hasJurisdiction), NAV.jurisdictionCode) or "")
+        old = g.value(b, RDFS.label)
+        if not code or code == "US-federal" or old is None:
+            continue
+        abbr = short_jurisdiction(code)
+        new = re.sub(r"^([A-Za-z.]+)\s*(\d)", r"\1 \2", str(old))
+        if not new.startswith(abbr + " "):
+            out.append((b, old, Literal(f"{abbr} {new}")))
+    return out
+
+
 def graph_path() -> Path:
     if os.environ.get("GRAPH_PATH"):
         return Path(os.environ["GRAPH_PATH"])
@@ -95,6 +112,9 @@ def graph_path() -> Path:
 def load(path: Path | None = None, decisions: Path | None = None) -> AppState:
     path = path or graph_path()
     g = _parse(path)
+    from navigator.slice import queries as Q
+    Q.use_store(g, path)  # lookup, comparison, trend and impact queries run on a pyoxigraph copy
+    Q.relabel(g, state_bill_labels(g))
     bills = [{k: (None if v is None else str(v)) for k, v in row.asdict().items()} for row in g.query(BILLS)]
     for b in bills:  # unbound OPTIONAL variables are missing from asdict()
         b.update({k: b.get(k) for k in BILLS_KEYS})

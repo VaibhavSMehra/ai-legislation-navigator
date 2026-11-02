@@ -70,7 +70,8 @@ def _extra(f: dict, state, profile: str) -> str:
 
 def sentence(f: dict, state, profile: str, titles: dict[str, str]) -> str:
     kind = f.get("kind")
-    cite = " ".join(f"[cite:{c}]" for c in [f["cite"], *(f.get("also", []) if kind in ("landscape", "companion", "recent") else [])])
+    cite = " ".join(f"[cite:{c}]" for c in [f["cite"], *(f.get("also", []) if kind in ("landscape", "companion", "recent", "place")
+                                                            else [])])
     where = f"{f.get('bill', '')} {f.get('section', '')}".strip()
     heading = f" ({f['heading']})" if f.get("heading") else ""
     if kind == "trend":

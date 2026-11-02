@@ -12,7 +12,8 @@
   matched to topic labels, synonyms and definitions. A strong match adds up to 3 codes; a weak
   one asks which of the top 3 topics was meant ("choices").
 - Landscape: "landscape", "summarize", "what's happening"...; with "overall" (or no subject at
-  all) it covers everything loaded, or asks first.
+  all) it covers everything loaded, or asks first. A place named with no subject ("Colorado
+  landscape", "What is Hawaii proposing on AI?") is that place's overall landscape.
 A missing slot is left empty; answer.ask fills a stated default or asks one follow-up question.
 """
 
@@ -122,8 +123,10 @@ def route(question: str, state) -> dict:
            "window": window.as_dict() if window else "", "missing": "", "topics": [], "choices": [],
            "unknown_bills": unknown,
            "overall": kind == "landscape" and bool(_has_any(question, r["overall"]))}
+    # "Compare testing in Colorado and California": two places and no bills compares the places.
+    out["compare_places"] = place_compare = kind == "comparison" and not bills and len(places) >= 2
     sem = getattr(state, "semantic", None)
-    if sem is not None and text and not codes and kind not in ("comparison", "bill", "companions"):
+    if sem is not None and text and not codes and (kind not in ("comparison", "bill", "companions") or place_compare):
         top = sem.topics_for(text)
         out["topics"] = [{"code": c, "score": round(s, 3)} for c, s in top]
         if top and top[0][1] >= sem.t.topic_strong:
@@ -131,13 +134,21 @@ def route(question: str, state) -> dict:
         elif top and not keywords:
             out["choices"] = [c for c, _ in top]
             out["missing"] = "Which of these topics do you mean?"
+    if place_compare:  # never a topic menu: each place's matches (or its whole landscape) are the answer
+        out["choices"], out["missing"] = [], ""
     if unknown and not bills and not codes and not keywords:
-        out["missing"] = (f"{', '.join(unknown)} isn't among the {len(labels)} loaded federal bills. "
+        n_fed = sum(1 for b in state.bills if b.get("jurisdiction", "US-federal") == "US-federal")  # federal numbers
+        out["missing"] = (f"{', '.join(unknown)} isn't among the {n_fed} loaded federal bills. "
                           "Try a topic instead, or a loaded bill such as H.R. 9715.")
         out["choices"] = []
         return out
+    if places and not bills and not codes and not keywords and kind in ("lookup", "landscape") \
+            and (not text or out["choices"]):
+        # A place and no subject (or only words too vague to match a topic): everything that place has.
+        out.update(type="landscape", overall=True, missing="", choices=[])
+        return out
     if kind == "landscape" and not text and not codes and not keywords and not out["overall"]:
-        out["missing"] = "Summarize what? Pick a topic, or get the overall federal landscape."
+        out["missing"] = "Summarize what? Pick a topic, or get the overall landscape."
         out["choices"] = ["*"]  # answer.ask adds the most common topics
     elif (kind in ("lookup", "trend", "landscape") and not codes and not keywords and not out["missing"]
           and not out["overall"] and not (sem is not None and text)):
@@ -153,6 +164,7 @@ def subject_text(question: str, places: list[str], bills: list[str], fold: bool 
         q = _phrase(p).sub(" ", q)
     q = CODE.sub(" ", q)
     r = rules()
-    for phrase in r["request_types"]["landscape"] + r["request_types"].get("recent", []) + r["overall"]:
+    for phrase in (r["request_types"]["landscape"] + r["request_types"].get("recent", []) + r["overall"]
+                   + r["request_types"]["comparison"]):  # "compare" is the request, not the subject
         q = _phrase(phrase).sub(" ", q)
     return " ".join(words(q, fold))

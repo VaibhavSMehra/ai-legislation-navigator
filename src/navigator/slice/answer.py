@@ -122,9 +122,22 @@ def resolve_jurisdictions(requested: list[str], loaded: list[str], names: dict) 
     return sorted(set(search)), missing
 
 
+def _where(ctx, search) -> str:
+    """The jurisdictions an answer counts, for its wording: "Colorado", "U.S. federal and Texas";
+    "" when it counts everything loaded or more than three places."""
+    if set(search) == set(ctx.jurisdictions) or len(search) > 3:
+        return ""
+    return " and ".join(ctx.config["jurisdictions"].get(j, {}).get("label", j) for j in sorted(search))
+
+
 def _loaded_label(ctx) -> str:
     labels = [ctx.config["jurisdictions"].get(j, {}).get("label", j) for j in ctx.jurisdictions]
-    return " and ".join(labels)
+    if len(labels) <= 3:
+        return " and ".join(labels)
+    states = [j for j in ctx.jurisdictions if j != "US-federal"]  # "federal and 23 states", not a list of 24
+    lead = ctx.config["jurisdictions"].get("US-federal", {}).get("label", "federal") + " and " \
+        if "US-federal" in ctx.jurisdictions else ""
+    return f"{lead}{len(states)} states"
 
 
 def subject_codes(route: dict, titles: dict[str, str]) -> list[str]:
@@ -199,7 +212,7 @@ def ask(question: str, ctx, tasks, overrides: dict | None = None, fallback=None,
     concepts = sorted({m.concept_id for k in route.get("keywords", []) for m in ctx.matcher._raw(k)})
     terms = (Q.impact_terms(ctx.graph, codes, all_terms=about_arbitration(question, route))
              if kind in ("lookup", "landscape") else None)
-    hits = _retrieve(ctx, route) if kind in ("lookup", "landscape") else []
+    hits = _retrieve(ctx, route, search) if kind in ("lookup", "landscape") else []
     overall = kind == "landscape" and route.get("overall")
     if (kind in ("lookup", "trend", "landscape") and not overall and not codes and not concepts
             and (terms is None or terms.empty) and not hits):
@@ -207,7 +220,9 @@ def ask(question: str, ctx, tasks, overrides: dict | None = None, fallback=None,
                                                  "data privacy, or arbitration.")
         return ans
 
-    if kind == "comparison":
+    if kind == "comparison" and route.get("compare_places") and len(search) >= 2:
+        _place_comparison(ans, ctx, search, codes, concepts, route, include_pending=labels == "all")
+    elif kind == "comparison":
         bill_ids = _bill_ids(route.get("bills", []), ctx)
         if len(bill_ids) < 2:
             ans.follow_up = "Which bills should I compare? Name at least two (for example, H.R. 6266 and S. 3193)."
@@ -265,13 +280,18 @@ def _choices(ctx, choices: list[str]) -> list[str]:
     return ["*"] + [r["key"] for r in common]
 
 
-def _retrieve(ctx, route: dict) -> list:
-    """Hybrid (BM25 + embedding) section hits for the question's subject words, if the index is built."""
+def _retrieve(ctx, route: dict, search=None) -> list:
+    """Hybrid (BM25 + embedding) section hits for the question's subject words, if the index is built,
+    in the jurisdictions searched (codes; None: all)."""
     sem = getattr(ctx, "semantic", None)
     text = route.get("subject_text") or ""
     if sem is None or not text:
         return []
-    return sem.search(text)[:MAX_TEXT_HITS]
+    hits = sem.search(text, k=12 if search is None else 200)  # a wide pool, so a small state keeps its hits
+    if search is not None:
+        jur = {b["id"]: b["jurisdiction"] for b in ctx.bills}
+        hits = [h for h in hits if jur.get("/".join(h.provision.split("/")[:4])) in set(search)]
+    return hits[:MAX_TEXT_HITS]
 
 
 def _text_fact(ctx, h, subject: str) -> dict:
@@ -281,7 +301,7 @@ def _text_fact(ctx, h, subject: str) -> dict:
     start = text.find(quote, h.start)
     snippet = quote if len(quote) <= 220 else quote[:220].rsplit(" ", 1)[0] + "…"
     return {**meta, "quote": quote, "start": start, "end": start + len(quote), "kind": "text",
-            "fact": f"{meta['bill']} {meta['section']} ({meta['heading']}) discusses {subject}: \"{snippet}\""}
+            "fact": f"{_where_in(meta)} discusses {subject}: \"{snippet}\""}
 
 
 def _text_facts(ans: Answer, ctx, hits, route: dict) -> None:
@@ -297,7 +317,7 @@ def _landscape(ans: Answer, ctx, search, codes, concepts, terms, hits, overall: 
     """Counts over the matching provisions (or everything loaded), narrated with cited examples."""
     g = ctx.graph
     if overall:
-        provs = LS.scope_all(g)
+        provs = LS.scope_all(g, search)
         subject = ""
     else:
         info = list(terms.term) if terms is not None and not terms.empty else []
@@ -307,7 +327,7 @@ def _landscape(ans: Answer, ctx, search, codes, concepts, terms, hits, overall: 
         subject = ans.route.get("subject_shown") or ans.route.get("subject_text") or ans.route.get("subject") or ""
     data = LS.compute(g, provs, include_pending=include_pending)
     ans.landscape = LS.chart(data, L.label)
-    for examples, fact in LS.facts(data, subject, L.label):
+    for examples, fact in LS.facts(data, subject, L.label, where=_where(ctx, search)):
         # Facts are keyed by their main cite, so each needs one not already used by another fact.
         cite = next((p for p in examples if p not in ans.citations), None)
         if cite is None:
@@ -499,7 +519,7 @@ def _subject_bills(ctx, route: dict, search, include_pending: bool) -> set[str] 
     titles = code_titles(ctx.graph)
     codes = [c for c in route.get("codes", []) if c in titles]
     concepts = sorted({m.concept_id for k in route.get("keywords", []) for m in ctx.matcher._raw(k)})
-    hits = _retrieve(ctx, route) if route.get("subject_text") else []
+    hits = _retrieve(ctx, route, search) if route.get("subject_text") else []
     if not codes and not concepts and not hits:
         return None
     provs = set(h.provision for h in hits)
@@ -783,6 +803,52 @@ def _readings(ctx, prov_id: str) -> list[dict]:
         out.append({"id": str(r).split("/id/", 1)[1], "label": str(g.value(r, NAV.readingLabel)),
                     "text": str(g.value(r, NAV.readingText)), "note": "placeholder - not TORF"})
     return sorted(out, key=lambda r: r["label"])
+
+
+def _place_comparison(ans: Answer, ctx, search, codes, concepts, route: dict, include_pending: bool = True) -> None:
+    """Two or more places side by side on the question's subject: per place, how many loaded bills
+    address it, across how many sections, under which topics, and the closest match (each cited). A
+    place with nothing on the subject is said plainly. No subject: each place's whole landscape."""
+    g = ctx.graph
+    subject = route.get("subject_shown") or route.get("subject_text") or ""
+    jur = {b["id"]: b["jurisdiction"] for b in ctx.bills}
+    by_place: dict[str, list[str]] = {j: [] for j in search}
+    if codes or concepts:
+        df = Q.lookup(g, search, topics=codes, concepts=concepts, impact_terms=[], include_pending=include_pending)
+        for j, pid in df[["jurCode", "provId"]].itertuples(index=False):
+            by_place.setdefault(j, []).append(pid)
+    for h in _retrieve(ctx, route, search):
+        by_place.setdefault(jur.get("/".join(h.provision.split("/")[:4]), ""), []).append(h.provision)
+    if not subject and not codes and not concepts:
+        by_place = {j: LS.scope_all(g, [j]) for j in search}
+    label = lambda j: ctx.config["jurisdictions"].get(j, {}).get("label", j)  # noqa: E731
+    what = subject or "AI"
+    for j in sorted(search, key=label):
+        provs = list(dict.fromkeys(by_place.get(j, [])))
+        if not provs:
+            ans.findings.append(f"No loaded {label(j)} bill addresses {what}.")
+            continue
+        data = LS.compute(g, provs, include_pending=include_pending)
+        top = data["top_bills"][:3]
+        cite = top[0]["provisions"][0]
+        meta = _prov_meta(ctx, cite)
+        topics = [L.label(t["key"]) for t in data["by_topic"][:2]]
+        under = f", mostly under {_join_or(topics, 'and')}" if topics else ""
+        others = [r["bill"] for r in top[1:3]]
+        also_named = f" Other bills: {_join_or(others, 'and')}." if others else ""
+        n_b, n_p = data["bills"], data["provisions"]
+        fact = (f"{label(j)}: {n_b} loaded {'bill addresses' if n_b == 1 else 'bills address'} {what} across "
+                f"{n_p} {'section' if n_p == 1 else 'sections'}{under}; the closest match is {_where_in(meta)}."
+                f"{also_named}")
+        also = [r["provisions"][0] for r in top[1:3]]
+        ans.citations[cite] = {**meta, "kind": "place", "fact": fact, "also": also}
+        for p in also:
+            ans.cell_citations.setdefault(p, _prov_meta(ctx, p))
+
+
+def _where_in(meta: dict) -> str:
+    """ "CA SB 1106 Sec. 2 (Definitions)", or without the parentheses when the section has no heading."""
+    return f"{meta['bill']} {meta['section']}" + (f" ({meta['heading']})" if meta.get("heading") else "")
 
 
 def _prov_meta(ctx, pid: str) -> dict:

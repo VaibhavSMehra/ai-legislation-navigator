@@ -133,3 +133,10 @@ def test_sections_keep_the_digest_as_a_preamble():
 
 def test_legiscan_key_is_redacted():
     assert "secret" not in redact_url("https://api.legiscan.com/?key=secret&op=getBill&id=1")
+
+
+def test_html_without_a_declared_charset_is_read_as_utf8():
+    from navigator.pipeline.sources.legiscan import html_text
+    page = "<html><body><p>Public Employees\u2019 Retirement \u201cAutomated decision system\u201d</p></body></html>"
+    assert "Employees\u2019 Retirement \u201cAutomated" in html_text(page.encode("utf-8"))
+    assert "Employees\u2019" in html_text(page.encode("cp1252"))  # not UTF-8: read as Windows-1252

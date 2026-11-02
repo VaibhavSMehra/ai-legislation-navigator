@@ -36,13 +36,18 @@ def stage(latest_action: str) -> str:
     return "Introduced"
 
 
-def scope_all(g) -> list[str]:
-    """Every provision with a topic label that wasn't rejected."""
+def scope_all(g, jurisdictions=None) -> list[str]:
+    """Every provision with a topic label that wasn't rejected, in `jurisdictions` (codes such as
+    "US-CO"; None: all)."""
     out = []
-    for p in g.subjects(RDF.type, NAV.Provision):
-        if any(str(g.value(a, NAV.status)) != "rejected" for a in g.objects(p, NAV.assignment)):
-            out.append(str(g.value(p, NAV.nodeId)))
-    return sorted(out)
+    wanted = set(jurisdictions) if jurisdictions is not None else None
+    for bill in g.subjects(RDF.type, NAV.Bill):
+        if wanted is not None and str(g.value(g.value(bill, NAV.hasJurisdiction), NAV.jurisdictionCode)) not in wanted:
+            continue
+        for p in g.objects(bill, NAV.hasProvision):
+            if any(str(g.value(a, NAV.status)) != "rejected" for a in g.objects(p, NAV.assignment)):
+                out.append(str(g.value(p, NAV.nodeId)))
+    return sorted(set(out))
 
 
 def compute(g, provisions: list[str], include_pending: bool = True) -> dict:
@@ -118,13 +123,15 @@ def _bill_of(g, pid: str) -> str:
     return str(g.value(b, NAV.nodeId)) if b is not None else ""
 
 
-def facts(data: dict, subject: str, label=lambda c: c) -> list[tuple[list[str], dict]]:
+def facts(data: dict, subject: str, label=lambda c: c, where: str = "") -> list[tuple[list[str], dict]]:
     """(example provisions, fact) pairs that read as one plain-language paragraph: how much activity
     there is, what it clusters around, how far it has got, which chamber leads, whether it leans
     toward restricting or enabling, when it happened, and the bills most on point. Every judgment
     word comes from a stated threshold on the counts. The caller cites a fact to its first example
-    not already used as another fact's main cite, plus the rest."""
+    not already used as another fact's main cite, plus the rest. `where` names the jurisdictions
+    counted ("Colorado", "U.S. federal"; "" when everything loaded is)."""
     out = []
+    loaded = f"loaded {where} " if where else "loaded "
     b, n = data["bills"], data["provisions"]
     if not b:
         return out
@@ -137,10 +144,10 @@ def facts(data: dict, subject: str, label=lambda c: c) -> list[tuple[list[str], 
     distinct = (f" Counting each House–Senate companion pair once ({_n(len(pairs), 'pair', 'pairs')}), that is "
                 f"{b - len(pairs)} distinct policy developments.") if pairs else ""
     if subject:
-        fact(first, f"{_n(b, 'loaded federal bill deals', 'loaded federal bills deal')} with {subject}, across "
+        fact(first, f"{_n(b, loaded + 'bill deals', loaded + 'bills deal')} with {subject}, across "
                     f"{_n(n, 'provision', 'provisions')}.{distinct}")
     else:
-        fact(first, f"Across the {b} loaded federal AI bills, {n} provisions carry a topic label.{distinct}")
+        fact(first, f"Across the {b} {loaded}AI bills, {n} provisions carry a topic label.{distinct}")
 
     top = data["by_topic"][:3]
     if top:

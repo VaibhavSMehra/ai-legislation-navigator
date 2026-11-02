@@ -96,3 +96,64 @@ def test_comparing_companions_says_they_are_one_development(state):
 def test_landscape_counts_companion_pairs_once(state):
     r = service.ask(state, "Give me the overall landscape")
     assert "distinct policy developments" in r["sentences"][0]["text"]
+
+
+@needs_graph
+@pytest.mark.parametrize("q", ["Colorado landscape", "What does Hawaii propose on artificial intelligence?",
+                               "What is happening in Texas?"])
+def test_a_place_with_no_subject_is_that_places_overall_landscape(state, q):
+    r = router.route(q, state)
+    assert (r["type"], r["overall"], r["choices"], r["missing"]) == ("landscape", True, [], "")
+
+
+@needs_graph
+def test_a_place_with_a_subject_still_looks_the_subject_up(state):
+    r = router.route("Which Colorado bills cover deepfakes?", state)
+    assert r["type"] == "lookup" and not r["overall"] and r["keywords"]
+
+
+@needs_graph
+def test_the_overall_landscape_counts_only_the_places_asked_about(state):
+    from navigator.slice import landscape as LS
+    every = LS.scope_all(state.graph)
+    assert every and LS.scope_all(state.graph, ["US-federal"]) == every
+    assert LS.scope_all(state.graph, ["US-CO"]) == []
+
+
+@needs_graph
+@pytest.mark.parametrize("q", ["compare testing in Colorado and California", "Compare Texas and California on AI in hiring",
+                               "Compare Colorado and California"])
+def test_two_places_and_no_bills_compare_the_places(state, q):
+    r = router.route(q, state)
+    assert r["type"] == "comparison" and r["compare_places"] and not r["choices"] and not r["missing"]
+
+
+@needs_graph
+def test_two_bills_still_compare_the_bills(state):
+    r = router.route("Compare H.R. 6266 and S. 3193", state)
+    assert r["type"] == "comparison" and not r["compare_places"]
+
+
+def test_state_bills_are_labeled_with_their_state(tmp_path):
+    from rdflib import Graph, Literal, URIRef
+    from rdflib.namespace import RDF, RDFS
+    from navigator.slice import queries as Q
+    from navigator.slice.ontology import NAV
+    g = Graph()
+    for bid, code, label in (("us-ca/2025-2026/sb/894", "US-CA", "SB894"), ("us-fed/119/hr/1", "US-federal", "H.R. 1"),
+                             ("us-co/2026/hb/1468", "US-CO", "CO HB 1468")):
+        b, j = URIRef(f"urn:t:{bid}"), URIRef(f"urn:t:j:{code}")
+        g.add((b, RDF.type, NAV.Bill)); g.add((b, RDFS.label, Literal(label)))  # noqa: E702
+        g.add((b, NAV.hasJurisdiction, j)); g.add((j, NAV.jurisdictionCode, Literal(code)))  # noqa: E702
+    path = tmp_path / "g.ttl"
+    g.serialize(path, format="turtle")
+    Q.use_store(g, path)
+    Q.relabel(g, service.state_bill_labels(g))
+    assert sorted(str(o) for o in g.objects(None, RDFS.label)) == ["CA SB 894", "CO HB 1468", "H.R. 1"]
+    rows = Q._STORES[g].query("SELECT ?l WHERE { ?b <http://www.w3.org/2000/01/rdf-schema#label> ?l }")
+    assert sorted(r["l"].value for r in rows) == ["CA SB 894", "CO HB 1468", "H.R. 1"]  # the query copy too
+
+
+@needs_graph
+def test_compare_is_the_request_not_the_subject(state):
+    assert "compar" not in router.route("compare testing in Colorado and California", state)["subject_text"]
