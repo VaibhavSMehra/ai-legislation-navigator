@@ -11,8 +11,8 @@
         "graph": {
           "ok": true,
           "file": "graph.public.ttl.gz",
-          "triples": 153079,
-          "bills": 96
+          "triples": 1575358,
+          "bills": 722
         },
         "ollama": {
           "required": false,
@@ -709,7 +709,7 @@
       },
       "status": 200,
       "response": {
-        "id": "us-fed/119/hr/9715/sec-2/decision/2026-10-28T205716Z",
+        "id": "us-fed/119/hr/9715/sec-2/decision/2026-11-04T205459Z",
         "provision": "us-fed/119/hr/9715/sec-2",
         "choice": "A",
         "rationale": "Subsection (a)(1) lists research-type uses; (a)(2) reads with them.",
@@ -717,7 +717,7 @@
           "us-fed/119/hr/9715/sec-2"
         ],
         "reviewer": "",
-        "at": "2026-10-28T20:57:16Z"
+        "at": "2026-11-04T20:54:59Z"
       }
     }
   ]

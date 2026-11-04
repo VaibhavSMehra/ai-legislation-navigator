@@ -95,6 +95,9 @@ async def lifespan(_app: FastAPI):
     s = state()  # load the graph once, before the first request
     if s.semantic is not None:  # load the embedding model now, not on the first question (~10 s)
         threading.Thread(target=s.semantic.qvecs, args=("warm up",), daemon=True).start()
+    if llm.chat_mode() == "conversational":  # load the local model and its prompt now, not on the first question
+        from app import planner
+        threading.Thread(target=planner.warm, daemon=True).start()
     yield
 
 
@@ -166,6 +169,8 @@ class AskBody(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     profile: str = "legal"
     overrides: dict[str, str] = Field(default_factory=dict)
+    # Earlier turns, oldest first, each the "turn" an answer returned (CHAT_MODE=conversational).
+    history: list[dict] = Field(default_factory=list, max_length=10)
 
 
 class DecisionBody(BaseModel):
@@ -227,7 +232,8 @@ def suggestions():
 @app.post("/ask", tags=["ask"], response_model=Slim)
 def ask_public(body: AskBody):
     """Answer a question: cited sentences, the citations they use, and the slots read from it."""
-    return service.slim(service.ask(state(), body.question.strip(), body.profile, body.overrides))
+    return service.slim(service.ask(state(), body.question.strip(), body.profile, body.overrides,
+                                    history=body.history[-3:]))
 
 
 @app.post("/summarize", tags=["ask"], response_model=Slim)
@@ -273,7 +279,7 @@ def meta():
     return {
         "jurisdictions": [{"code": j, "label": s.config["jurisdictions"].get(j, {}).get("label", j),
                            "bills": sum(b["jurisdiction"] == j for b in s.bills)} for j in s.jurisdictions],
-        "codes_only": s.codes_only, "provider": llm.provider_name(), "auth": auth.enabled(),
+        "codes_only": s.codes_only, "provider": llm.provider_name(), "chat_mode": llm.chat_mode(), "auth": auth.enabled(),
         "profiles": [{"id": k, "label": v} for k, v in (("gr", "Government relations"), ("legal", "Legal"),
                                                          ("tl", "Thought leadership"))],
         "versions": [onto.version_of(ROOT / "ontology" / f) for f in ("nav.ttl", "vocab.ttl", "shapes.ttl")],
@@ -285,7 +291,9 @@ def meta():
 
 @app.post("/api/ask", include_in_schema=False)
 def ask(body: AskBody):
-    return service.ask(state(), body.question.strip(), body.profile, body.overrides)
+    s = state()
+    r = service.ask(s, body.question.strip(), body.profile, body.overrides, history=body.history[-3:])
+    return {**r, "turn": service.turn(s, r)}
 
 
 @app.get("/api/review", include_in_schema=False)

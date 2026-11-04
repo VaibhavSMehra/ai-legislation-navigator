@@ -82,7 +82,9 @@ async def answer(question: str, shown: str | None = None) -> None:
 
     t0 = time.perf_counter()
     try:
-        r = await cl.make_async(service.ask)(state(), question, "legal", {}, report)
+        history = cl.user_session.get("history") or []  # earlier turns, for follow-ups (conversational mode)
+        r = await cl.make_async(service.ask)(state(), question, "legal", {}, report, history[-3:])
+        cl.user_session.set("history", (history + [service.turn(state(), r)])[-3:])
         await status.remove()
         await render(question, r, time.perf_counter() - t0)
     except Exception as exc:  # noqa: BLE001 - say so instead of leaving a spinner or nothing

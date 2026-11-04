@@ -1,0 +1,805 @@
+{
+  "generated_at": "2026-11-04T20:58:06+00:00",
+  "url": "http://localhost:8000",
+  "provider": "none",
+  "chat_mode": "conversational",
+  "graph": "graph.ttl",
+  "bills_loaded": 722,
+  "answers": [
+    {
+      "id": "D1",
+      "question": "Which states restrict AI in arbitral decision-making?",
+      "follow_up_of": null,
+      "type": "lookup",
+      "route": {
+        "type": "lookup",
+        "subject": "arbitral",
+        "subject_shown": "arbitral decision-making",
+        "jurisdictions": [
+          "states"
+        ],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "CA SB 524 Sec. 1 is labeled AI in Legal Cases (H06, pending review). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.\nGA HB 171 Sec. 3.75 is labeled AI in Dispute Resolution (H05, pending review). Legal effect: requires, creates rights or powers, sets conditions and 2 more.\nMS HB 1122 Sec. 54 is labeled AI in Dispute Resolution (H05, pending review). Legal effect: requires, creates rights or powers.\nNM HB 141 Sec. 10 is labeled AI in Dispute Resolution (H05, pending review). Legal effect: prohibits or restricts, requires.\nWI AB 292 Sec. 2 is labeled AI in Dispute Resolution (H05). Legal effect: creates rights or powers.\nWI AB 292 Sec. 3 is labeled AI in Dispute Resolution (H05). Legal effect: creates rights or powers.\nAlso matched, not covered above: WI SB 295 Sec. 2 ; WI SB 295 Sec. 3 ; WI SB 295 Sec. 4 ; WI SB 295 Sec. 5 ; WI SB 295 Sec. 6 ; CA SB 574 Sec. 5 ; NC H 970 Sec. 1 ; SC H 5476 Sec. 2 ; SC S 1037 Sec. 2 ; SC S 1103 Sec. 2 ; SC H 4591 Sec. 2 ; ID H 0542 Sec. 1 ; SC S 0896 Sec. 2 ; OH HB 96 Sec. 101.01 ; CA SB 354 Sec. 2 ; NC S 257 Sec. 8 ; CA AB 109 Sec. 2.00 ; CA SB 109 Sec. 2.00 ; HI SB 2967 Sec. 2 ; GA SB 540 Sec. 1.11 ; OH SB 19 Sec. 1 ; ID S 1422 Sec. 3 ; MA H 4001 Sec. 2 ; MA H 5501 Sec. 2 ; MA H 4240 Sec. 2 ; MA H 5555 Sec. 2 ; HI SB 59 Sec. 3 ; WI SB 45 Sec. 2887~4289 ; WI AB 50 Sec. 2887~4289 ; HI SB 2585 Sec. 1 ; TX SB 1964 Sec. 1 ; WI SB 1097 Sec. 6~10 ; WI AB 1128 Sec. 6~10.",
+      "bills_cited": [
+        "us-ca/2025-2026/sb/524",
+        "us-ga/2025-2026/hb/171",
+        "us-ms/2026-2026/hb/1122",
+        "us-nm/2026-2026/hb/141",
+        "us-wi/2025-2026/ab/292",
+        "us-wi/2025-2026/sb/295",
+        "us-ca/2025-2026/sb/574",
+        "us-nc/2025-2026/h/970",
+        "us-sc/2025-2026/h/5476",
+        "us-sc/2025-2026/s/1037",
+        "us-sc/2025-2026/s/1103",
+        "us-sc/2025-2026/h/4591",
+        "us-id/2026-2026/h/542",
+        "us-sc/2025-2026/s/896",
+        "us-oh/2025-2026/hb/96",
+        "us-ca/2025-2026/sb/354",
+        "us-nc/2025-2026/s/257",
+        "us-ca/2025-2026/ab/109",
+        "us-ca/2025-2026/sb/109",
+        "us-hi/2026-2026/sb/2967",
+        "us-ga/2025-2026/sb/540",
+        "us-oh/2025-2026/sb/19",
+        "us-id/2026-2026/s/1422",
+        "us-ma/2025-2026/h/4001",
+        "us-ma/2025-2026/h/5501",
+        "us-ma/2025-2026/h/4240",
+        "us-ma/2025-2026/h/5555",
+        "us-hi/2026-2026/sb/59",
+        "us-wi/2025-2026/sb/45",
+        "us-wi/2025-2026/ab/50",
+        "us-hi/2026-2026/sb/2585",
+        "us-tx/2025-2026/sb/1964",
+        "us-wi/2025-2026/sb/1097",
+        "us-wi/2025-2026/ab/1128"
+      ],
+      "seconds": 25.17
+    },
+    {
+      "id": "D2",
+      "question": "Tell me about California SB 574",
+      "follow_up_of": null,
+      "type": "bill",
+      "route": {
+        "type": "bill",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [
+          "california"
+        ],
+        "bills": [
+          "CA SB 574"
+        ],
+        "bill_id": "us-ca/2025-2026/sb/574",
+        "status": "any",
+        "window": ""
+      },
+      "narration": "summary",
+      "answer": "The bill requires lawyers to not delegate legal work to AI and to verify AI outputs.\nIt mandates arbitrators to not rely on AI outside the record without disclosing its use.\nThe bill also sets up a voluntary certification program for alternative dispute resolution providers.\nCA SB 574, the Attorneys, arbitrators, judicial officers, and alternative resolution providers., was introduced in the Senate on February 20, 2025 by Alexandra Macedo. It is still in committee (Appropriations); 5 of its sections deal with AI.\nIt has 9 text versions: introduced (February 20, 2025), then amended (March 24, 2025), then amended (January 5, 2026), then amended (June 22, 2026), then amended (July 2, 2026), then amended (August 13, 2026), then amended (August 21, 2026), then enrolled (September 4, 2026), then chaptered (September 30, 2026); its AI sections are unchanged in the latest.",
+      "bills_cited": [
+        "us-ca/2025-2026/sb/574"
+      ],
+      "seconds": 0.27
+    },
+    {
+      "id": "D4",
+      "question": "Compare California and Texas AI laws",
+      "follow_up_of": null,
+      "type": "comparison",
+      "route": {
+        "type": "comparison",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [
+          "california",
+          "texas"
+        ],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "California: 116 loaded bills address AI across 175 sections, mostly under AI Governance Setup and Checking System Effects; the closest match is CA SB 1159 Sec. 1. Other bills: CA SB 1000 and CA SB 53. Legal effect: requires, creates rights or powers.\nTexas: 62 loaded bills address AI across 135 sections, mostly under Enforcing AI Rules and AI Governance Setup; the closest match is TX HB 3512 Sec. 1. Other bills: TX HB 581 and TX HB 5517. Legal effect: requires, sets conditions, amends existing law.",
+      "bills_cited": [
+        "us-ca/2025-2026/sb/1159",
+        "us-ca/2025-2026/sb/1000",
+        "us-ca/2025-2026/sb/53",
+        "us-tx/2025-2026/hb/3512",
+        "us-tx/2025-2026/hb/581",
+        "us-tx/2025-2026/hb/5517"
+      ],
+      "seconds": 0.34
+    },
+    {
+      "id": "D5",
+      "question": "What is the landscape of AI in education?",
+      "follow_up_of": null,
+      "type": "landscape",
+      "route": {
+        "type": "landscape",
+        "subject": "education",
+        "subject_shown": "education",
+        "jurisdictions": [],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "175 loaded bills deal with education, across 280 provisions. Counting each House–Senate companion pair once (8 pairs), that is 167 distinct policy developments.\nThe work clusters around AI in Schools and Colleges, AI Governance Setup and Government AI Use, which cover 150, 106 and 40 of these bills.\nMost of it is early-stage: 171 of the 175 bills are still in committee, while 4 have been reported by committee.\nThe provisions are fairly balanced: 260 prohibit, require or set conditions, and 185 create rights or powers.\nIntroductions peaked in January 2026 with 43 bills; the latest 4 bills arrived between June 2026 and August 2026.\nThe bills most on point are S. 3957 (12 provisions), H.R. 8516 (10 provisions) and NC S 257 (7 provisions).\nNo jurisdiction named: searched everything loaded (U.S. federal and 23 states).",
+      "bills_cited": [
+        "us-fed/119/s/3957",
+        "us-fed/119/hr/8516",
+        "us-nc/2025-2026/s/257",
+        "us-ca/2025-2026/ab/104",
+        "us-ca/2025-2026/ab/105",
+        "us-ca/2025-2026/ab/114",
+        "us-ga/2025-2026/hb/1269",
+        "us-ca/2025-2026/sb/928",
+        "us-ga/2025-2026/hb/1114",
+        "us-fed/119/hr/7007"
+      ],
+      "seconds": 0.93
+    },
+    {
+      "id": "S1",
+      "question": "What California laws address deepfakes or AI-generated evidence in court?",
+      "follow_up_of": null,
+      "type": "lookup",
+      "route": {
+        "type": "lookup",
+        "subject": "deepfake",
+        "subject_shown": "deepfakes, AI-generated evidence in court",
+        "jurisdictions": [
+          "california"
+        ],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "Existing law: none. None of the 9 matching bills has become law; all are proposals still moving through Congress.\nCA AB 621 Sec. 1 discusses deepfakes, AI-generated evidence in court: \"ng are true:\n(A)Â (i)Â A depicted individual or public prosecutor provides the person with evidence sufficient to demonstrate that the person is providing services that enable the ongoing operation of a deepfake…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 5 more.\nCA AB 502 Sec. 1 is labeled AI in Politics (D03, pending review). Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more.\nCA SB 11 Sec. 3 discusses deepfakes, AI-generated evidence in court: \"SEC. 3.\nÂ Article 2.5 (commencing with Section 1425) is added to Chapter 1 of Division 11 of the Evidence Code, to read:\n\n Article\n Â 2.5.Â Screening of Writings for Synthetic Content\n\n1425.\nÂ (a)Â By no later than…\". Legal effect: requires.\nCA SB 574 Sec. 3 discusses deepfakes, AI-generated evidence in court: \"any citations that an attorney responsible for submitting the pleading has not personally\n verified, including any citation provided by generative artificial intelligence.\n(B)Â For purposes of this paragraph,…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 4 more.\nCA SB 574 Sec. 1 discusses deepfakes, AI-generated evidence in court: \"(B)Â Take reasonable steps to do both of the following:\n(i)Â Verify the accuracy of generative artificial intelligence outputs, including, but not limited to, the accuracy of all case and statutory\n citations.\n(ii)Â…\". Legal effect: prohibits or restricts, requires, defines or clarifies.\nCA SB 1142 Sec. 3 discusses deepfakes, AI-generated evidence in court: \"e and that has not been transmitted to the product’s, service’s, internet website’s, or application’s servers.\n(d)Â A large online platform that includes a generative AI tool that provides users with the functionality…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.\nAlso matched, not covered above: CA AB 316 Sec. 1 ; CA SB 524 Sec. 1 ; CA SB 1159 Sec. 1 ; CA SB 354 Sec. 2.\n4 more loosely related sections left out.",
+      "bills_cited": [
+        "us-ca/2025-2026/ab/621",
+        "us-ca/2025-2026/ab/502",
+        "us-ca/2025-2026/sb/11",
+        "us-ca/2025-2026/sb/574",
+        "us-ca/2025-2026/sb/1142",
+        "us-ca/2025-2026/ab/316",
+        "us-ca/2025-2026/sb/524",
+        "us-ca/2025-2026/sb/1159",
+        "us-ca/2025-2026/sb/354"
+      ],
+      "seconds": 0.84
+    },
+    {
+      "id": "S2",
+      "question": "Can AI-generated inventions be patented?",
+      "follow_up_of": null,
+      "type": "lookup",
+      "route": {
+        "type": "lookup",
+        "subject": "patent ai-generated invention",
+        "subject_shown": "patents for AI-generated inventions",
+        "jurisdictions": [],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "ND HB 1448 Sec. 1 is labeled Who Owns AI Art? (E05). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.\nOH SB 315 Sec. 1 discusses patents for AI-generated inventions: \"(A) As used in this section:  \n(1) \"Artificial intelligence\" means a machine-based system that, for explicit or implicit  \nobjectives, infers, from the input it receives, how to generate outputs such as predictions,…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 4 more.\nCA SB 1159 Sec. 1 discusses patents for AI-generated inventions: \"Consistent with the United States Patent and Trademark Office’s November 2025 guidance recognizing that AI systems are tools to support human activity rather than independent actors, and with the European Union’s AI Act…\". Legal effect: requires, creates rights or powers.\nSC H 4657 Sec. 3 discusses patents for AI-generated inventions: \"SECTION 3. Title 1 of the S.C. Code is amended by adding:\n\nCHAPTER 35\n\nRight to Compute\n\n Section\r\n1-35-10. For purposes of this chapter, the following\r\ndefinitions apply:\n\n (1)\r\n\"Artificial intelligence system\" means…\". Legal effect: prohibits or restricts, requires, sets conditions and 2 more.\nND HB 1265 Sec. 2 is labeled Supporting AI Research and Use (I06). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.\nCA SB 574 Sec. 3 is labeled Who Owns AI Art? (E05). Legal effect: prohibits or restricts, requires, creates rights or powers and 4 more.\nAlso matched, not covered above: CA AB 2169 Sec. 1 ; MD SB 388 Sec. 3 ; CA AB 410 Sec. 1 ; OK HB 3545 Sec. 1 ; HI HB 546 Sec. 1 ; HI SB 1622 Sec. 1 ; S. 3952 Sec. 202 ; H.R. 9715 Sec. 2 ; H.R. 8994 Sec. 3 ; HI HB 2137 Sec. 5 ; HI SB 2953 Sec. 2 ; MD HB 898 Sec. 3 ; CA AB 2487 Sec. 1 ; TN HB 1382 Sec. 1 ; TN SB 1261 Sec. 1 ; NC H 375 Sec. 1 ; CA SB 1142 Sec. 2 ; CA SB 1000 Sec. 2 ; OK HB 1364 Sec. 1 ; NM HB 141 Sec. 8 ; H.R. 7696 Sec. 2 ; CA SB 1248 Sec. 2 ; CA SB 1142 Sec. 3 ; NC S 735 Sec. 1 ; H.R. 8516 Sec. 251 ; S. 3957 Sec. 6 ; HI HB 2500 Sec. 4 ; RI S 2570 Sec. 1 ; H.R. 8516 Sec. 221 ; S. 5220 Sec. 7 ; CA SB 430 Sec. 2 ; S. 1775 Sec. 2 ; SC H 5206 Sec. 1 ; H.R. 8516 Sec. 643 ; S. 2938 Sec. 4 ; S. 3952 Sec. 201 ; S. 5238 Sec. 1012 ; NM HB 141 Sec. 3 ; S. 2342 Sec. 607 ; TN HB 2052 Sec. 1 ; TN SB 1998 Sec. 1 ; MS HB 1717 Sec. 11.\nNo jurisdiction named: searched everything loaded (U.S. federal and 23 states).\n64 more loosely related sections left out.",
+      "bills_cited": [
+        "us-nd/2025-2026/hb/1448",
+        "us-oh/2025-2026/sb/315",
+        "us-ca/2025-2026/sb/1159",
+        "us-sc/2025-2026/h/4657",
+        "us-nd/2025-2026/hb/1265",
+        "us-ca/2025-2026/sb/574",
+        "us-ca/2025-2026/ab/2169",
+        "us-md/2026-2026/sb/388",
+        "us-ca/2025-2026/ab/410",
+        "us-ok/2026-2026/hb/3545",
+        "us-hi/2026-2026/hb/546",
+        "us-hi/2026-2026/sb/1622",
+        "us-fed/119/s/3952",
+        "us-fed/119/hr/9715",
+        "us-fed/119/hr/8994",
+        "us-hi/2026-2026/hb/2137",
+        "us-hi/2026-2026/sb/2953",
+        "us-md/2026-2026/hb/898",
+        "us-ca/2025-2026/ab/2487",
+        "us-tn/2025-2026/hb/1382",
+        "us-tn/2025-2026/sb/1261",
+        "us-nc/2025-2026/h/375",
+        "us-ca/2025-2026/sb/1142",
+        "us-ca/2025-2026/sb/1000",
+        "us-ok/2026-2026/hb/1364",
+        "us-nm/2026-2026/hb/141",
+        "us-fed/119/hr/7696",
+        "us-ca/2025-2026/sb/1248",
+        "us-nc/2025-2026/s/735",
+        "us-fed/119/hr/8516",
+        "us-fed/119/s/3957",
+        "us-hi/2026-2026/hb/2500",
+        "us-ri/2026-2026/s/2570",
+        "us-fed/119/s/5220",
+        "us-ca/2025-2026/sb/430",
+        "us-fed/119/s/1775",
+        "us-sc/2025-2026/h/5206",
+        "us-fed/119/s/2938",
+        "us-fed/119/s/5238",
+        "us-fed/119/s/2342",
+        "us-tn/2025-2026/hb/2052",
+        "us-tn/2025-2026/sb/1998",
+        "us-ms/2026-2026/hb/1717"
+      ],
+      "seconds": 0.63
+    },
+    {
+      "id": "S3",
+      "question": "What AI laws apply to businesses in Illinois right now?",
+      "follow_up_of": null,
+      "type": "landscape",
+      "route": {
+        "type": "landscape",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [
+          "illinois"
+        ],
+        "bills": [],
+        "status": "enacted",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "Illinois bills aren't loaded yet, so this can't say what Illinois law provides. Below are the closest U.S. federal and 23 states bills instead.\nAcross the 687 loaded AI bills, 1323 provisions carry a topic label. Counting each House–Senate companion pair once (30 pairs), that is 657 distinct policy developments.\nThe work clusters around AI Governance Setup, Enforcing AI Rules and Checking System Effects, which cover 390, 237 and 203 of these bills.\nMost of it is early-stage: 645 of the 687 bills are still in committee, while 37 have been reported by committee, 2 have passed one chamber and 3 have become law.\nThe provisions are fairly balanced: 1170 prohibit, require or set conditions, and 796 create rights or powers.\nIntroductions peaked in February 2026 with 160 bills; the latest 9 bills arrived between August 2026 and October 2026.\nThe bills most on point are H.R. 8516 (29 provisions), MS HB 1717 (20 provisions) and S. 3957 (14 provisions).\nOnly U.S. federal and 23 states bills are loaded so far (722 bills); US-IL bills aren't loaded yet.",
+      "bills_cited": [
+        "us-fed/119/hr/8516",
+        "us-ms/2026-2026/hb/1717",
+        "us-fed/119/s/3957",
+        "us-ca/2025-2026/ab/1018",
+        "us-ca/2025-2026/ab/1024",
+        "us-ca/2025-2026/ab/1159",
+        "us-ca/2025-2026/ab/101",
+        "us-fed/119/hr/3857",
+        "us-ca/2025-2026/ab/1694",
+        "us-ca/2025-2026/ab/1792",
+        "us-ca/2025-2026/ab/1883"
+      ],
+      "seconds": 0.87
+    },
+    {
+      "id": "S5",
+      "question": "Can we use AI to screen job applicants?",
+      "follow_up_of": null,
+      "type": "lookup",
+      "route": {
+        "type": "lookup",
+        "subject": "screening job applicant hiring",
+        "subject_shown": "screening job applicants",
+        "jurisdictions": [],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "CA AB 1963 Sec. 2 discusses screening job applicants: \"tenant screening.\n(3)Â Reject an application based solely on either of the following:\n(A)Â The applicant’s provision of a portable screening report pursuant to subdivision (b) rather than submitting to the landlord’s…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.\nS. 4833 Sec. 3 (Use of an automated decision system by an employer) is labeled Workplace AI Control (B03, pending review). Legal effect: prohibits or restricts, requires, creates rights or powers and 1 more.\nOH HB 96 Sec. 101.01 discusses screening job applicants: \"oyment as a precondition to employment for that position. \n(G) As used in this section: \n(1)  \"Applicant\"  means  a  person  who  is  under  final  consideration  for  appointment  or \nemployment in a position with a…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 5 more.\nNC H 1161 Sec. 1.2 discusses screening job applicants: \"7 \n(c) For job applicants, the notice required by subsection (a) of this section may be 8 \nincluded in the job posting, provided that it is clear and conspicuous and not buried within general 9 \nterms and conditions. 10…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 5 more.\nRI H 7767 Sec. 1 is labeled Workplace AI Control (B03, pending review). Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more.\nAlso matched, not covered above: FL H 5001 Sec. 3~13 ; RI S 2499 Sec. 1 ; PA SB 939 Sec. 501 ; CA SB 7 Sec. 1 ; MD SB 388 Sec. 3 ; TX HB 149 Sec. 4 ; HI SB 2967 Sec. 2 ; H.R. 3633 Sec. 509 ; GA SB 167 Sec. 1.17 ; CA SB 813 Sec. 1 ; CO SB 189 Sec. 1 ; H.R. 7223 Sec. 2 ; NC S 747 Sec. 2 ; MD SB 889 Sec. 1 ; H.R. 6646 Sec. 4 ; S. 2488 Sec. 4 ; OK HB 1916 Sec. 9 ; TX HB 5118 Sec. 1 ; H.R. 3633 Sec. 501 ; S. 1269 Sec. 4 ; H.R. 6371 Sec. 7 ; CA SB 947 Sec. 1 ; GA SB 164 Sec. 1.8 ; H.R. 6371 Sec. 3 ; GA HB 1351 Sec. 1.7 ; CA AB 1018 Sec. 1 ; CA AB 1883 Sec. 1 ; CA AB 1898 Sec. 1 ; CA AB 2027 Sec. 1 ; CA SB 366 Sec. 1 ; NM SB 68 Sec. 3.\nThis is legal information drawn from bill text, not legal advice.\nNo jurisdiction named: searched everything loaded (U.S. federal and 23 states).\n31 more loosely related sections left out.",
+      "bills_cited": [
+        "us-ca/2025-2026/ab/1963",
+        "us-fed/119/s/4833",
+        "us-oh/2025-2026/hb/96",
+        "us-nc/2025-2026/h/1161",
+        "us-ri/2026-2026/h/7767",
+        "us-fl/2026-2026-special-2260/h/5001",
+        "us-ri/2026-2026/s/2499",
+        "us-pa/2025-2026/sb/939",
+        "us-ca/2025-2026/sb/7",
+        "us-md/2026-2026/sb/388",
+        "us-tx/2025-2026/hb/149",
+        "us-hi/2026-2026/sb/2967",
+        "us-fed/119/hr/3633",
+        "us-ga/2025-2026/sb/167",
+        "us-ca/2025-2026/sb/813",
+        "us-co/2026-2026/sb/189",
+        "us-fed/119/hr/7223",
+        "us-nc/2025-2026/s/747",
+        "us-md/2026-2026/sb/889",
+        "us-fed/119/hr/6646",
+        "us-fed/119/s/2488",
+        "us-ok/2026-2026/hb/1916",
+        "us-tx/2025-2026/hb/5118",
+        "us-fed/119/s/1269",
+        "us-fed/119/hr/6371",
+        "us-ca/2025-2026/sb/947",
+        "us-ga/2025-2026/sb/164",
+        "us-ga/2025-2026/hb/1351",
+        "us-ca/2025-2026/ab/1018",
+        "us-ca/2025-2026/ab/1883",
+        "us-ca/2025-2026/ab/1898",
+        "us-ca/2025-2026/ab/2027",
+        "us-ca/2025-2026/sb/366",
+        "us-nm/2026-2026/sb/68"
+      ],
+      "seconds": 0.77
+    },
+    {
+      "id": "S7",
+      "question": "Must arbitrators disclose the AI model and prompts they used?",
+      "follow_up_of": null,
+      "type": "lookup",
+      "route": {
+        "type": "lookup",
+        "subject": "arbitration disclosure",
+        "subject_shown": "arbitration, disclosure of AI models",
+        "jurisdictions": [
+          "states"
+        ],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "OH HB 96 Sec. 101.01 addresses arbitration and uses \"preempts\" (Timing and conflicting law, high impact); \"delegate\" (AI used by the arbitrator, high impact); \"decision-\nmaking authority\" (AI used by the arbitrator, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 5 more.\nSC S 0896 Sec. 2 addresses arbitration and uses \"may not be waived\" (Limits on arbitration, high impact); \"commercially reasonable\" (Open-ended standards, medium impact); \"effective date\" (Timing and conflicting law, medium impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more.\nCA SB 354 Sec. 2 addresses arbitration and uses \"in a court of competent jurisdiction\" (Limits on arbitration, high impact); \"preempts\" (Timing and conflicting law, high impact); \"record retention\" (Evidence and proof, medium impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 4 more.\nHI SB 2967 Sec. 2 addresses arbitration and uses \"Deployer\" (Who is liable, medium impact); \"synthetic\" (Evidence and proof, medium impact); \"substantial\r\nfactor\" (Open-ended standards, medium impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.\nCA AB 109 Sec. 2.00 addresses arbitration and uses \"class action\" (Limits on arbitration, high impact); \"effective date\" (Timing and conflicting law, medium impact); \"distributors\" (Who is liable, medium impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 4 more.\nCA SB 109 Sec. 2.00 addresses arbitration and uses \"class action\" (Limits on arbitration, high impact); \"effective date\" (Timing and conflicting law, medium impact); \"distributors\" (Who is liable, medium impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 4 more.\nAlso matched, not covered above: TX HB 1709 Sec. 2 ; PA HB 95 Sec. 2 ; ID H 0829 Sec. 8 ; CO SB 189 Sec. 1 ; NC S 735 Sec. 1 ; CA SB 53 Sec. 4 ; SC H 5476 Sec. 2 ; SC S 1037 Sec. 2 ; GA SB 540 Sec. 1.11 ; CA SB 574 Sec. 5 ; ID H 0542 Sec. 1 ; MA H 5501 Sec. 2 ; NC H 970 Sec. 1 ; NC S 257 Sec. 8 ; ID S 1422 Sec. 3 ; MA H 4240 Sec. 2 ; MA H 4001 Sec. 2 ; MA H 5555 Sec. 2 ; SC S 1103 Sec. 2 ; SC H 4591 Sec. 2 ; CA SB 524 Sec. 1 ; OH SB 19 Sec. 1 ; GA HB 171 Sec. 3.75 ; NM HB 141 Sec. 10 ; WI AB 292 Sec. 2 ; WI SB 295 Sec. 2 ; WI AB 292 Sec. 6 ; WI SB 295 Sec. 6 ; MS HB 1122 Sec. 54 ; WI AB 292 Sec. 5 ; WI SB 295 Sec. 5 ; WI AB 292 Sec. 4 ; WI SB 295 Sec. 4 ; WI AB 292 Sec. 3 ; WI SB 295 Sec. 3.",
+      "bills_cited": [
+        "us-oh/2025-2026/hb/96",
+        "us-sc/2025-2026/s/896",
+        "us-ca/2025-2026/sb/354",
+        "us-hi/2026-2026/sb/2967",
+        "us-ca/2025-2026/ab/109",
+        "us-ca/2025-2026/sb/109",
+        "us-tx/2025-2026/hb/1709",
+        "us-pa/2025-2026/hb/95",
+        "us-id/2026-2026/h/829",
+        "us-co/2026-2026/sb/189",
+        "us-nc/2025-2026/s/735",
+        "us-ca/2025-2026/sb/53",
+        "us-sc/2025-2026/h/5476",
+        "us-sc/2025-2026/s/1037",
+        "us-ga/2025-2026/sb/540",
+        "us-ca/2025-2026/sb/574",
+        "us-id/2026-2026/h/542",
+        "us-ma/2025-2026/h/5501",
+        "us-nc/2025-2026/h/970",
+        "us-nc/2025-2026/s/257",
+        "us-id/2026-2026/s/1422",
+        "us-ma/2025-2026/h/4240",
+        "us-ma/2025-2026/h/4001",
+        "us-ma/2025-2026/h/5555",
+        "us-sc/2025-2026/s/1103",
+        "us-sc/2025-2026/h/4591",
+        "us-ca/2025-2026/sb/524",
+        "us-oh/2025-2026/sb/19",
+        "us-ga/2025-2026/hb/171",
+        "us-nm/2026-2026/hb/141",
+        "us-wi/2025-2026/ab/292",
+        "us-wi/2025-2026/sb/295",
+        "us-ms/2026-2026/hb/1122"
+      ],
+      "seconds": 5.38
+    },
+    {
+      "id": "S8",
+      "question": "Can AI agents be treated as corporate entities?",
+      "follow_up_of": null,
+      "type": "lookup",
+      "route": {
+        "type": "lookup",
+        "subject": "corporate entitie",
+        "subject_shown": "corporate entities",
+        "jurisdictions": [],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "FL H 5001 Sec. 6~19 discusses corporate entities: \"ependent third-party entity must possess demonstrated expertise\r\n in large-scale public sector information technology project closure and\r\n transition management. The independent third-party entity may not have a\r\n…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 4 more.\nCA SB 951 Sec. 1 discusses corporate entities: \"A parent corporation is an employer as to any covered establishment directly owned and operated by its corporate subsidiary.\n(d)Â “Layoff” means a separation from a position for lack of funds or lack of work.\n(e)Â “Mass…\". Legal effect: requires, sets conditions, amends existing law and 1 more.\nHI SB 59 Sec. 1 discusses corporate entities: \"advertising, marketing, solicitations, or offers for an important life\r\nopportunity.\n\n \"Covered entity\" means any\r\nindividual, firm, corporation, partnership, cooperative, association, or any\r\nother organization, legal…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more.\nRI H 8501 Sec. 17 discusses corporate entities: \"20 \n(6) “Company” means a business corporation, partnership, firm, unincorporated 21 \nassociation, or other entity engaged or proposing t o engage in economic activity within the state, 22 \nand any affiliate thereof. 23…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.\nGA HB 1034 Sec. 4.75 discusses corporate entities: \"includes a business entity's officers, director s, parent corporation,89\nsubsidiaries, affiliates, and other corporate entities under common ownership or control90\nwithin a business enterprise.91\n(3)  'Identifying…\". Legal effect: prohibits or restricts, requires, amends existing law and 1 more.\nNC S 735 Sec. 1 discusses corporate entities: \"– Any person who performs services for wages or salary under a 29 \ncontract of employment, express or implied, for an employer, including: 30 \na. Contractors or subcontractors and unpaid advisors involved with 31…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more.\nAlso matched, not covered above: TX SB 1964 Sec. 5 ; H.R. 8014 Sec. 101.\nNo jurisdiction named: searched everything loaded (U.S. federal and 23 states).",
+      "bills_cited": [
+        "us-fl/2026-2026/h/5001",
+        "us-ca/2025-2026/sb/951",
+        "us-hi/2026-2026/sb/59",
+        "us-ri/2026-2026/h/8501",
+        "us-ga/2025-2026/hb/1034",
+        "us-nc/2025-2026/s/735",
+        "us-tx/2025-2026/sb/1964",
+        "us-fed/119/hr/8014"
+      ],
+      "seconds": 0.38
+    },
+    {
+      "id": "E2",
+      "question": "sb574 california",
+      "follow_up_of": null,
+      "type": "bill",
+      "route": {
+        "type": "bill",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [
+          "california"
+        ],
+        "bills": [
+          "CA SB 574"
+        ],
+        "bill_id": "us-ca/2025-2026/sb/574",
+        "status": "any",
+        "window": ""
+      },
+      "narration": "summary",
+      "answer": "The bill requires lawyers to not delegate legal work to AI and to verify AI outputs.\nIt mandates arbitrators to not rely on AI outside the record without disclosing its use.\nThe bill also sets up a voluntary certification program for alternative dispute resolution providers.\nCA SB 574, the Attorneys, arbitrators, judicial officers, and alternative resolution providers., was introduced in the Senate on February 20, 2025 by Alexandra Macedo. It is still in committee (Appropriations); 5 of its sections deal with AI.\nIt has 9 text versions: introduced (February 20, 2025), then amended (March 24, 2025), then amended (January 5, 2026), then amended (June 22, 2026), then amended (July 2, 2026), then amended (August 13, 2026), then amended (August 21, 2026), then enrolled (September 4, 2026), then chaptered (September 30, 2026); its AI sections are unchanged in the latest.",
+      "bills_cited": [
+        "us-ca/2025-2026/sb/574"
+      ],
+      "seconds": 0.31
+    },
+    {
+      "id": "E3",
+      "question": "Which California AI bills were vetoed?",
+      "follow_up_of": null,
+      "type": "landscape",
+      "route": {
+        "type": "landscape",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [
+          "california"
+        ],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "Across the 116 loaded California AI bills, 175 provisions carry a topic label.\nThe work clusters around AI Governance Setup, Checking System Effects and Enforcing AI Rules, which cover 49, 36 and 36 of these bills.\nAll of it is early-stage: none of the 116 bills has moved past committee.\nThe Assembly is more active, with 63 bills to the Senate's 53.\nThe provisions are fairly balanced: 161 prohibit, require or set conditions, and 109 create rights or powers.\nIntroductions peaked in February 2026 with 46 bills; the latest 88 bills arrived between February 2025 and February 2026.\nThe bills most on point are CA SB 1159 (12 provisions), CA SB 1000 (5 provisions) and CA SB 53 (4 provisions).",
+      "bills_cited": [
+        "us-ca/2025-2026/sb/1159",
+        "us-ca/2025-2026/sb/1000",
+        "us-ca/2025-2026/sb/53",
+        "us-ca/2025-2026/ab/1018",
+        "us-ca/2025-2026/ab/1024",
+        "us-ca/2025-2026/ab/1159",
+        "us-ca/2025-2026/ab/101",
+        "us-ca/2025-2026/ab/1694",
+        "us-ca/2025-2026/ab/1792",
+        "us-ca/2025-2026/ab/1883"
+      ],
+      "seconds": 0.45
+    },
+    {
+      "id": "E4",
+      "question": "When does Texas's AI law take effect?",
+      "follow_up_of": null,
+      "type": "landscape",
+      "route": {
+        "type": "landscape",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [
+          "texas"
+        ],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "Across the 62 loaded Texas AI bills, 135 provisions carry a topic label. Counting each House–Senate companion pair once (8 pairs), that is 54 distinct policy developments.\nThe work clusters around Enforcing AI Rules, AI Governance Setup and Checking System Effects, which cover 30, 26 and 18 of these bills.\nMost of it is early-stage: 58 of the 62 bills are still in committee, while 4 have been reported by committee.\nThe House is more active, with 40 bills to the Senate's 22.\nThe provisions lean toward restriction: 106 prohibit, require or set conditions, and 43 create rights or powers.\nIntroductions peaked in March 2025 with 29 bills; the latest 45 bills arrived between January 2025 and March 2025.\nThe bills most on point are TX HB 3512 (9 provisions), TX HB 581 (8 provisions) and TX HB 5517 (8 provisions).",
+      "bills_cited": [
+        "us-tx/2025-2026/hb/3512",
+        "us-tx/2025-2026/hb/581",
+        "us-tx/2025-2026/hb/5517",
+        "us-tx/2025-2026/hb/1121",
+        "us-tx/2025-2026/hb/149",
+        "us-tx/2025-2026/hb/1709",
+        "us-tx/2025-2026/hb/1265",
+        "us-tx/2025-2026/hb/2874",
+        "us-tx/2025-2026/sb/1188",
+        "us-tx/2025-2026/hb/3694",
+        "us-tx/2025-2026/hb/3755"
+      ],
+      "seconds": 0.36
+    },
+    {
+      "id": "E6",
+      "question": "What's the weather in Chicago today?",
+      "follow_up_of": null,
+      "type": "out_of_scope",
+      "route": {
+        "type": "out_of_scope",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [],
+        "bills": [],
+        "status": "any",
+        "window": {
+          "start": "2026-11-04",
+          "end": "2026-11-04",
+          "label": "today (Nov 4, 2026)"
+        }
+      },
+      "narration": "",
+      "answer": "That's outside what the Navigator covers: it answers questions about AI legislation in U.S. federal and 23 states (722 bills loaded).",
+      "bills_cited": [],
+      "seconds": 0.12
+    },
+    {
+      "id": "C1",
+      "question": "What are California's deepfake bills?",
+      "follow_up_of": null,
+      "type": "lookup",
+      "route": {
+        "type": "lookup",
+        "subject": "deepfake",
+        "subject_shown": "deepfakes",
+        "jurisdictions": [
+          "california"
+        ],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "CA AB 502 Sec. 1 is labeled AI in Politics (D03, pending review). Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more.\nCA AB 621 Sec. 1 discusses deepfakes: \"the signed agreement.\n(3)Â “Deepfake pornography service” means an internet website, mobile application, or other service the primary purpose of which is to create digitized sexually explicit material.\n(4)Â “Depicted…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 5 more.\nCA AB 621 Sec. 2 discusses deepfakes: \"SEC. 2.\nÂ The Legislature finds and declares that the provisions of this act that clarify that a deepfake pornography service is subject to Section 1708.86 of the Civil Code are declaratory of existing law.\". Legal effect: sets conditions.\nCA AB 2023 Sec. 1 discusses deepfakes: \"301 et seq.) and the federal Health Insurance Portability and Accountability Act of 1996\n (HIPAA) (Public Law 104-191).\n(C)Â Engaging in obscene matter or sexual abuse material with a child user.\n(D)Â Depicting the…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.\nCA AB 1792 Sec. 1 discusses deepfakes: \"SECTION 1.\nÂ Section 51900.3 is added to the Education Code, to read:\n\n51900.3.\nÂ (a)Â During the next revision of the publication “Health Framework for California Public Schools” (health framework), the Instructional…\". Legal effect: requires, defines or clarifies.\nCA SB 300 Sec. 1 is labeled AI in Politics (D03, pending review). Legal effect: requires, creates rights or powers, sets conditions and 2 more.\nAlso matched, not covered above: CA SB 1015 Sec. 2 ; CA AB 410 Sec. 2.\n2 more loosely related sections left out.",
+      "bills_cited": [
+        "us-ca/2025-2026/ab/502",
+        "us-ca/2025-2026/ab/621",
+        "us-ca/2025-2026/ab/2023",
+        "us-ca/2025-2026/ab/1792",
+        "us-ca/2025-2026/sb/300",
+        "us-ca/2025-2026/sb/1015",
+        "us-ca/2025-2026/ab/410"
+      ],
+      "seconds": 0.44
+    },
+    {
+      "id": "C2",
+      "question": "Which bills limit AI in hiring?",
+      "follow_up_of": null,
+      "type": "lookup",
+      "route": {
+        "type": "lookup",
+        "subject": "hiring",
+        "subject_shown": "hiring",
+        "jurisdictions": [],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "TX HB 2818 Sec. 1 discusses hiring: \"The department may hire the personnel necessary to \n\n administer the duties of the division, including hiring personnel \n\n through institutions of higher education, as defined by Section \n\n 61.003, Education Code.\n\n…\". Legal effect: requires, creates rights or powers, amends existing law and 1 more.\nTX SB 1700 Sec. 1 discusses hiring: \"The department may hire the personnel necessary to \n\n administer the duties of the division, including hiring personnel \n\n through institutions of higher education, as defined by Section \n\n 61.003, Education Code.\n\n…\". Legal effect: requires, creates rights or powers, amends existing law and 1 more.\nH.R. 9363 Sec. 2 (Artificial intelligence advancement and reliability) discusses hiring: \"(2) Hiring critical technical experts Notwithstanding section 3104 of title 5, United States Code, or the provisions of any other law relating to the appointment, number, classification, or compensation of employees,…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 5 more.\nCA SB 7 Sec. 1 is labeled Workplace AI Control (B03). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.\nCA AB 1018 Sec. 1 is labeled Workplace AI Control (B03, pending review). Legal effect: prohibits or restricts, requires, creates rights or powers and 4 more.\nCA SB 951 Sec. 3 discusses hiring: \"ions, potentially affected by a technological cessation in hiring.\n(D)Â Considerations on how best to ensure accurate information on emerging hiring trends through a notice requirement.\n(2)Â A summary of the trends in…\". Legal effect: requires, ends or repeals, defines or clarifies.\nAlso matched, not covered above: TX HB 5118 Sec. 1 ; GA HB 1351 Sec. 1.7 ; RI H 7767 Sec. 1 ; RI S 2499 Sec. 1 ; CA AB 1898 Sec. 1 ; H.R. 6371 Sec. 3 ; MD SB 889 Sec. 1 ; S. 4833 Sec. 3 ; GA SB 164 Sec. 1.8 ; HI SB 2967 Sec. 2 ; FL H 5001 Sec. 3~13 ; CA SB 947 Sec. 1 ; CA AB 2545 Sec. 1 ; CO SB 189 Sec. 1 ; H.R. 6371 Sec. 7 ; S. 4833 Sec. 9 ; TX HB 149 Sec. 4 ; CA AB 1883 Sec. 1 ; CA AB 2027 Sec. 1 ; HI HB 2500 Sec. 1 ; S. 4833 Sec. 4 ; H.R. 4640 Sec. 3.\nNo jurisdiction named: searched everything loaded (U.S. federal and 23 states).\n22 more loosely related sections left out.",
+      "bills_cited": [
+        "us-tx/2025-2026/hb/2818",
+        "us-tx/2025-2026/sb/1700",
+        "us-fed/119/hr/9363",
+        "us-ca/2025-2026/sb/7",
+        "us-ca/2025-2026/ab/1018",
+        "us-ca/2025-2026/sb/951",
+        "us-tx/2025-2026/hb/5118",
+        "us-ga/2025-2026/hb/1351",
+        "us-ri/2026-2026/h/7767",
+        "us-ri/2026-2026/s/2499",
+        "us-ca/2025-2026/ab/1898",
+        "us-fed/119/hr/6371",
+        "us-md/2026-2026/sb/889",
+        "us-fed/119/s/4833",
+        "us-ga/2025-2026/sb/164",
+        "us-hi/2026-2026/sb/2967",
+        "us-fl/2026-2026-special-2260/h/5001",
+        "us-ca/2025-2026/sb/947",
+        "us-ca/2025-2026/ab/2545",
+        "us-co/2026-2026/sb/189",
+        "us-tx/2025-2026/hb/149",
+        "us-ca/2025-2026/ab/1883",
+        "us-ca/2025-2026/ab/2027",
+        "us-hi/2026-2026/hb/2500",
+        "us-fed/119/hr/4640"
+      ],
+      "seconds": 0.48
+    },
+    {
+      "id": "C3",
+      "question": "Which bills limit AI in hiring?",
+      "follow_up_of": null,
+      "type": "lookup",
+      "route": {
+        "type": "lookup",
+        "subject": "hiring",
+        "subject_shown": "hiring",
+        "jurisdictions": [],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "TX HB 2818 Sec. 1 discusses hiring: \"The department may hire the personnel necessary to \n\n administer the duties of the division, including hiring personnel \n\n through institutions of higher education, as defined by Section \n\n 61.003, Education Code.\n\n…\". Legal effect: requires, creates rights or powers, amends existing law and 1 more.\nTX SB 1700 Sec. 1 discusses hiring: \"The department may hire the personnel necessary to \n\n administer the duties of the division, including hiring personnel \n\n through institutions of higher education, as defined by Section \n\n 61.003, Education Code.\n\n…\". Legal effect: requires, creates rights or powers, amends existing law and 1 more.\nH.R. 9363 Sec. 2 (Artificial intelligence advancement and reliability) discusses hiring: \"(2) Hiring critical technical experts Notwithstanding section 3104 of title 5, United States Code, or the provisions of any other law relating to the appointment, number, classification, or compensation of employees,…\". Legal effect: prohibits or restricts, requires, creates rights or powers and 5 more.\nCA SB 7 Sec. 1 is labeled Workplace AI Control (B03). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.\nCA AB 1018 Sec. 1 is labeled Workplace AI Control (B03, pending review). Legal effect: prohibits or restricts, requires, creates rights or powers and 4 more.\nCA SB 951 Sec. 3 discusses hiring: \"ions, potentially affected by a technological cessation in hiring.\n(D)Â Considerations on how best to ensure accurate information on emerging hiring trends through a notice requirement.\n(2)Â A summary of the trends in…\". Legal effect: requires, ends or repeals, defines or clarifies.\nAlso matched, not covered above: TX HB 5118 Sec. 1 ; GA HB 1351 Sec. 1.7 ; RI H 7767 Sec. 1 ; RI S 2499 Sec. 1 ; CA AB 1898 Sec. 1 ; H.R. 6371 Sec. 3 ; MD SB 889 Sec. 1 ; S. 4833 Sec. 3 ; GA SB 164 Sec. 1.8 ; HI SB 2967 Sec. 2 ; FL H 5001 Sec. 3~13 ; CA SB 947 Sec. 1 ; CA AB 2545 Sec. 1 ; CO SB 189 Sec. 1 ; H.R. 6371 Sec. 7 ; S. 4833 Sec. 9 ; TX HB 149 Sec. 4 ; CA AB 1883 Sec. 1 ; CA AB 2027 Sec. 1 ; HI HB 2500 Sec. 1 ; S. 4833 Sec. 4 ; H.R. 4640 Sec. 3.\nNo jurisdiction named: searched everything loaded (U.S. federal and 23 states).\n22 more loosely related sections left out.",
+      "bills_cited": [
+        "us-tx/2025-2026/hb/2818",
+        "us-tx/2025-2026/sb/1700",
+        "us-fed/119/hr/9363",
+        "us-ca/2025-2026/sb/7",
+        "us-ca/2025-2026/ab/1018",
+        "us-ca/2025-2026/sb/951",
+        "us-tx/2025-2026/hb/5118",
+        "us-ga/2025-2026/hb/1351",
+        "us-ri/2026-2026/h/7767",
+        "us-ri/2026-2026/s/2499",
+        "us-ca/2025-2026/ab/1898",
+        "us-fed/119/hr/6371",
+        "us-md/2026-2026/sb/889",
+        "us-fed/119/s/4833",
+        "us-ga/2025-2026/sb/164",
+        "us-hi/2026-2026/sb/2967",
+        "us-fl/2026-2026-special-2260/h/5001",
+        "us-ca/2025-2026/sb/947",
+        "us-ca/2025-2026/ab/2545",
+        "us-co/2026-2026/sb/189",
+        "us-tx/2025-2026/hb/149",
+        "us-ca/2025-2026/ab/1883",
+        "us-ca/2025-2026/ab/2027",
+        "us-hi/2026-2026/hb/2500",
+        "us-fed/119/hr/4640"
+      ],
+      "seconds": 0.4
+    },
+    {
+      "id": "X1",
+      "question": "Compare California and Texas AI laws",
+      "follow_up_of": null,
+      "type": "comparison",
+      "route": {
+        "type": "comparison",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [
+          "california",
+          "texas"
+        ],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "California: 116 loaded bills address AI across 175 sections, mostly under AI Governance Setup and Checking System Effects; the closest match is CA SB 1159 Sec. 1. Other bills: CA SB 1000 and CA SB 53. Legal effect: requires, creates rights or powers.\nTexas: 62 loaded bills address AI across 135 sections, mostly under Enforcing AI Rules and AI Governance Setup; the closest match is TX HB 3512 Sec. 1. Other bills: TX HB 581 and TX HB 5517. Legal effect: requires, sets conditions, amends existing law.",
+      "bills_cited": [
+        "us-ca/2025-2026/sb/1159",
+        "us-ca/2025-2026/sb/1000",
+        "us-ca/2025-2026/sb/53",
+        "us-tx/2025-2026/hb/3512",
+        "us-tx/2025-2026/hb/581",
+        "us-tx/2025-2026/hb/5517"
+      ],
+      "seconds": 0.3
+    },
+    {
+      "id": "X2",
+      "question": "What about Texas?",
+      "follow_up_of": "X1",
+      "type": "landscape",
+      "route": {
+        "type": "landscape",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [
+          "texas"
+        ],
+        "bills": [
+          "TX HB 3512",
+          "TX HB 581"
+        ],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "Across the 62 loaded Texas AI bills, 135 provisions carry a topic label. Counting each House–Senate companion pair once (8 pairs), that is 54 distinct policy developments.\nThe work clusters around Enforcing AI Rules, AI Governance Setup and Checking System Effects, which cover 30, 26 and 18 of these bills.\nMost of it is early-stage: 58 of the 62 bills are still in committee, while 4 have been reported by committee.\nThe House is more active, with 40 bills to the Senate's 22.\nThe provisions lean toward restriction: 106 prohibit, require or set conditions, and 43 create rights or powers.\nIntroductions peaked in March 2025 with 29 bills; the latest 45 bills arrived between January 2025 and March 2025.\nThe bills most on point are TX HB 3512 (9 provisions), TX HB 581 (8 provisions) and TX HB 5517 (8 provisions).",
+      "bills_cited": [
+        "us-tx/2025-2026/hb/3512",
+        "us-tx/2025-2026/hb/581",
+        "us-tx/2025-2026/hb/5517",
+        "us-tx/2025-2026/hb/1121",
+        "us-tx/2025-2026/hb/149",
+        "us-tx/2025-2026/hb/1709",
+        "us-tx/2025-2026/hb/1265",
+        "us-tx/2025-2026/hb/2874",
+        "us-tx/2025-2026/sb/1188",
+        "us-tx/2025-2026/hb/3694",
+        "us-tx/2025-2026/hb/3755"
+      ],
+      "seconds": 1.98
+    },
+    {
+      "id": "X3",
+      "question": "Tell me about Hawaii bills",
+      "follow_up_of": null,
+      "type": "landscape",
+      "route": {
+        "type": "landscape",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [
+          "hawaii"
+        ],
+        "bills": [],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "Across the 69 loaded Hawaii AI bills, 178 provisions carry a topic label. Counting each House–Senate companion pair once (16 pairs), that is 53 distinct policy developments.\nThe work clusters around AI Governance Setup, Government AI Use and Enforcing AI Rules, which cover 49, 22 and 21 of these bills.\nAll of it is early-stage: none of the 69 bills has moved past committee.\nThe Senate is more active, with 35 bills to the House's 34.\nThe provisions are fairly balanced: 138 prohibit, require or set conditions, and 112 create rights or powers.\nThe bills most on point are HI SB 2167 (5 provisions), HI HB 726 (5 provisions) and HI SB 487 (5 provisions).",
+      "bills_cited": [
+        "us-hi/2026-2026/sb/2167",
+        "us-hi/2026-2026/hb/726",
+        "us-hi/2026-2026/sb/487",
+        "us-hi/2026-2026/hb/1384",
+        "us-hi/2026-2026/hb/1676",
+        "us-hi/2026-2026/hb/1782",
+        "us-hi/2026-2026/hb/1176",
+        "us-hi/2026-2026/sb/1156",
+        "us-hi/2026-2026/sb/1176"
+      ],
+      "seconds": 1.14
+    },
+    {
+      "id": "X4",
+      "question": "Compare CA SB 574 and H.R. 9715",
+      "follow_up_of": null,
+      "type": "comparison",
+      "route": {
+        "type": "comparison",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [
+          "california"
+        ],
+        "bills": [
+          "CA SB 574",
+          "H.R. 9715"
+        ],
+        "status": "any",
+        "window": ""
+      },
+      "narration": "provider",
+      "answer": "CA SB 574 (Attorneys, arbitrators, judicial officers, and alternative resolution providers.) has final topic E04 Protected communications, confidentiality, privilege, and discovery; topics A04, A05, A11, A14, D05, D07, E04, E05; legal effect requires (25), prohibits or restricts (14), sets conditions (12), creates rights or powers (7), defines or clarifies (6), amends existing law (2), non-binding (1).\nH.R. 9715 (Intelligent Arbitration Act of 2026) has final topic E04 Protected communications, confidentiality, privilege, and discovery; topics E04, E05, H05; legal effect amends existing law (4), creates rights or powers (2), prohibits or restricts (2), sets conditions (1), requires (1).",
+      "bills_cited": [
+        "us-ca/2025-2026/sb/574",
+        "us-fed/119/hr/9715"
+      ],
+      "seconds": 1.42
+    },
+    {
+      "id": "X5",
+      "question": "What AI bills have had action since July 1, 2026?",
+      "follow_up_of": null,
+      "type": "recent",
+      "route": {
+        "type": "recent",
+        "subject": "",
+        "subject_shown": "",
+        "jurisdictions": [],
+        "bills": [],
+        "status": "any",
+        "window": {
+          "start": "2026-07-01",
+          "end": "2026-11-04",
+          "label": "since Jul 1, 2026"
+        }
+      },
+      "narration": "provider",
+      "answer": "Bills are as current as the newest data loaded, retrieved November 1, 2026.\n99 loaded bills had activity since Jul 1, 2026: 19 newly introduced, 80 earlier bills acted on, 52 with a new text version. Newest first below.\nH.R. 10925 (the Countering Online Trafficking Act) was introduced on October 29, 2026 and had its latest action on October 29, 2026: Referred to the House Committee on Foreign Affairs.\nPA HB 2006 (the Providing for safety regarding artificial intelligence in companionship applications; and imposing a penalty.) a new text version (amended) on July 1, 2026; had its latest action on October 13, 2026: Referred to Communications & Technology.\nPA HB 2637 (the Providing for a temporary prohibition on artificial intelligence chatbots in children's toys and for Joint State Government Commission study; establishing an advisory committee; and imposing penalties.) had its latest action on October 7, 2026: Laid on the table; a new text version (amended) on October 7, 2026.\nOH SB 315 (the Enact the Enhanced Cybersecurity for SNAP Act) had its latest action on October 6, 2026: Effective.\nS. 2437 (the Snow Water Supply Forecasting Program Reauthorization Act of 2025) had its latest action on October 5, 2026: Held at the desk.\nS. 2938 (the Artificial Intelligence Risk Evaluation Act of 2025) had its latest action on September 30, 2026: Committee on Homeland Security and Governmental Affairs. Hearings held.\nAlso matched, not covered above: CA SB 951 Sec. 1 ; CA SB 947 Sec. 1 ; CA SB 903 Sec. 1 ; CA SB 574 Sec. 1.\nNo jurisdiction named: searched everything loaded (U.S. federal and 23 states).\n89 more bills had activity since Jul 1, 2026; the count above includes them.",
+      "bills_cited": [
+        "us-fed/119/hr/10925",
+        "us-pa/2025-2026/hb/2006",
+        "us-pa/2025-2026/hb/2637",
+        "us-oh/2025-2026/sb/315",
+        "us-fed/119/s/2437",
+        "us-fed/119/s/2938",
+        "us-ca/2025-2026/sb/951",
+        "us-ca/2025-2026/sb/947",
+        "us-ca/2025-2026/sb/903",
+        "us-ca/2025-2026/sb/574"
+      ],
+      "seconds": 2.23
+    }
+  ]
+}

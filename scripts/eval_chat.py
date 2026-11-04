@@ -87,7 +87,7 @@ def main(argv=None) -> int:
                "narration": r.get("narration"), "answer": answer_text(r), "bills_cited": bills_cited(r),
                "seconds": secs}
         rows.append(row)
-        history.append({"question": q, "route": r.get("route", {}), "bills": row["bills_cited"]})
+        history.append(r.get("turn") or {"question": q, "plan": {}, "bills": row["bills_cited"]})
         print(f"{qid:4} {row['type'] or '?':10} {len(row['bills_cited']):3} bills {secs:6.1f}s  {q}", flush=True)
     out = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "url": args.url,
            "provider": meta.get("provider"), "chat_mode": meta.get("chat_mode", "rules"),

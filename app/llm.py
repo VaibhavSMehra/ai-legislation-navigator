@@ -9,6 +9,9 @@ A provider does two jobs for the answer pipeline (navigator.slice.answer.ask):
 LLM_PROVIDER selects it:
   none    (default) rule-based router + sentence templates; no model at all
   ollama  the local Ollama model (config/llm.yaml); local use only, never in hosted builds
+CHAT_MODE=conversational overrides it with the conversational provider: the local model reads the
+question into a plan (app/planner.py) with the last turns as context. Default CHAT_MODE=rules, and
+hosted builds keep it: rules and templates, no model.
 No external model APIs are wired in: none may be called until AAA approves taxonomy use.
 """
 
@@ -19,6 +22,7 @@ import os
 from typing import Protocol
 
 PROVIDERS = ("none", "ollama")
+CHAT_MODES = ("rules", "conversational")
 log = logging.getLogger(__name__)
 
 
@@ -71,6 +75,28 @@ class OllamaProvider:
         return self._tasks.narrate(question, [{"cite": f["cite"], "fact": f["fact"]} for f in facts])
 
 
+class ConversationalProvider(RuleProvider):
+    """CHAT_MODE=conversational: the model's plan routes the question (app/planner.py, falling back
+    to the rule router field by field); sentences are still templated."""
+
+    name = "conversational"
+
+    def __init__(self, state, profile: str = "legal", history: list[dict] | None = None) -> None:
+        super().__init__(state, profile)
+        self.history = list(history or [])
+
+    def route(self, question: str, codes_text: str, request_types: list[str]) -> dict:
+        from app import planner
+        return planner.route(question, self.state, self.history)
+
+
+def chat_mode() -> str:
+    mode = os.environ.get("CHAT_MODE", "rules").strip().lower() or "rules"
+    if mode not in CHAT_MODES:
+        raise ValueError(f"CHAT_MODE must be one of {CHAT_MODES}, got {mode!r}")
+    return mode
+
+
 def provider_name() -> str:
     name = os.environ.get("LLM_PROVIDER", "none").strip().lower() or "none"
     if name not in PROVIDERS:
@@ -78,5 +104,7 @@ def provider_name() -> str:
     return name
 
 
-def get_provider(state, profile: str = "legal") -> Provider:
+def get_provider(state, profile: str = "legal", history: list[dict] | None = None) -> Provider:
+    if chat_mode() == "conversational":
+        return ConversationalProvider(state, profile, history)
     return OllamaProvider(state, profile) if provider_name() == "ollama" else RuleProvider(state, profile)

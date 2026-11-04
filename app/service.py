@@ -201,12 +201,29 @@ def counts(state: AppState) -> dict:
 
 
 def ask(state: AppState, question: str, profile: str = "legal", overrides: dict | None = None,
-        progress=None) -> dict:
+        progress=None, history: list[dict] | None = None) -> dict:
+    """`history`: the conversation's earlier turns, oldest first, as each answer's "turn" returned
+    them (used in CHAT_MODE=conversational; the rules ignore it)."""
     profile = profile if profile in PROFILES else "legal"
     templates = llm.RuleProvider(state, profile)
-    ans = A.ask(question, state, llm.get_provider(state, profile), overrides,
+    ans = A.ask(question, state, llm.get_provider(state, profile, history), overrides,
                 fallback=lambda facts: templates.narrate(question, facts), progress=progress)
     return answer_json(state, ans, question, profile)
+
+
+def turn(state: AppState, r: dict) -> dict:
+    """What the next question may refer back to: the question, its plan, and the bills it cited in
+    the order the answer brings them up ("the second one")."""
+    labels = {b["id"]: b["bill"] for b in state.bills}
+    cites = r["citations"]
+    order = [c for s in r["sentences"] for c in s["cites"]] + list(cites)
+    bills = list(dict.fromkeys(cites[c]["bill_id"] for c in order if c in cites and cites[c].get("bill_id")))
+    if r["route"].get("bill_id"):
+        bills = [r["route"]["bill_id"]] + [b for b in bills if b != r["route"]["bill_id"]]
+    route = r["route"]
+    plan = route.get("plan") or {"intent": route.get("type"), "topics": [route["subject_shown"]] if route.get("subject_shown") else [],
+                                 "jurisdictions": route.get("jurisdictions", []), "status": route.get("status", "any")}
+    return {"question": r["question"], "plan": plan, "bills": [labels.get(b, b) for b in bills[:10]]}
 
 
 def summarize(state: AppState, topic: str = "", bill_ids: list[str] | None = None, profile: str = "legal") -> dict:
@@ -240,7 +257,7 @@ def answer_json(state: AppState, ans: A.Answer, question: str, profile: str) -> 
                                                        for j in ans.jurisdictions_searched]},
         "summary": {"provisions": len(ans.citations), "bills": len(bills)} if ans.citations else None,
         "sentences": sentences, "rejected": ans.rejected, "citations": cites, "labels": labels,
-        "readings": readings, "grid": ans.grid, "codes_only": state.codes_only,
+        "readings": readings, "grid": ans.grid, "codes_only": state.codes_only, "chat_mode": llm.chat_mode(),
         "choices": [{"code": c, "label": "Overall federal landscape" if c == "*" else L.label(c)} for c in ans.choices],
         "landscape": ans.landscape,
         "torf": tonal(state, list(cites)),

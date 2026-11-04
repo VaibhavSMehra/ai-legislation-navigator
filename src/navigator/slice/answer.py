@@ -163,6 +163,12 @@ def ask(question: str, ctx, tasks, overrides: dict | None = None, fallback=None,
     labels = overrides.get("labels") if overrides.get("labels") in ("all", "accepted") else "all"
     ans = Answer(question, route)
     ans.defaults = {"status": "enacted" if route.get("status") == "enacted" else "any", "labels": labels}
+    if route.get("type") == "out_of_scope":  # conversational plans only: one sentence, no bills
+        ans.findings.append(f"That's outside what the Navigator covers: it answers questions about AI legislation "
+                            f"in {_loaded_label(ctx)} ({len(ctx.bills)} bills loaded).")
+        return ans
+    if route.get("advice"):  # "Can we...", "Is it legal to...": conversational plans only
+        ans.notes.append("This is legal information drawn from bill text, not legal advice.")
     names = yaml.safe_load((ROOT / "config" / "jurisdiction_names.yaml").read_text(encoding="utf-8"))
     search, missing = resolve_jurisdictions(route.get("jurisdictions", []), ctx.jurisdictions, names)
     ans.jurisdictions_searched = search

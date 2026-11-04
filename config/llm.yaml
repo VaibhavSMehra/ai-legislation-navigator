@@ -35,3 +35,14 @@ units:
     max_labels: 1                 # per unit; extra accepted A labels are marked "capped"
     require_categories: [obligative, restrictive, generative, extinctive, amendatory]
   stage1_retry: true        # re-ask stage 1 when stage 2 finds no topic in any chosen cluster
+
+# Conversational chat (CHAT_MODE=conversational, app/planner.py): overrides the settings above for
+# chat calls only. A smaller context than classification's, so the model fits beside the app's graph
+# in this laptop's memory; kept loaded between questions and warmed when the app starts.
+chat:
+  num_ctx: 4096
+  keep_alive: 2h
+  timeout_seconds: 60
+  max_output_tokens:
+    plan: 200
+  prompt_version: "c1"     # bump when the plan prompt or examples change
