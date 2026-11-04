@@ -290,7 +290,7 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
             graph = GraphStore()
         summary.update(summaries=0, torf_sections=0, rounds=0,
                        worker={"done": 0, "failed": 0, "stale": 0, "minutes": 0.0, "pending_left": None})
-        torf_deadline = time.monotonic() + max_torf_minutes * 60 if max_torf_minutes is not None else None
+        torf_time = TorfTime(max_torf_minutes)
         pending = dict(touched)  # bills to (re)write in the graph at the end of this round
         while True:
             # 1. Classify: one round's budget (--until-done: a checkpoint's worth; otherwise --max-llm-minutes).
@@ -320,15 +320,20 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
                     except Exception as exc:  # noqa: BLE001 - a summary failure must not block the bill
                         summary["failures"].append({"stage": "summary", "bill": bid, "error": f"{type(exc).__name__}: {exc}"})
                 try:
-                    summary["torf_sections"] += torf.update(rec, deadline=torf_deadline)
+                    summary["torf_sections"] += torf.update(rec, deadline=torf_time.start())
                 except Exception as exc:  # noqa: BLE001
                     summary["failures"].append({"stage": "torf", "bill": bid, "error": f"{type(exc).__name__}: {exc}"})
+                finally:
+                    torf_time.stop()
                 store.save(rec)
                 pending[bid] = rec
             # TORF time left over goes to sections scored in no earlier run (any bill, not only this round's).
             torf_backlog = 0
             if getattr(torf, "enabled", False):
-                summary["torf_sections"] += torf.backlog(store, deadline=torf_deadline)
+                try:
+                    summary["torf_sections"] += torf.backlog(store, deadline=torf_time.start())
+                finally:
+                    torf_time.stop()
                 torf_backlog = torf.remaining(store)
             torf.save()
 
@@ -374,8 +379,7 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
                      summary["rounds"], w["done"], w["pending_left"], round_updates, torf_backlog)
             if not until_done or (w["pending_left"] == 0 and torf_backlog == 0):
                 break
-            if not w["done"] and not w["stopped_for_time"] and torf_backlog and torf_deadline is not None \
-                    and time.monotonic() >= torf_deadline:
+            if not w["done"] and not w["stopped_for_time"] and torf_backlog and torf_time.spent:
                 break  # nothing left to classify and the TORF time is spent
         summary["torf_backlog"] = torf.remaining(store) if getattr(torf, "enabled", False) else 0
         return _finish(summary, st, run_id, t0, logs, dry_run)
@@ -406,6 +410,29 @@ def _finish(summary: dict, st: State, run_id: int | None, t0: float, logs: Path,
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         (logs / f"run-{run_id}-{stamp}.json").write_text(json.dumps(summary, indent=1, default=str) + "\n", encoding="utf-8")
     return summary
+
+
+class TorfTime:
+    """--max-torf-minutes as TORF time actually spent, summed over the run's rounds. (A deadline set
+    when the run starts is used up by classification before TORF ever runs.) Each TORF step asks
+    start() for its deadline and calls stop() after; None means no limit."""
+
+    def __init__(self, minutes: float | None, clock=time.monotonic) -> None:
+        self.left = minutes * 60 if minutes is not None else None
+        self.clock, self._t = clock, None
+
+    def start(self) -> float | None:
+        self._t = self.clock()
+        return None if self.left is None else self._t + max(0.0, self.left)
+
+    def stop(self) -> None:
+        if self.left is not None and self._t is not None:
+            self.left -= self.clock() - self._t
+        self._t = None
+
+    @property
+    def spent(self) -> bool:
+        return self.left is not None and self.left <= 0
 
 
 class KeepAwake:

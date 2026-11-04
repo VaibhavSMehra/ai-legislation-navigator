@@ -260,3 +260,19 @@ def test_records_saved_before_the_pipeline_noted_tokens_resume_on_the_legiscan_c
     assert ingest.saved_token(LegiScanStates, old) == "abc"
     assert ingest.saved_token(LegiScanStates, {**old, "pipeline": {"change_token": None}}) is None  # graph-rejected
     assert ingest.saved_token(Source, old) is None  # a source with no token in its records always fetches
+
+
+
+def test_the_torf_limit_counts_torf_time_not_time_since_the_run_started():
+    now = [0.0]
+    t = R.TorfTime(30, clock=lambda: now[0])
+    now[0] = 7200.0  # two hours of classification first
+    deadline = t.start()
+    assert deadline == 7200.0 + 1800 and not t.spent  # the full 30 minutes are still there
+    now[0] += 600
+    t.stop()
+    assert t.left == 1200 and t.start() == now[0] + 1200
+    now[0] += 1200
+    t.stop()
+    assert t.spent and t.start() == now[0]  # used up: the next step stops at once
+    assert R.TorfTime(None).start() is None and not R.TorfTime(None).spent

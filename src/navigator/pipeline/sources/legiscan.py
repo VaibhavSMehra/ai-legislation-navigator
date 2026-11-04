@@ -144,16 +144,44 @@ def decode_text(doc: dict) -> str:
 BLOCK_TAGS = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "section", "pre", "blockquote"}
 
 
+META_CHARSET = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?\s*([A-Za-z0-9._:-]+)""", re.I)
+BOMS = ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"))
+
+
+def html_charset(raw: bytes) -> str | None:
+    """The charset the document declares: a byte-order mark, or <meta charset> / http-equiv
+    Content-Type in its head. (getBillText returns the document alone, with no HTTP headers.)"""
+    for bom, enc in BOMS:
+        if raw.startswith(bom):
+            return enc
+    m = META_CHARSET.search(raw[:4096])
+    if m:
+        import codecs
+        try:
+            return codecs.lookup(m.group(1).decode("ascii")).name
+        except LookupError:
+            return None
+    return None
+
+
+def decode_html(raw: bytes) -> str:
+    """HTML bytes as text: the declared charset, else UTF-8, else Windows-1252 (UTF-8 fails on
+    nearly any non-UTF-8 text, so the fallback can't misread a UTF-8 page)."""
+    declared = html_charset(raw)
+    for enc in ([declared] if declared else []) + ["utf-8"]:
+        try:
+            return raw.decode(enc).lstrip("\ufeff")
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("cp1252", errors="replace")
+
+
 def html_text(raw: bytes) -> str:
     """Visible text of an HTML document, with a line break after each block element. The bytes are
-    decoded first (UTF-8, else Windows-1252): given bytes with no declared charset, as California's
-    pages are, lxml assumes Latin-1 and an apostrophe comes out as three characters."""
+    decoded first (html_charset): given bytes with no declared charset, as California's pages are,
+    lxml assumes Latin-1 and an apostrophe comes out as three characters."""
     import lxml.html
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        text = raw.decode("cp1252", errors="replace")
-    root = lxml.html.document_fromstring(text)
+    root = lxml.html.document_fromstring(decode_html(raw))
     for bad in root.xpath("//script|//style"):
         bad.drop_tree()
     for el in root.iter():
@@ -163,16 +191,41 @@ def html_text(raw: bytes) -> str:
     return re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n\n", text)).strip()
 
 
-SECTION_START = re.compile(r"(?m)^\s*(SECTION|SEC\.)\s+(\d+(?:\.\d+)*[a-z]?)\.?\s+")
+# A section heading at the start of a line, in any case: "SECTION 1.", "Section 5.", "Sec. 2-102.",
+# "§ 5.", "NEW SECTION. Sec. 1." (Washington). The number ends in a period followed by text, so a
+# reference ("Section 5 of chapter") isn't one. Minnesota's page headers ("1Section 1." after the
+# zero-width spaces go) don't start the line with the keyword, so they aren't either.
+SECTION_START = re.compile(r"(?mi)^[ \t]*(?:NEW SECTION\.[ \t]+)?(?:SECTION|SEC\.|§)[ \t]*(\d+(?:[.-]\d+)*[a-z]?)\.(?=\s+\S)")
+# New Jersey and Virginia number their sections "1. That § 9.1-101 ...", "2. (New section) ...".
+NUMBERED_START = re.compile(r"(?m)^[ \t]*(\d+)\.[ \t]+(?=\S)")
+NUMBERED_STATES = {"US-NJ", "US-VA"}
+LINE_NUMBER = re.compile(r"(?m)^[ \t]*\d+(?:\.\d+)?[ \t]+")  # "4 ", " 13 ", "1.8 " (Minnesota)
 
 
-def split_sections(text: str) -> list[dict]:
-    """State bill text -> sections at each "SECTION 1." / "SEC. 2." line; the text before the first
-    one (title, digest) is the first part, labeled "Preamble". Offsets are into `text`."""
-    starts = [(m.start(), m.group(2)) for m in SECTION_START.finditer(text)]
+def normalize_text(text: str) -> str:
+    """Drop zero-width spaces, and the printed line numbers that Illinois, New York and Minnesota
+    put at the start of every line (they split phrases: "artificial\n6 intelligence"). Numbers
+    are stripped only when most lines carry one, so a numbered list isn't touched."""
+    text = text.replace("\u200b", "")
+    lines = [l for l in text.splitlines() if l.strip()]
+    if lines and sum(1 for l in lines if LINE_NUMBER.match(l)) >= 0.6 * len(lines):
+        text = LINE_NUMBER.sub("", text)
+    return text
+
+
+def split_sections(text: str, jurisdiction: str = "") -> list[dict]:
+    """State bill text -> sections at each heading (SECTION_START, and numbered sections in
+    NUMBERED_STATES); the text before the first one (title, digest) is the first part, labeled
+    "Preamble". A text with no heading at all (a resolution) is one part, "Text": it is the
+    operative text, not a digest. Offsets are into `text`."""
+    starts = [(m.start(), m.group(1)) for m in SECTION_START.finditer(text)]
+    if not starts and jurisdiction in NUMBERED_STATES:
+        starts = [(m.start(), m.group(1)) for m in NUMBERED_START.finditer(text)]
     out = []
-    if not starts or starts[0][0] > 0:
-        end = starts[0][0] if starts else len(text)
+    if not starts:
+        return [{"label": "Text", "start": 0, "end": len(text)}] if text.strip() else []
+    if starts[0][0] > 0:
+        end = starts[0][0]
         if text[:end].strip():
             out.append({"label": "Preamble", "start": 0, "end": end})
     for i, (s, n) in enumerate(starts):
@@ -276,7 +329,7 @@ def build_record(client: LegiScanClient, b: dict, bill_key: str, credit: str, li
         raise LookupError(f"{bill_key}: no text published yet")
     latest = texts[-1]
     doc = client.bill_text(int(latest["doc_id"]))
-    text = decode_text(doc)
+    text = normalize_text(decode_text(doc))
     retrieved = utc_now()
     content_hash = "sha256:" + sha256(text)
     btype, number = _number(b["bill_number"])
@@ -288,7 +341,7 @@ def build_record(client: LegiScanClient, b: dict, bill_key: str, credit: str, li
                  "date": t.get("date") or "", "source_url": t.get("state_link") or t.get("url") or "",
                  "content_hash": content_hash if t is latest else None, "doc_id": int(t["doc_id"]),
                  "mime": t.get("mime", "")} for t in texts]
-    parts = split_sections(text)
+    parts = split_sections(text, f"US-{b['state']}")
     node_ids = ids.section_ids(bill_key, [(k, p["label"]) for k, p in enumerate(parts)])
     sections = []
     for k, p in enumerate(parts):
