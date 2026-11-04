@@ -15,7 +15,7 @@ from navigator.pipeline.sources.base import sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 # UTF-8 read as Latin-1 ("â\x80\x99"), or as Windows-1252 ("â€™"): a lead byte and its continuations.
-MOJIBAKE = re.compile("[Â-ß][\u0080-¿]|[à-ï][\u0080-¿]{2}|â€")
+MOJIBAKE = re.compile("[Â-ß][\u0080-¿]|[à-ï][\u0080-¿]{2}|â€|Â(?=\\s|$)")  # the last: an NBSP whose NBSP became a space
 
 
 @pytest.mark.parametrize("bad,good", [
@@ -23,6 +23,9 @@ MOJIBAKE = re.compile("[Â-ß][\u0080-¿]|[à-ï][\u0080-¿]{2}|â€")
     ("When the â€œHealthâ€\u009d Act", "When the “Health” Act"),  # Windows-1252
     ("provisions of Â§ 2.2-1509", "provisions of § 2.2-1509"),
     ("Province of QuÃ©bec", "Province of Québec"),
+    ("(b)Â (1)Â An arbitrator", "(b) (1) An arbitrator"),  # an NBSP whose NBSP was already a space
+    ("ends with aÂ", "ends with a"),
+    ("an NBSP:Â here", "an NBSP: here"),
 ])
 def test_the_wrong_decode_is_reversed(bad, good):
     assert R.fix_text(bad)[0] == good
