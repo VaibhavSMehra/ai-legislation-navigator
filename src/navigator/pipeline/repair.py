@@ -8,6 +8,8 @@ isn't kept, so the records are repaired in place, not re-fetched:
   fix_text(s)      reverse the wrong decode, one sequence at a time: a run of characters whose
                    Windows-1252 (else Latin-1) bytes form one valid UTF-8 character is replaced by
                    that character. Returns the text and an offset map (old offset -> new offset).
+                   A lone "Â" before whitespace (or at the end) is dropped: it was a non-breaking
+                   space ("Â" + NBSP) whose NBSP the parser had already turned into a space.
   repair_record    every section's text, quotes and extraction text; every offset into a section
                    (start/end, quote_start/quote_end, ai_spans) moved with the map; text_sha256 and
                    chars recomputed. Labels and classifications are kept: the words are the same.
@@ -47,6 +49,11 @@ def fix_text(s: str) -> tuple[str, list[tuple[int, int]]]:
         return s, []
     out, shifts, removed, i, n = [], [], 0, 0, len(s)
     while i < n:
+        if s[i] == "Â" and (i + 1 == n or s[i + 1].isspace() and s[i + 1] != " "):
+            removed += 1
+            shifts.append((i + 1, removed))
+            i += 1
+            continue
         lead = _byte(s[i])
         need = 1 if lead and 0xC2 <= lead <= 0xDF else 2 if lead and 0xE0 <= lead <= 0xEF else \
             3 if lead and 0xF0 <= lead <= 0xF4 else 0
