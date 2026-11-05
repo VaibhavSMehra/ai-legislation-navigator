@@ -73,8 +73,13 @@ def test_browser_starter_card_gives_cited_answer(browser, base_url, starter):  #
     assert lede.text_content().strip() and lede.locator('a[href^="#src-"]').count() > 0  # cited opening paragraph
     assert step.locator("article.ln-bill").count() > 0  # bill cards
     marks = {int(a.get_attribute("href")[5:]) for a in step.locator('a[href^="#src-"]').all()}
-    rows = {int(x.get_attribute("data-n")) for x in step.locator(".ln-src").all()}
-    assert marks <= rows and rows == set(range(1, len(rows) + 1))  # every marker opens a numbered row
+    # Folded rows aren't built until opened (so long answers don't lag); the section lists them all.
+    rows = {int(n) for n in step.locator(".ln-findings").first.get_attribute("data-rows").split()}
+    assert marks <= rows and rows == set(range(1, len(rows) + 1))  # every marker points to a numbered row
+    built = {int(x.get_attribute("data-n")) for x in step.locator(".ln-src").all()}
+    if folded := sorted(marks - built):  # a marker whose row is folded away: clicking it opens the row
+        step.locator(f'a[href="#src-{folded[0]}"]').first.click()
+        step.locator(f'.ln-src[data-n="{folded[0]}"].open').wait_for(timeout=5000)
     assert errors == []
 
 

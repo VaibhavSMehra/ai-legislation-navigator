@@ -115,7 +115,7 @@ def test_overall_landscape_is_cited_and_charted(state):
     assert all(i in r["citations"] for s in r["sentences"] for i in s["cites"])  # every chip resolves
     ch = r["landscape"]
     assert ch["by_topic"] and sum(x["count"] for x in ch["by_chamber"]) == ch["bills"]
-    assert set(ch["effect"]) == {"restrict", "enable"} and ch["top_bills"]
+    assert set(ch["effect"]) == {"restrict", "enable", "restrictive", "enabling", "both"} and ch["top_bills"]
 
 
 @needs_graph

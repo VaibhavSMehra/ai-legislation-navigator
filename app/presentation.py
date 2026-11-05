@@ -24,6 +24,7 @@ from app.synthesis import force_label
 from navigator.slice import answer as A
 from navigator.slice import bills as B
 from navigator.slice import labels as L
+from navigator.slice import landscape as LS
 from navigator.slice.ontology import NAV, iri
 
 FEATURED = 5
@@ -133,6 +134,7 @@ def build(state, r: dict, seconds: float) -> dict:
             "topics": [{"code": c, "label": L.label(c)} for c in p["topics"][:4]],
             "official_url": p["official_url"], "rows": rows, "sections": len(p["provisions"]),
             "companions": p["companions"],
+            "effect": _effect_counts(p),
             "versions": [{"name": v["name"], "date": B.nice_date(v["date"])} for v in p.get("versions", [])],
         })
     compare = None
@@ -148,6 +150,15 @@ def build(state, r: dict, seconds: float) -> dict:
         "meta": {"seconds": round(seconds, 1), "bills": len(cards), "sections": len(numbers),
                  "narration": r.get("narration"), "type": r["type"], "chat_mode": r.get("chat_mode", "rules")},
     }
+
+
+def _effect_counts(p: dict) -> dict[str, int]:
+    """The bill's AI sections by legal effect: {restrictive, enabling, both} (zeros left out)."""
+    counts = {k: 0 for k in LS.SPLIT}
+    for x in p["provisions"]:
+        if k := LS.split_of(x["effects"]):
+            counts[k] += 1
+    return {k: v for k, v in counts.items() if v}
 
 
 def _cell(c: dict, num) -> dict:

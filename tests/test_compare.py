@@ -78,3 +78,29 @@ def test_the_table_reaches_the_view_with_numbered_marks(state):
     row = view["compare"]["rows"][0]
     assert row["cells"][1]["marks"] == [] and len(row["cells"][0]["marks"]) == 1
     assert row["cells"][0]["marks"][0] in {x["n"] for c in view["cards"] for x in c["rows"]}
+
+
+# Step 7: restrictive / enabling / both ----------------------------------------------------------
+
+@pytest.mark.parametrize("forces,split", [
+    ({"restrictive"}, "restrictive"), ({"obligative", "constraintive"}, "restrictive"),
+    ({"generative"}, "enabling"), ({"obligative", "generative"}, "both"),
+    ({"clarificative", "amendatory"}, None), (set(), None),
+])
+def test_each_provision_counts_once(forces, split):
+    assert LS.split_of(forces) == split
+
+
+def test_effect_phrase():
+    assert LS.effect_phrase({"restrictive": 12, "enabling": 0, "both": 3}) == "12 restrictive, 3 both"
+    assert LS.effect_phrase({}) == "No restricting or enabling sections"
+
+
+@needs_graph
+def test_landscape_counts_split_three_ways_without_overlap(state):
+    r = service.ask(state, "Give me the landscape of data privacy")
+    e = r["landscape"]["effect"]
+    assert e["restrictive"] + e["both"] == e["restrict"] and e["enabling"] + e["both"] == e["enable"]
+    assert any("only restrict" in s["text"] and "do both" in s["text"] for s in r["sentences"])
+    card = presentation.build(state, r, 0.1)["cards"][0]
+    assert set(card["effect"]) <= set(LS.SPLIT) and sum(card["effect"].values()) <= card["sections"]

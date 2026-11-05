@@ -35,7 +35,8 @@ Rules:
   splits the cited bills into in force and pending, with effective dates the actions state.
 - Place comparisons ("Compare California and Texas AI laws") give a side-by-side table, one column
   per place: the bills on the subject, the ones in force (law), pending, and vetoed or failed (by
-  status.py, from each bill's latest action), the main topics and the closest match; every cell
+  status.py, from each bill's latest action), its sections' legal effect (restrictive / enabling /
+  both, landscape.split_effect), the main topics and the closest match; every cell
   is cited, and the bills in force are named in the narrated facts.
 - "companions" answers pair House and Senate versions of the same bill (near-identical text,
   nav:companionOf) and compare sponsors, committees, status and their AI sections, counting
@@ -983,7 +984,8 @@ def _place_comparison(ans: Answer, ctx, search, codes, concepts, route: dict, in
     ans.places = {**table, "rows": [{"label": r, "cells": table["rows"][r]} for r in PLACE_ROWS if r in table["rows"]]}
 
 
-PLACE_ROWS = ("Bills on the subject", "In force (law)", "Pending", "Vetoed or failed", "Main topics", "Closest match")
+PLACE_ROWS = ("Bills on the subject", "In force (law)", "Pending", "Vetoed or failed", "Legal effect", "Main topics",
+              "Closest match")
 PLACE_LIST = 5  # bills named in one cell; the rest are counted
 
 
@@ -1033,9 +1035,11 @@ def _place_column(ans: Answer, ctx, provs: list[str], data: dict | None) -> dict
         PLACE_ROWS[1]: listed(_bills_with_status(ctx, provs, "law"), every=True),  # the laws are what's compared
         PLACE_ROWS[2]: listed(_bills_with_status(ctx, provs, "pending")),
         PLACE_ROWS[3]: listed(_bills_with_status(ctx, provs, "vetoed") + _bills_with_status(ctx, provs, "failed")),
-        PLACE_ROWS[4]: cell(", ".join(f"{L.label(t['key'])} ({t['count']})" for t in topics) or "None labeled",
+        PLACE_ROWS[4]: cell(LS.effect_phrase({k: data["effect"][k]["provisions"] for k in LS.SPLIT}),
+                            [data["effect"][k]["examples"][0] for k in LS.SPLIT if data["effect"][k]["examples"]]),
+        PLACE_ROWS[5]: cell(", ".join(f"{L.label(t['key'])} ({t['count']})" for t in topics) or "None labeled",
                             [t["provisions"][0] for t in topics if t["provisions"]]),
-        PLACE_ROWS[5]: cell(_where_in(meta), [top[0]["provisions"][0]]),
+        PLACE_ROWS[6]: cell(_where_in(meta), [top[0]["provisions"][0]]),
     }
 
 

@@ -5,7 +5,8 @@ computed ("Finding relevant bills...", "Reading sections...", "Writing answer...
 cited opening paragraph streamed sentence by sentence, a chart card for landscape answers, and
 bill cards (app/presentation.py: summary, record, topics, cited sections that expand into the
 exact text and the official link). A weak topic match or a bare "Summarize" comes back as one question with
-the choices as buttons.
+the choices as buttons. Every answer has a "Download report" button: the same answer as a Word file
+(app/report.py), built when it is clicked.
 
 Reviewer (second chat profile): the review queue, one card per provision with competing
 readings; a decision is written back to the graph (service.decide).
@@ -18,14 +19,17 @@ from __future__ import annotations
 
 import os
 import time
+import uuid
+from datetime import datetime, timezone
 
 import chainlit as cl
 
-from app import llm, presentation, service
+from app import llm, presentation, report, service
 
 AUTHOR = "Navigator"
 STEPS = ["Finding relevant bills", "Reading sections", "Writing answer"]
 STAGE_INDEX = {"search": 1, "narrate": 2}
+KEEP_REPORTS = 10  # answers in a chat session whose report can still be downloaded
 
 
 def state() -> service.AppState:
@@ -128,7 +132,29 @@ async def render(question: str, r: dict, seconds: float) -> None:
         elements.append(cl.CustomElement(name="Findings", display="inline", props={
             k: view[k] for k in ("cards", "topics", "notes", "meta")}))
     msg.elements = elements
+    if view["cards"] or view["lede"]:
+        key = uuid.uuid4().hex
+        reports = cl.user_session.get("reports") or {}
+        reports = {**dict(list(reports.items())[-(KEEP_REPORTS - 1):]), key: (r, view)}
+        cl.user_session.set("reports", reports)
+        msg.actions = [cl.Action(name="report", label="Download report", icon="file-down", payload={"key": key},
+                                 tooltip="This answer as a Word document, with every cited section quoted")]
     await msg.send()
+
+
+@cl.action_callback("report")
+async def on_report(action: cl.Action):
+    """Build the Word report for one answer and hand it to the browser."""
+    r, view = (cl.user_session.get("reports") or {}).get(action.payload["key"], (None, None))
+    if r is None:
+        await cl.Message(author=AUTHOR, content="That answer is too old to export; ask it again for a report.").send()
+        return
+    when = datetime.now(timezone.utc)
+    data = await cl.make_async(report.build)(state(), r, view, when)
+    name = report.filename(r["question"], when)
+    await cl.Message(author=AUTHOR, content=f"Report ready: **{name}**", elements=[
+        cl.File(name=name, content=data, display="inline",
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document")]).send()
 
 
 # Reviewer --------------------------------------------------------------------------------------

@@ -55,27 +55,40 @@ function Bars({ rows, grow, code }) {
   ));
 }
 
-function Donut({ restrict, enable, grow }) {
-  const total = Math.max(1, restrict + enable);
+// Restrictive only, both, enabling only: each provision counts once.
+const SLICES = [
+  { key: "restrictive", label: "Restrictive", color: "hsl(38 92% 62%)", note: "prohibit, require, set conditions" },
+  { key: "both", label: "Both", color: "hsl(280 45% 68%)", note: "restrict and enable" },
+  { key: "enabling", label: "Enabling", color: "hsl(195 70% 62%)", note: "create rights or powers" },
+];
+
+function Donut({ e, grow }) {
+  const total = Math.max(1, SLICES.reduce((n, s) => n + (e[s.key] || 0), 0));
   const R = 42, C = 2 * Math.PI * R;
-  const a = grow ? (C * restrict) / total : 0, b = grow ? (C * enable) / total : 0;
-  const pct = Math.round((100 * restrict) / total);
+  const pct = Math.round((100 * ((e.restrictive || 0) + (e.both || 0))) / total);
+  let at = 0;
   return (
     <div className="ln-donut">
       <svg width="116" height="116" viewBox="0 0 116 116" role="img"
-        aria-label={`${restrict} restricting and ${enable} enabling provisions`}>
+        aria-label={SLICES.map((s) => `${e[s.key] || 0} ${s.label.toLowerCase()}`).join(", ") + " provisions"}>
         <circle cx="58" cy="58" r={R} fill="none" stroke="hsl(226 16% 18%)" strokeWidth="12" />
-        <circle cx="58" cy="58" r={R} fill="none" stroke="hsl(38 92% 62%)" strokeWidth="12" strokeLinecap="round"
-          strokeDasharray={`${Math.max(0, a - 3)} ${C}`} transform="rotate(-90 58 58)" />
-        <circle cx="58" cy="58" r={R} fill="none" stroke="hsl(195 70% 62%)" strokeWidth="12" strokeLinecap="round"
-          strokeDasharray={`${Math.max(0, b - 3)} ${C}`} transform={`rotate(${-90 + (360 * restrict) / total} 58 58)`}
-          style={{ transitionDelay: ".25s" }} />
+        {SLICES.map((s, i) => {
+          const len = grow ? (C * (e[s.key] || 0)) / total : 0;
+          const rot = -90 + (360 * at) / total;
+          at += e[s.key] || 0;
+          return (
+            <circle key={s.key} cx="58" cy="58" r={R} fill="none" stroke={s.color} strokeWidth="12" strokeLinecap="round"
+              strokeDasharray={`${Math.max(0, len - 3)} ${C}`} transform={`rotate(${rot} 58 58)`}
+              style={{ transitionDelay: `${i * 0.2}s` }} />
+          );
+        })}
         <text x="58" y="56" textAnchor="middle" fill="currentColor" style={{ font: "500 22px Fraunces, Georgia, serif" }}>{pct}%</text>
         <text x="58" y="74" textAnchor="middle" fill="hsl(225 10% 66%)" style={{ font: "500 9px Inter, sans-serif", letterSpacing: ".12em" }}>RESTRICT</text>
       </svg>
       <div className="ln-legend">
-        <span><i style={{ background: "hsl(38 92% 62%)" }} />Restrict · {restrict}<br /><span className="ln-muted" style={{ fontSize: ".78rem" }}>prohibit, require, set conditions</span></span>
-        <span><i style={{ background: "hsl(195 70% 62%)" }} />Enable · {enable}<br /><span className="ln-muted" style={{ fontSize: ".78rem" }}>create rights or powers</span></span>
+        {SLICES.map((s) => (
+          <span key={s.key}><i style={{ background: s.color }} />{s.label} · {e[s.key] || 0}<br /><span className="ln-muted" style={{ fontSize: ".78rem" }}>{s.note}</span></span>
+        ))}
       </div>
     </div>
   );
@@ -99,15 +112,16 @@ function Months({ rows, grow }) {
 
 export default function Landscape() {
   const grow = useGrow();
-  const e = props.effect || { restrict: 0, enable: 0 };
+  const e = props.effect || {};
   return (
     <div className="ln-card ln-in" aria-label="Landscape">
       <div className="ln-kicker">Landscape</div>
       <div className="ln-tiles">
         <Tile label="Bills" value={props.bills} delay={0} />
         <Tile label="Provisions" value={props.provisions} delay={80} />
-        <Tile label="Restrict" value={e.restrict} accent delay={160} />
-        <Tile label="Enable" value={e.enable} delay={240} />
+        <Tile label="Restrictive" value={e.restrictive || 0} accent delay={160} />
+        <Tile label="Enabling" value={e.enabling || 0} delay={240} />
+        <Tile label="Both" value={e.both || 0} delay={320} />
       </div>
       <div className="ln-grid2">
         <div className="ln-panel">
@@ -115,7 +129,7 @@ export default function Landscape() {
           <Bars rows={(props.by_topic || []).map((r) => ({ ...r, label: r.label }))} grow={grow} code />
         </div>
         <div className="ln-panel" style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <div><h4>Restrict vs. enable</h4><Donut restrict={e.restrict} enable={e.enable} grow={grow} /></div>
+          <div><h4>Restrictive, enabling or both</h4><Donut e={e} grow={grow} /></div>
           <div><h4>By chamber</h4><Bars rows={props.by_chamber || []} grow={grow} /></div>
         </div>
       </div>

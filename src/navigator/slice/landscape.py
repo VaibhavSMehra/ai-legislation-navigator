@@ -3,7 +3,7 @@
 For a subject (topic codes, vocabulary concepts, retrieved sections) or for everything loaded:
 bills by topic, status stage, chamber and month introduced; the top bills; and the split between
 provisions that restrict (prohibit, require, set conditions) and ones that enable (create rights
-or powers). Each count comes with the provisions behind it, so every sentence about it can cite
+or powers), split three ways: restrictive only, enabling only, and both (split_effect). Each count comes with the provisions behind it, so every sentence about it can cite
 them; the numbers themselves go to the UI as chart data.
 """
 
@@ -19,6 +19,29 @@ from navigator.slice.ontology import NAV, iri
 
 RESTRICT = {"restrictive", "obligative", "constraintive"}
 ENABLE = {"generative"}
+SPLIT = ("restrictive", "enabling", "both")  # a provision that restricts and enables counts once, as both
+
+
+def split_of(forces) -> str | None:
+    """"restrictive", "enabling", "both", or None (neither: defines, amends, non-binding ...)."""
+    r, e = bool(set(forces) & RESTRICT), bool(set(forces) & ENABLE)
+    return "both" if r and e else "restrictive" if r else "enabling" if e else None
+
+
+def effect_phrase(counts: dict[str, int]) -> str:
+    """{"restrictive": 12, "enabling": 5, "both": 3} -> "12 restrictive, 5 enabling, 3 both"."""
+    parts = [f"{counts.get(k, 0)} {k}" for k in SPLIT if counts.get(k)]
+    return ", ".join(parts) if parts else "No restricting or enabling sections"
+
+
+def split_effect(g, provisions: list[str]) -> dict[str, list[str]]:
+    """{restrictive, enabling, both: [provision ids]} from each provision's legal-effect tags."""
+    out = {k: [] for k in SPLIT}
+    for pid in provisions:
+        k = split_of({str(g.value(d, NAV.deonticForce)) for d in g.objects(iri(pid), NAV.hasDeonticTag)})
+        if k:
+            out[k].append(pid)
+    return out
 STAGES = ["Introduced", "Reported by committee", "Passed one chamber", "Passed both chambers", "Enacted",
           "Vetoed", "Failed"]
 
@@ -108,7 +131,7 @@ def compute(g, provisions: list[str], include_pending: bool = True) -> dict:
         "top_bills": [{**bills[b], "provisions": per_bill[b][:3], "matches": len(per_bill[b]),
                        "topics": sorted(_topics(g, per_bill[b]))} for b in top[:5]],
         "effect": {k: {"provisions": len(v), "bills": len({_bill_of(g, p) for p in v}), "examples": v[:5]}
-                   for k, v in effect.items()},
+                   for k, v in {**effect, **split_effect(g, provisions)}.items()},
         "bill_info": bills,
     }
 
@@ -195,8 +218,10 @@ def facts(data: dict, subject: str, label=lambda c: c, where: str = "") -> list[
             tone = "The provisions lean toward enabling"
         else:
             tone = "The provisions are fairly balanced"
-        fact(e["restrict"]["examples"] + e["enable"]["examples"],
-             f"{tone}: {r_} prohibit, require or set conditions, and {e_} create rights or powers.")
+        ro, eo, both = (e[k]["provisions"] for k in SPLIT)
+        fact(e["restrictive"]["examples"][:2] + e["enabling"]["examples"][:2] + e["both"]["examples"][:2],
+             f"{tone}: {ro} only restrict (prohibit, require or set conditions), {eo} only enable (create "
+             f"rights or powers), and {both} do both.")
 
     months = data["by_month"]
     if len(months) >= 3:

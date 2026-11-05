@@ -227,6 +227,11 @@ function Card({ card, openRows, toggleRow, expanded, setExpanded, showBlurb, ind
             {card.introduced && <span><b>Introduced</b> {card.introduced}{card.chamber ? ` · ${card.chamber}` : ""}</span>}
             {card.committee && <span><b>Committee</b> {card.committee}</span>}
             <span><b>AI sections</b> {card.sections}</span>
+            {Object.keys(card.effect || {}).length > 0 && (
+              <span title="Restrictive: prohibits, requires or sets conditions. Enabling: creates rights or powers. Both: does each.">
+                <b>Legal effect</b> {Object.entries(card.effect).map(([k, v]) => `${v} ${k}`).join(" · ")}
+              </span>
+            )}
           </div>
           {card.topics.length > 0 && (
             <div className="ln-chips" style={{ marginTop: 10 }}>
@@ -290,7 +295,9 @@ export default function Findings() {
       expanded={expanded.has(c.id)} setExpanded={(v) => setExpanded((s) => { const x = new Set(s); v ? x.add(c.id) : x.delete(c.id); return x; })} />
   );
   return (
-    <section className="ln-findings ln-in" ref={root} aria-label="Bills in this answer">
+    // data-rows: every source number in the answer, built or still folded (what the [n] markers point to).
+    <section className="ln-findings ln-in" ref={root} aria-label="Bills in this answer"
+      data-rows={cards.flatMap((c) => c.rows.map((r) => r.n)).join(" ")}>
       <div className="ln-sources-head">
         <div className="ln-kicker" style={{ flex: 1 }}>{m.type === "bill" ? "The bill" : "Bills in this answer"}</div>
         <span className="ln-muted" style={{ fontSize: ".8rem" }}>
