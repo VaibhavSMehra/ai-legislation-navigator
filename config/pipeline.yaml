@@ -4,6 +4,12 @@ federal:
   congress: 119
   bill_types: [hr, s, hjres, sjres]
 
+openstates:
+  # Bulk files: downloaded by hand (they need a logged-in download) from
+  # open.pluralpolicy.com/data/session-json/ into data/raw/openstates/, one per state's current session.
+  # The backfill (python -m navigator.pipeline backfill --states ...) reads the newest one per state.
+  states: [AR, MT, NV, CO, OR]
+
 legiscan:
   # Hard stop: the pipeline refuses any LegiScan query once this month's count (data/pipeline/state.db,
   # table api_usage) reaches the budget. The free tier allows 30,000 queries a month.
