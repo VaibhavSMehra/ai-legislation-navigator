@@ -13,7 +13,7 @@ CHAT_MODE=conversational overrides it with the conversational provider: the loca
 question into a plan (app/planner.py) with the last turns as context, and writes the answer from the
 cited facts the code computed (app/narrator.py). Default CHAT_MODE=rules, and
 hosted builds keep it: rules and templates, no model.
-No external model APIs are wired in: none may be called until AAA approves taxonomy use.
+No external model APIs are wired in yet (allowed since 2026-11-05: the taxonomy text isn't confidential).
 """
 
 from __future__ import annotations

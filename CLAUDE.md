@@ -14,8 +14,9 @@ hosted search and chat. The pipeline fills the graph:
 widened AI units -> local two-stage classification (Ollama) -> automated verification
 -> accepted labels become hasTopic edges; flagged labels go to review_queue.csv.
 Accuracy is scored against AAA's benchmark data (or fallback hand labels).
-Rules: no external model calls until AAA approves taxonomy use; taxonomy files stay
-gitignored; never read full bill files into context, use scripts and samples.
+Rules: the taxonomy text is not confidential (2026-11-05): external model calls are allowed,
+and code titles and definitions may be read and shown. TORF constants stay local-only (unfiled
+IP). Never read full bill files into context, use scripts and samples.
 
 ## Data sources and rules
 

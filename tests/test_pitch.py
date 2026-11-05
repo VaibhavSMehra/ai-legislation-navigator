@@ -6,8 +6,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from rdflib import Graph, Literal
-
 from app import presentation, service
 from navigator.slice import pitch as P
 
@@ -38,13 +36,6 @@ def test_a_pitch_failing_a_check_is_dropped(data):
     assert P.check(BILL, data, P.prompt(BILL)) is None
 
 
-def test_a_pitch_repeating_taxonomy_text_is_dropped():
-    from rdflib import URIRef
-    tax = Graph()
-    tax.add((URIRef("urn:c"), URIRef("urn:definition"), Literal("tell people within 30 days when an AI system")))
-    assert P.check(BILL, {"pitch": GOOD, "sections": ["Sec. 2"]}, P.prompt(BILL), tax) is None
-
-
 def test_saved_pitches_load_and_dropped_ones_are_left_out(tmp_path):
     path = tmp_path / "pitches.json"
     P.save(path, {"a": {"pitch": GOOD, "provisions": ["a/sec-1"]}, "b": {"pitch": "", "provisions": []}}, {"model": "m"})
@@ -65,3 +56,28 @@ def test_the_card_leads_with_the_pitch_citing_its_sections(tmp_path, monkeypatch
     assert card["pitch"]["text"] == "Sets rules for using AI in arbitration."
     assert card["pitch"]["cites"] == ["us-fed/119/hr/9715/sec-2"]  # a section the graph no longer has is dropped
     assert set(card["pitch"]["marks"]) <= {row["n"] for row in card["rows"]}
+
+
+STATE = {"id": "us-tx/2025-2026/hb/1", "bill": "TX HB 1", "title": "AI Act",
+         "sections": [{"id": "us-tx/2025-2026/hb/1/sec-1", "label": "SECTION 1.", "heading": "",
+                       "text": "Subtitle A is amended by adding Chapter 616. Sec. 616.001. DEFINITIONS. In this chapter ..."},
+                      {"id": "us-tx/2025-2026/hb/1/sec-2", "label": "SECTION 2.", "heading": "",
+                       "text": "Section 13–321 of the Commercial Law Article is amended ..."}]}
+
+
+@pytest.mark.parametrize("name,want", [
+    ("[SECTION 1.] Definitions", "us-tx/2025-2026/hb/1/sec-1"),
+    ("Section 2(a)", "us-tx/2025-2026/hb/1/sec-2"),
+    ("Sec. 616.001", "us-tx/2025-2026/hb/1/sec-1"),      # the code section the bill section adds
+    ("13-321", "us-tx/2025-2026/hb/1/sec-2"),            # written with a hyphen, an en dash in the text
+    ("Sec. 9", None), ("Sec. 616.009", None), ("Definitions", None),
+])
+def test_the_section_a_pitch_names_is_found(name, want):
+    assert P.section_named(STATE, name) == want
+
+
+def test_abbreviations_are_not_sentence_breaks():
+    text = "Requires U.S. Customs and Border Protection to use AI to screen cargo at ports of entry."
+    out = P.check({**BILL, "sections": [{**BILL["sections"][0], "text": BILL["sections"][0]["text"] + " cargo"}]},
+                  {"pitch": text, "sections": ["Sec. 2"]}, "")
+    assert out and out["pitch"] == text

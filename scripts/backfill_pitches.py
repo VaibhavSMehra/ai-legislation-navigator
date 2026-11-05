@@ -40,6 +40,8 @@ def main() -> int:
     parser.add_argument("--retry-dropped", action="store_true", help="retry bills whose pitch failed a check")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s %(message)s")
+    # Placeholder dates ("0000-00-00", a known pipeline follow-up) stay plain text; pitches don't use dates.
+    logging.getLogger("rdflib.term").setLevel(logging.ERROR)
 
     s = planner.settings()
     client = OllamaClient(s["ollama"], s["refuse"])
@@ -55,10 +57,7 @@ def main() -> int:
     g = service._parse(path)
     bills = P.bills(g)
     del g
-    from navigator.pipeline.enrich import _local_taxonomy
-    taxonomy = _local_taxonomy()
-    print(f"{len(bills)} bills with AI sections ({time.time() - t0:.0f} s); taxonomy check "
-          f"{'on' if len(taxonomy) else 'off (no local codes file)'}", flush=True)
+    print(f"{len(bills)} bills with AI sections ({time.time() - t0:.0f} s)", flush=True)
 
     import json
     records = json.loads(args.out.read_text(encoding="utf-8"))["bills"] if args.out.exists() else {}
@@ -85,9 +84,13 @@ def main() -> int:
                 failed += 1
                 print(f"  {b['id']}: {exc}", flush=True)
                 continue  # not recorded: the next run tries it again
-            out = P.check(b, r.data, user, taxonomy)
+            res = P.review(b, r.data, user)
+            out = res if "pitch" in res else None
             records[b["id"]] = {"pitch": out["pitch"] if out else "", "provisions": out["provisions"] if out else [],
                                 "model": client.model, "version": version, "input": P.input_hash(user), "at": _now()}
+            if not out:  # why it was dropped, and the model's draft, for review
+                records[b["id"]].update(dropped=res["reason"], draft=res["draft"])
+                print(f"  dropped {b['bill']}: {res['reason']}", flush=True)
             kept, dropped = kept + bool(out), dropped + (not out)
             if k % SAVE_EVERY == 0 or k == len(todo):
                 P.save(args.out, records, {**run, "updated": _now()})
