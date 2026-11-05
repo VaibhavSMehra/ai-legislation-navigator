@@ -443,3 +443,19 @@ a[href^="#src-"]:hover, a[href^="#src-"]:focus-visible { background: hsl(var(--l
   margin: 0 .06em; border-radius: 6px; vertical-align: .12em; font: 600 .7rem/1 var(--font-sans); text-decoration: none;
   color: hsl(var(--ln-accent)); background: hsl(var(--ln-accent) / .12); border: 1px solid hsl(var(--ln-accent) / .28); }
 .ln-mark:hover { background: hsl(var(--ln-accent) / .24); }
+
+/* Place comparison (Compare.jsx): the places side by side; the row names stay pinned when the
+   table scrolls sideways on a narrow screen. The "In force" row carries the law accent. */
+.ln-compare { margin: 14px 0 6px; padding: 14px 16px 12px; border: 1px solid hsl(var(--ln-line));
+  border-radius: 14px; background: hsl(var(--ln-surface)); }
+.ln-compare-scroll { overflow-x: auto; margin-top: 10px; }
+.ln-compare table { width: 100%; border-collapse: collapse; font-size: .92rem; line-height: 1.5; }
+.ln-compare th, .ln-compare td { padding: 9px 12px; text-align: left; vertical-align: top;
+  border-bottom: 1px solid hsl(var(--ln-line)); }
+.ln-compare thead th { font: 600 .8rem/1.2 var(--font-sans); letter-spacing: .06em; text-transform: uppercase;
+  color: hsl(var(--ln-accent)); }
+.ln-compare tbody th { position: sticky; left: 0; min-width: 9.5rem; background: hsl(var(--ln-surface));
+  font-weight: 600; color: hsl(var(--ln-muted)); }
+.ln-compare td { min-width: 12rem; color: hsl(var(--ln-text) / .92); }
+.ln-compare tr.law th { color: hsl(145 55% 55%); }
+.ln-compare tr:last-child th, .ln-compare tr:last-child td { border-bottom: 0; }

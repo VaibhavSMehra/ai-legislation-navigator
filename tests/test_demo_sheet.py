@@ -107,9 +107,6 @@ SB574, HR9715 = "us-ca/2025-2026/sb/574", "us-fed/119/hr/9715"
 VETOED = ["us-ca/2025-2026/sb/7", "us-ca/2025-2026/sb/11", "us-ca/2025-2026/ab/1064"]
 D1_WHY = ("demo step 2: SB 574's sections carry no H05/H06 label, so the arbitration subject misses it; "
           "and state 'Chaptered' bills show as Introduced (demo step 5)")
-D4_WHY = ("demo step 5/6, chat step 5: SB 53, SB 243 and HB 149 don't appear (place comparison shows only "
-          "the closest bills); chaptered state bills aren't shown as law")
-S1_WHY = "demo step 5: bill cards show state bills' stage, not law / vetoed (the answer's status finding does)"
 S7_WHY = "demo step 2/4: no threshold; SB 574 lacks the arbitration label"
 NO_THRESHOLD = "demo step 4 / chat step 3: no relevance threshold; 'nothing matches' isn't said plainly"
 
@@ -128,7 +125,6 @@ def test_D2_tell_me_about_sb574(app_state):
     assert not MOJIBAKE.search(a.text)
 
 
-@fails(rules=D4_WHY, conversational=D4_WHY)
 def test_D4_compare_california_and_texas_ai_laws(app_state):
     a = ask(app_state, "Compare California and Texas AI laws")
     assert a.has("us-ca/2025-2026/sb/53", "us-ca/2025-2026/sb/243", "us-tx/2025-2026/hb/149")
@@ -142,7 +138,6 @@ def test_D5_landscape_of_ai_in_education(app_state):
     assert "look like" not in a.text.lower()
 
 
-@fails(rules=S1_WHY, conversational=S1_WHY)
 def test_S1_california_deepfake_evidence(app_state):
     a = ask(app_state, "What California laws address deepfakes or AI-generated evidence in court?")
     assert a.has("us-ca/2025-2026/sb/11", SB574)

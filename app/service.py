@@ -268,7 +268,7 @@ def answer_json(state: AppState, ans: A.Answer, question: str, profile: str) -> 
         "sentences": sentences, "rejected": ans.rejected, "citations": cites, "labels": labels,
         "readings": readings, "grid": ans.grid, "codes_only": state.codes_only, "chat_mode": llm.chat_mode(),
         "choices": [{"code": c, "label": "Overall federal landscape" if c == "*" else L.label(c)} for c in ans.choices],
-        "landscape": ans.landscape,
+        "landscape": ans.landscape, "places": ans.places,
         "torf": tonal(state, list(cites)),
     }
 

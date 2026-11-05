@@ -122,6 +122,8 @@ async def render(question: str, r: dict, seconds: float) -> None:
     elements = []
     if r.get("landscape"):
         elements.append(cl.CustomElement(name="Landscape", display="inline", props=r["landscape"]))
+    if view["compare"]:  # a place comparison: the places side by side, above the bill cards
+        elements.append(cl.CustomElement(name="Compare", display="inline", props=view["compare"]))
     if view["cards"]:
         elements.append(cl.CustomElement(name="Findings", display="inline", props={
             k: view[k] for k in ("cards", "topics", "notes", "meta")}))

@@ -11,6 +11,8 @@
           listed compactly under "More bills". In conversational mode every card leads with its
           pitch and folds the rest into "Details" (the first card opens).
   numbers every cited section gets one number; [n] markers in the lede and the cards open row n.
+  compare the side-by-side table of a place comparison (one column per place), each cell's
+          cites numbered like the cards' rows.
   findings what the loaded text doesn't contain or can't say (computed, uncited by nature: "None
           of the loaded bills mentions patentability"), shown before the lede.
 """
@@ -26,7 +28,7 @@ from navigator.slice.ontology import NAV, iri
 
 FEATURED = 5
 STAGE_TONE = {"Introduced": "early", "Reported by committee": "moving", "Passed one chamber": "moving",
-              "Passed both chambers": "advanced", "Enacted": "law"}
+              "Passed both chambers": "advanced", "Enacted": "law", "Vetoed": "stopped", "Failed": "stopped"}
 
 
 def _bill_of(pid: str, bill_ids) -> str | None:
@@ -133,14 +135,27 @@ def build(state, r: dict, seconds: float) -> dict:
             "companions": p["companions"],
             "versions": [{"name": v["name"], "date": B.nice_date(v["date"])} for v in p.get("versions", [])],
         })
+    compare = None
+    if r.get("places"):
+        compare = {"subject": r["places"]["subject"], "columns": r["places"]["columns"],
+                   "rows": [{"label": row["label"], "cells": [_cell(c, num) for c in row["cells"]]}
+                            for row in r["places"]["rows"]]}
     route = r["route"]
     return {
-        "lede": para, "cards": cards, "numbers": numbers, "findings": r.get("findings", []),
+        "lede": para, "cards": cards, "numbers": numbers, "findings": r.get("findings", []), "compare": compare,
         "topics": [{"code": c, "label": L.label(c)} for c in (route.get("codes") or [])][:3],
         "notes": [n for n in r["notes"] if not n.startswith("No jurisdiction named")],
         "meta": {"seconds": round(seconds, 1), "bills": len(cards), "sections": len(numbers),
                  "narration": r.get("narration"), "type": r["type"], "chat_mode": r.get("chat_mode", "rules")},
     }
+
+
+def _cell(c: dict, num) -> dict:
+    """A side-by-side cell with its cites numbered; a cell listing every bill keeps one item each."""
+    out = {"text": c["text"], "marks": [num(x) for x in c["cites"]]}
+    if c.get("items"):
+        out["items"] = [{"text": i["text"], "marks": [num(x) for x in i["cites"]]} for i in c["items"]]
+    return out
 
 
 def _pitch(state, p: dict) -> dict | None:

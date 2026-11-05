@@ -33,6 +33,10 @@ Rules:
   (route["topic_routes"]); a status filter on the bills' latest actions (route["status_wanted"]:
   law, pending, vetoed; status.py), stated in a finding; and for "now" questions a finding that
   splits the cited bills into in force and pending, with effective dates the actions state.
+- Place comparisons ("Compare California and Texas AI laws") give a side-by-side table, one column
+  per place: the bills on the subject, the ones in force (law), pending, and vetoed or failed (by
+  status.py, from each bill's latest action), the main topics and the closest match; every cell
+  is cited, and the bills in force are named in the narrated facts.
 - "companions" answers pair House and Senate versions of the same bill (near-identical text,
   nav:companionOf) and compare sponsors, committees, status and their AI sections, counting
   each pair as one policy development.
@@ -91,6 +95,7 @@ class Answer:
     choices: list[str] = field(default_factory=list)  # topic codes offered with a follow-up ("*" = everything)
     landscape: dict | None = None  # chart data for a landscape answer
     findings: list[str] = field(default_factory=list)  # what the loaded text doesn't contain (shown first)
+    places: dict | None = None  # place comparison: the side-by-side table, every cell cited
 
 
 def code_titles(g) -> dict[str, str]:
@@ -947,12 +952,16 @@ def _place_comparison(ans: Answer, ctx, search, codes, concepts, route: dict, in
         by_place = {j: LS.scope_all(g, [j]) for j in search}
     label = lambda j: ctx.config["jurisdictions"].get(j, {}).get("label", j)  # noqa: E731
     what = subject or "AI"
-    for j in sorted(search, key=label):
+    places = sorted(search, key=label)
+    table = {"subject": what, "columns": [label(j) for j in places], "rows": {}}
+    for k, j in enumerate(places):
         provs = list(dict.fromkeys(by_place.get(j, [])))
+        data = LS.compute(g, provs, include_pending=include_pending) if provs else None
+        for row, cell in _place_column(ans, ctx, provs, data).items():
+            table["rows"].setdefault(row, [{"text": "", "cites": []} for _ in places])[k] = cell
         if not provs:
             ans.findings.append(f"No loaded {label(j)} bill addresses {what}.")
             continue
-        data = LS.compute(g, provs, include_pending=include_pending)
         top = data["top_bills"][:3]
         cite = top[0]["provisions"][0]
         meta = _prov_meta(ctx, cite)
@@ -961,13 +970,73 @@ def _place_comparison(ans: Answer, ctx, search, codes, concepts, route: dict, in
         others = [r["bill"] for r in top[1:3]]
         also_named = f" Other bills: {_join_or(others, 'and')}." if others else ""
         n_b, n_p = data["bills"], data["provisions"]
+        laws = _bills_with_status(ctx, provs, "law")[:4]
+        in_force = f" In force: {_join_or([b for b, _ in laws], 'and')}." if laws else " None of them is law yet."
         fact = (f"{label(j)}: {n_b} loaded {'bill addresses' if n_b == 1 else 'bills address'} {what} across "
                 f"{n_p} {'section' if n_p == 1 else 'sections'}{under}; the closest match is {_where_in(meta)}."
-                f"{also_named}")
-        also = [r["provisions"][0] for r in top[1:3]]
+                f"{also_named}{in_force}")
+        also = list(dict.fromkeys([r["provisions"][0] for r in top[1:3]] + [p for _, p in laws]))
+        also = [p for p in also if p != cite]
         ans.citations[cite] = {**meta, "kind": "place", "fact": fact, "also": also}
         for p in also:
             ans.cell_citations.setdefault(p, _prov_meta(ctx, p))
+    ans.places = {**table, "rows": [{"label": r, "cells": table["rows"][r]} for r in PLACE_ROWS if r in table["rows"]]}
+
+
+PLACE_ROWS = ("Bills on the subject", "In force (law)", "Pending", "Vetoed or failed", "Main topics", "Closest match")
+PLACE_LIST = 5  # bills named in one cell; the rest are counted
+
+
+def _bills_with_status(ctx, provs: list[str], wanted: str) -> list[tuple[str, str]]:
+    """(bill label, its first matching provision) for the bills among `provs` with that status,
+    the ones with the most matching sections first."""
+    labels = {b["id"]: b["bill"] for b in ctx.bills}
+    first, count = {}, {}
+    for p in provs:
+        b = "/".join(p.split("/")[:4])  # "us-ca/2025-2026/sb/53/sec-2" -> its bill
+        if b in labels:
+            first.setdefault(b, p)
+            count[b] = count.get(b, 0) + 1
+    keep = [b for b in first if ST.bill_status(_latest(ctx, b)) == wanted]
+    return [(labels[b], first[b]) for b in sorted(keep, key=lambda b: (-count[b], labels[b]))]
+
+
+def _place_column(ans: Answer, ctx, provs: list[str], data: dict | None) -> dict[str, dict]:
+    """One place's cells for the side-by-side table: {row: {text, cites}}, from its matching
+    provisions and their counts (landscape.compute); every cited provision is added to the answer's
+    citations so its bill gets a card."""
+    def cell(text, cites):
+        for c in cites:
+            ans.cell_citations.setdefault(c, _prov_meta(ctx, c))
+        return {"text": text, "cites": list(dict.fromkeys(cites))}
+
+    def listed(rows, every=False):
+        """`every`: cite each bill (the UI shows the first few and expands to the rest); else the
+        first PLACE_LIST are named and cited and the rest counted."""
+        if not rows:
+            return cell("None loaded", [])
+        names = ", ".join(b for b, _ in rows[:PLACE_LIST]) + (f" and {len(rows) - PLACE_LIST} more" if len(rows) > PLACE_LIST else "")
+        out = cell(f"{len(rows)}: {names}", [p for _, p in (rows if every else rows[:PLACE_LIST])])
+        if every:
+            out["items"] = [cell(b, [p]) for b, p in rows]
+        return out
+
+    if not provs:
+        return {r: cell("Nothing loaded on this subject" if r == PLACE_ROWS[0] else "", []) for r in PLACE_ROWS}
+    top = data["top_bills"]
+    topics = data["by_topic"][:3]
+    meta = _prov_meta(ctx, top[0]["provisions"][0])
+    n_b, n_p = data["bills"], data["provisions"]
+    return {
+        PLACE_ROWS[0]: cell(f"{n_b} {'bill' if n_b == 1 else 'bills'}, {n_p} {'section' if n_p == 1 else 'sections'}",
+                            [t["provisions"][0] for t in top[:3]]),
+        PLACE_ROWS[1]: listed(_bills_with_status(ctx, provs, "law"), every=True),  # the laws are what's compared
+        PLACE_ROWS[2]: listed(_bills_with_status(ctx, provs, "pending")),
+        PLACE_ROWS[3]: listed(_bills_with_status(ctx, provs, "vetoed") + _bills_with_status(ctx, provs, "failed")),
+        PLACE_ROWS[4]: cell(", ".join(f"{L.label(t['key'])} ({t['count']})" for t in topics) or "None labeled",
+                            [t["provisions"][0] for t in topics if t["provisions"]]),
+        PLACE_ROWS[5]: cell(_where_in(meta), [top[0]["provisions"][0]]),
+    }
 
 
 def _where_in(meta: dict) -> str:

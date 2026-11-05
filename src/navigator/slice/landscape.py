@@ -14,18 +14,25 @@ from collections import defaultdict
 
 from rdflib import RDF, RDFS
 
+from navigator.slice import status as ST
 from navigator.slice.ontology import NAV, iri
 
 RESTRICT = {"restrictive", "obligative", "constraintive"}
 ENABLE = {"generative"}
-STAGES = ["Introduced", "Reported by committee", "Passed one chamber", "Passed both chambers", "Enacted"]
+STAGES = ["Introduced", "Reported by committee", "Passed one chamber", "Passed both chambers", "Enacted",
+          "Vetoed", "Failed"]
 
 
 def stage(latest_action: str) -> str:
-    """Furthest step a bill's latest action shows (Congress.gov wording)."""
+    """Furthest step a bill's latest action shows: Congress.gov wording first, then the status rules
+    (status.py), so a state bill "Chaptered by Secretary of State" is Enacted and "Vetoed by
+    Governor" is Vetoed instead of reading as introduced."""
     t = (latest_action or "").lower()
     if "became public law" in t or "signed by president" in t:
         return "Enacted"
+    st = ST.bill_status(latest_action)
+    if st != "pending":
+        return {"law": "Enacted", "vetoed": "Vetoed", "failed": "Failed"}[st]
     if "presented to president" in t or "cleared for white house" in t or "resolving differences" in t:
         return "Passed both chambers"
     if re.search(r"passed (the )?(senate|house)|received in the (senate|house)|agreed to in the (senate|house)"
@@ -215,7 +222,8 @@ def _stage_phrase(stage: str, count: int) -> str:
     return {"Reported by committee": f"{count} {verb} been reported by committee",
             "Passed one chamber": f"{count} {verb} passed one chamber",
             "Passed both chambers": f"{count} {verb} passed both chambers",
-            "Enacted": f"{count} {verb} become law"}.get(stage, f"{count} {verb} reached: {stage.lower()}")
+            "Enacted": f"{count} {verb} become law", "Vetoed": f"{count} {'was' if count == 1 else 'were'} vetoed",
+            "Failed": f"{count} {'was' if count == 1 else 'were'} stopped (died or failed)"}.get(stage, f"{count} {verb} reached: {stage.lower()}")
 
 
 def _n(count: int, one: str, many: str) -> str:

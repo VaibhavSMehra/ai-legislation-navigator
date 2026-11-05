@@ -120,7 +120,8 @@ def blurb(p: dict) -> list[dict]:
                   "Reported by committee": "It has been reported by committee",
                   "Passed one chamber": "It has passed one chamber",
                   "Passed both chambers": "It has passed both chambers",
-                  "Enacted": "It has become law"}[p["stage"]]
+                  "Enacted": "It has become law", "Vetoed": "It was vetoed",
+                  "Failed": "It did not pass (it died or failed)"}[p["stage"]]
         n = len(p["provisions"])
         # Short titles read as names ("the Intelligent Arbitration Act"); long ones are purposes ("To ...").
         name = (f"a bill {p['title'][0].lower()}{p['title'][1:].rstrip('.')}," if p["title"].startswith("To ")

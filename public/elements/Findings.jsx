@@ -10,6 +10,7 @@ const STAGE = {
   moving: { color: "hsl(38 92% 62%)", note: "Moving" },
   advanced: { color: "hsl(170 55% 55%)", note: "Passed Congress" },
   law: { color: "hsl(145 55% 55%)", note: "Law" },
+  stopped: { color: "hsl(0 60% 66%)", note: "Vetoed or failed" },
 };
 
 // TORF heat-map zones (patent Table 3 names), generative to restrictive.
