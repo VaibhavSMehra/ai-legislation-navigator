@@ -13,7 +13,11 @@ reads the rest of the question into a small plan, and code checks the plan again
                  states or federal, dates must be real and in order, topics are trimmed of places,
                  "AI" and request words. A field that doesn't validate falls back to the rule
                  router's reading of it (app/router.py); so does the whole plan if the model fails.
-  4. to_route    the plan becomes the route dict navigator.slice.answer.ask already runs.
+  4. to_route    the plan becomes the route dict navigator.slice.answer.ask already runs: the
+                 intent picks the answer (bill detail, lookup, comparison, landscape, time window,
+                 companions); each topic gets its own subject (topic_routes), searched separately
+                 and merged; status (law / pending / vetoed) filters the bills by their latest
+                 action; "now" questions split the bills into in force and pending.
 
 Exact matches beat the model: a bill or place the rules found is never dropped for the model's.
 No model call outside this machine: the client refuses hosted models (config/llm.yaml).
@@ -48,6 +52,10 @@ TURNS = 3  # earlier turns the model sees
 # "Can we use AI to screen applicants?", "Is it legal to...": answered as legal information.
 ADVICE = re.compile(r"\b(?:can|could|may|should|must)\s+(?:we|i|our|my)\b|\bis\s+it\s+(?:legal|lawful|allowed|"
                     r"permitted|ok)\b|\b(?:am\s+i|are\s+we)\s+(?:allowed|permitted|required)\b", re.I)
+# "...right now?", "currently", "in force": answered as in force vs pending.
+NOW = re.compile(r"\b(?:right now|now|currently|at present|presently|today|in force|in effect|on the books)\b", re.I)
+# "When does it take effect?": a question about enacted law (answered with effective dates).
+TAKES_EFFECT = re.compile(r"\b(?:takes?|took|taking)\s+effect\b|\beffective\s+dates?\b|\bgo(?:es)?\s+into\s+effect\b", re.I)
 # A state bill number: type letters (with optional dots) and a number, e.g. "SB 574", "sb574", "H.B. 149".
 STATE_BILL = re.compile(r"(?<![\w.])((?:[A-Za-z]\.?){1,4})\s?(\d{1,5})\b")
 NOT_TOPIC = re.compile(r"^(?:ai|a\.i\.|artificial intelligence|ai laws?|ai bills?|laws?|bills?|legislation|"
@@ -143,6 +151,7 @@ class Exact:
     places: list[str] = field(default_factory=list)  # as the rule router names them ("california", "states")
     window: timeframe.Window | None = None
     advice: bool = False                              # "can we", "is it legal": add the legal-information note
+    now: bool = False                                 # "right now", "currently": in force vs pending
 
 
 def _state_index(state) -> dict[tuple[str, str, int], str]:
@@ -189,6 +198,7 @@ def exact(question: str, state, today: date | None = None) -> Exact:
     out.bills = list(dict.fromkeys(b for _, b in sorted(ids)))
     out.window = timeframe.parse_window(question, today or getattr(state, "today", None) or date.today())
     out.advice = bool(ADVICE.search(question))
+    out.now = bool(NOW.search(question))
     return out
 
 
@@ -360,6 +370,10 @@ def to_route(question: str, state, history: list[dict] | None = None, plan: dict
     bills = list(dict.fromkeys(ex.bills + v.get("bills", []))) or _bill_ids(base["bills"], state)
     places = ex.places or v.get("jurisdictions") or base["jurisdictions"]
     status = v.get("status") or ("law" if base["status"] == "enacted" else "any")
+    if ex.now and status == "law":  # "laws that apply right now": the in force / pending split, not a filter
+        status = "any"
+    if status == "any" and TAKES_EFFECT.search(question):  # "When does Texas's AI law take effect?"
+        status = "law"
     window = ex.window
     if window is None and v.get("since"):
         s, u = v["since"], v["until"]
@@ -382,7 +396,7 @@ def to_route(question: str, state, history: list[dict] | None = None, plan: dict
     out = {**base, "type": kind, "jurisdictions": places, "bills": bill_labels, "unknown_bills": base["unknown_bills"],
            "status": "enacted" if status == "law" else "any", "status_wanted": status,
            "window": window.as_dict() if window else "", "missing": "", "choices": [],
-           "compare_places": place_compare, "advice": ex.advice,
+           "compare_places": place_compare, "advice": ex.advice, "now": ex.now and kind != "recent",
            "plan": {"intent": intent, "topics": topics if topics is not None else [], "jurisdictions": places,
                     "bills": bill_labels, "status": status,
                     "since": window.start.isoformat() if window else "", "until": window.end.isoformat() if window else ""},
@@ -393,6 +407,9 @@ def to_route(question: str, state, history: list[dict] | None = None, plan: dict
         out.update(_subject(text, question, state, kind, place_compare))
         out["subject_shown"] = ", ".join(topics)
         out["topic_list"] = topics
+        if len(topics) > 1:  # one search per topic, merged by answer.ask
+            out["topic_routes"] = [{**_subject(router.subject_text(t, places, bill_labels), question, state, kind,
+                                               place_compare), "subject_shown": t} for t in topics]
     if kind == "out_of_scope":
         out.update(codes=[], keywords=[], topics=[], subject="", subject_text="", bills=[], jurisdictions=[])
         return out

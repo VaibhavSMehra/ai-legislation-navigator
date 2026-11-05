@@ -171,6 +171,7 @@ def citation(state: AppState, pid: str, base: dict) -> dict:
         "official_url": bill.get("official"), "deep_link": deep_link(target, quote) if bill.get("official") else None,
         "url_status": bill.get("urlStatus"), "url_checked": bill.get("urlChecked"),
         "on_boundary": bool(base.get("on_boundary")), "source_url": base.get("url", ""),
+        "topic": base.get("topic", ""),  # the topic whose search found it (text matches)
         "context": context(str(state.graph.value(iri(pid), NAV.text) or ""), base.get("start", 0), base.get("end", 0)),
     }
 

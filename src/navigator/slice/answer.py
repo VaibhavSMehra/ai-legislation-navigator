@@ -29,6 +29,10 @@ Rules:
 - Lookup results are ranked by how many of the question's key terms a section contains, then
   by retrieval similarity; a broad topic match (codes from semantic matching) keeps only the
   sections that use a key term or pass the retrieval threshold.
+- Conversational plans (app/planner.py) add: several topics, each searched on its own and merged
+  (route["topic_routes"]); a status filter on the bills' latest actions (route["status_wanted"]:
+  law, pending, vetoed; status.py), stated in a finding; and for "now" questions a finding that
+  splits the cited bills into in force and pending, with effective dates the actions state.
 - "companions" answers pair House and Senate versions of the same bill (near-identical text,
   nav:companionOf) and compare sponsors, committees, status and their AI sections, counting
   each pair as one policy development.
@@ -52,6 +56,7 @@ from navigator.slice import focus as F
 from navigator.slice import labels as L
 from navigator.slice import landscape as LS
 from navigator.slice import queries as Q
+from navigator.slice import status as ST
 from navigator.slice.ontology import AAA, NAV, iri
 
 log = logging.getLogger(__name__)
@@ -214,11 +219,15 @@ def ask(question: str, ctx, tasks, overrides: dict | None = None, fallback=None,
         ans.follow_up = route.get("missing") or "Which of these topics do you mean?"
         ans.choices = _choices(ctx, route["choices"])
         return ans
-    codes = subject_codes(route, titles)
-    concepts = sorted({m.concept_id for k in route.get("keywords", []) for m in ctx.matcher._raw(k)})
+    subs = route.get("topic_routes") or [route]  # several topics: one search each, merged
+    codes = list(dict.fromkeys(c for s in subs for c in subject_codes(s, titles)))
+    concepts = sorted({m.concept_id for s in subs for k in s.get("keywords", []) for m in ctx.matcher._raw(k)})
     terms = (Q.impact_terms(ctx.graph, codes, all_terms=about_arbitration(question, route))
              if kind in ("lookup", "landscape") else None)
-    hits = _retrieve(ctx, route, search) if kind in ("lookup", "landscape") else []
+    hit_sets = [(s, _retrieve(ctx, s, search)) for s in subs] if kind in ("lookup", "landscape") else []
+    hits = list({h.provision: h for _, hs in hit_sets for h in hs}.values())
+    wanted = route.get("status_wanted") if route.get("status_wanted") in ST.LABEL else None
+    keep = (lambda b: ST.bill_status(_latest(ctx, b)) == wanted) if wanted else None
     overall = kind == "landscape" and route.get("overall")
     if (kind in ("lookup", "trend", "landscape") and not overall and not codes and not concepts
             and (terms is None or terms.empty) and not hits):
@@ -245,13 +254,22 @@ def ask(question: str, ctx, tasks, overrides: dict | None = None, fallback=None,
         ans.notes.append(f"Window: month introduced within session(s) {', '.join(sessions)}.")
         _trend(ans, ctx, search, sessions, codes, include_pending=labels == "all")
     elif kind == "landscape":
-        _landscape(ans, ctx, search, codes, concepts, terms, hits, bool(overall), include_pending=labels == "all")
+        _landscape(ans, ctx, search, codes, concepts, terms, hits, bool(overall), include_pending=labels == "all",
+                   keep=keep)
     else:
-        _lookup(ans, ctx, search, codes, concepts, terms, enacted_only=route.get("status") == "enacted",
+        _lookup(ans, ctx, search, codes, concepts, terms, enacted_only=route.get("status") == "enacted" and not wanted,
                 include_pending=labels == "all")
-        _text_facts(ans, ctx, hits, route)
+        for s, hs in hit_sets:
+            _text_facts(ans, ctx, hs, s)
+        if keep:
+            _keep_bills(ans, keep)
         _focus(ans, ctx, route, question)
-        _law_status(ans, ctx, question)
+        if not wanted and not route.get("now"):
+            _law_status(ans, ctx, question)
+    if wanted and kind in ("lookup", "landscape"):
+        _status_finding(ans, ctx, search, wanted)
+    if route.get("now") and kind in ("lookup", "landscape"):
+        _now_finding(ans, ctx)
 
     if not ans.citations and not ans.follow_up:  # never an empty answer: say what was searched
         subject = route.get("subject_text") or route.get("subject") or "that"
@@ -306,7 +324,7 @@ def _text_fact(ctx, h, subject: str) -> dict:
     quote = text[h.start:h.end].strip()
     start = text.find(quote, h.start)
     snippet = quote if len(quote) <= 220 else quote[:220].rsplit(" ", 1)[0] + "…"
-    return {**meta, "quote": quote, "start": start, "end": start + len(quote), "kind": "text",
+    return {**meta, "quote": quote, "start": start, "end": start + len(quote), "kind": "text", "topic": subject,
             "fact": f"{_where_in(meta)} discusses {subject}: \"{snippet}\""}
 
 
@@ -318,8 +336,103 @@ def _text_facts(ans: Answer, ctx, hits, route: dict) -> None:
             ans.citations[h.provision] = _text_fact(ctx, h, subject)
 
 
+def _latest(ctx, bill_id: str) -> str:
+    return str(ctx.graph.value(iri(bill_id), NAV.latestAction) or "")
+
+
+def _bill_ids_cited(ans: Answer, ctx) -> list[str]:
+    ids = {b["id"] for b in ctx.bills}
+    return list(dict.fromkeys(b for p, v in ans.citations.items() if (b := v.get("bill_id") or _bill_of(p, ids))))
+
+
+def _keep_bills(ans: Answer, keep) -> None:
+    """Drop the cited provisions of bills the status filter leaves out."""
+    for pid in [p for p, v in ans.citations.items() if v.get("bill_id") and not keep(v["bill_id"])]:
+        ans.citations.pop(pid)
+        ans.readings.pop(pid, None)
+
+
+def _label_list(ctx, ids: list[str], n: int = 6) -> str:
+    labels = {b["id"]: b["bill"] for b in ctx.bills}
+    names = [labels.get(b, b) for b in ids]
+    return ", ".join(names[:n]) + (f" and {len(names) - n} more" if len(names) > n else "")
+
+
+MAX_STATUS_BILLS = 12  # bills a status-filtered answer lists one by one
+
+
+def _status_bills(ans: Answer, ctx, provs: list[str]) -> None:
+    """One citation per bill the status filter kept (its first section), so each gets a card."""
+    ids = {b["id"] for b in ctx.bills}
+    first = {}
+    for p in provs:
+        b = _bill_of(p, ids)
+        if b and b not in first:
+            first[b] = p
+    ans.route["status_bills"] = list(first)
+    for b, p in list(first.items())[:MAX_STATUS_BILLS]:
+        if not any(v.get("bill_id") == b for v in ans.citations.values()):
+            meta = _prov_meta(ctx, p)
+            ans.citations[p] = {**meta, "kind": "status",
+                                "fact": f"{meta['bill']}'s latest action: {_latest(ctx, b) or 'none recorded'}."}
+
+
+def _status_finding(ans: Answer, ctx, search, wanted: str) -> None:
+    """What the status filter kept, counted from the bills' latest actions."""
+    word = {"law": "enacted", "pending": "still pending", "vetoed": "vetoed", "failed": "failed"}[wanted]
+    ids = ans.route.get("status_bills") or _bill_ids_cited(ans, ctx)
+    where = _where(ctx, search)
+    pool = [b["id"] for b in ctx.bills if b["jurisdiction"] in set(search)]
+    n_all = sum(1 for b in pool if ST.bill_status(_latest(ctx, b)) == wanted)
+    if not ids:
+        ans.findings.append(f"None of the matching {where + ' ' if where else ''}bills is {word} "
+                            f"({n_all} of the {len(pool)} loaded {where + ' ' if where else ''}bills are).")
+        return
+    if wanted == "law":  # with the date each takes effect, when its latest action states one
+        from datetime import date as _date
+        today = getattr(ctx, "today", None) or _date.today()
+        labels = {b["id"]: b["bill"] for b in ctx.bills}
+
+        def named(b):
+            e = ST.effective_date(_latest(ctx, b), today)
+            when = "" if not e else f" ({'in effect since' if e <= today else 'takes effect'} {e.strftime('%B')} {e.day}, {e.year})"
+            return labels.get(b, b) + when
+        n = MAX_STATUS_BILLS
+        shown = ", ".join(named(b) for b in ids[:n]) + (f" and {len(ids) - n} more" if len(ids) > n else "")
+        ans.findings.append(f"Showing enacted bills only, by their latest action: {shown}.")
+        return
+    ans.findings.append(f"Showing {word} bills only, by their latest action ({len(ids)}): "
+                        f"{_label_list(ctx, ids, MAX_STATUS_BILLS)}.")
+
+
+def _now_finding(ans: Answer, ctx) -> None:
+    """"Right now": the cited bills split into in force and pending (vetoed and failed counted)."""
+    from datetime import date as _date
+    today = getattr(ctx, "today", None) or _date.today()
+    ids = _bill_ids_cited(ans, ctx)
+    if not ids:
+        return
+    by = {}
+    for b in ids:
+        by.setdefault(ST.bill_status(_latest(ctx, b)), []).append(b)
+    law, later = [], []
+    for b in by.get("law", []):
+        eff = ST.effective_date(_latest(ctx, b), today)
+        (later if eff and eff > today else law).append((b, eff))
+    labels = {b["id"]: b["bill"] for b in ctx.bills}
+    parts = [f"In force: {_label_list(ctx, [b for b, _ in law]) if law else 'none of the matching bills'}."]
+    if later:
+        parts.append("Enacted, not yet in effect: " + ", ".join(f"{labels.get(b, b)} (takes effect "
+                                                                f"{e.strftime('%B')} {e.day}, {e.year})" for b, e in later) + ".")
+    parts.append(f"Pending: {_label_list(ctx, by['pending']) if by.get('pending') else 'none'}.")
+    dead = by.get("vetoed", []) + by.get("failed", [])
+    if dead:
+        parts.append(f"Not law: {len(dead)} vetoed or failed ({_label_list(ctx, dead, 3)}).")
+    ans.findings.append(" ".join(parts))
+
+
 def _landscape(ans: Answer, ctx, search, codes, concepts, terms, hits, overall: bool,
-               include_pending: bool = True) -> None:
+               include_pending: bool = True, keep=None) -> None:
     """Counts over the matching provisions (or everything loaded), narrated with cited examples."""
     g = ctx.graph
     if overall:
@@ -331,8 +444,13 @@ def _landscape(ans: Answer, ctx, search, codes, concepts, terms, hits, overall: 
               if (codes or concepts or info) else pd.DataFrame(columns=["provId"]))
         provs = list(dict.fromkeys(list(df.provId) + [h.provision for h in hits]))
         subject = ans.route.get("subject_shown") or ans.route.get("subject_text") or ans.route.get("subject") or ""
+    if keep is not None:  # the status filter: only provisions of bills it keeps
+        ids = {b["id"] for b in ctx.bills}
+        provs = [p for p in provs if (b := _bill_of(p, ids)) and keep(b)]
     data = LS.compute(g, provs, include_pending=include_pending)
     ans.landscape = LS.chart(data, L.label)
+    if keep is not None:  # a filtered answer lists every bill it kept, each cited to its first section
+        _status_bills(ans, ctx, provs)
     for examples, fact in LS.facts(data, subject, L.label, where=_where(ctx, search)):
         # Facts are keyed by their main cite, so each needs one not already used by another fact.
         cite = next((p for p in examples if p not in ans.citations), None)

@@ -109,7 +109,7 @@ D1_WHY = ("demo step 2: SB 574's sections carry no H05/H06 label, so the arbitra
           "and state 'Chaptered' bills show as Introduced (demo step 5)")
 D4_WHY = ("demo step 5/6, chat step 5: SB 53, SB 243 and HB 149 don't appear (place comparison shows only "
           "the closest bills); chaptered state bills aren't shown as law")
-S1_WHY = "demo step 5: vetoed vs law isn't shown for state bills"
+S1_WHY = "demo step 5: bill cards show state bills' stage, not law / vetoed (the answer's status finding does)"
 S7_WHY = "demo step 2/4: no threshold; SB 574 lacks the arbitration label"
 NO_THRESHOLD = "demo step 4 / chat step 3: no relevance threshold; 'nothing matches' isn't said plainly"
 
@@ -121,9 +121,7 @@ def test_D1_arbitral_decision_making(app_state):
     assert a.law(SB574) and not a.law(HR9715)
 
 
-@fails(rules="demo step 6: 'California SB 574' isn't resolved to the bill (routed as a landscape)",
-       conversational="demo step 1 leftover: California text keeps a stray 'Â' before spaces (a non-breaking "
-                      "space misread as 'Â' + NBSP, the NBSP later normalized to a space; 27,470 in 128 records)")
+@fails(rules="demo step 6: 'California SB 574' isn't resolved to the bill (routed as a landscape)")
 def test_D2_tell_me_about_sb574(app_state):
     a = ask(app_state, "Tell me about California SB 574")
     assert a.r["type"] == "bill" and a.r["route"].get("bill_id") == SB574
@@ -158,8 +156,8 @@ def test_S2_patentability(app_state):
 
 
 @fails(rules="demo step 3/5: Illinois bills have no sections; no In force / Pending split",
-       conversational="demo step 3: Illinois bills have no sections, so none is loaded (routing to Illinois works); "
-                      "no In force / Pending split (chat step 2)")
+       conversational="demo step 3: Illinois bills have no sections, so none is loaded (routing to Illinois and "
+                      "the In force / Pending split work)")
 def test_S3_illinois_business(app_state):
     a = ask(app_state, "What AI laws apply to businesses in Illinois right now?")
     assert any(b.startswith("us-il/") for b in a.cards)
@@ -193,16 +191,14 @@ def test_E2_sb574_california(app_state):
     assert a.r["type"] == "bill" and a.r["route"].get("bill_id") == SB574
 
 
-@fails(rules="demo step 5: vetoed isn't a status the answer can filter on; the vetoed bills don't appear",
-       conversational="chat step 2: the plan reads 'vetoed', but no answer filters on it yet")
+@fails(rules="demo step 5: vetoed isn't a status the answer can filter on; the vetoed bills don't appear")
 def test_E3_vetoed_california_bills(app_state):
     a = ask(app_state, "Which California AI bills were vetoed?")
     assert a.has(*VETOED)
     assert not a.has("us-ca/2025-2026/sb/53") and not a.has("us-ca/2025-2026/sb/243")
 
 
-@fails(rules="demo step 5: a Texas landscape is returned; effective dates aren't read from status text",
-       conversational="demo step 5: effective dates aren't read from status text")
+@fails(rules="demo step 5: a Texas landscape is returned; effective dates aren't read from status text")
 def test_E4_texas_effective_date(app_state):
     a = ask(app_state, "When does Texas's AI law take effect?")
     assert a.has("us-tx/2025-2026/hb/149")
@@ -243,3 +239,13 @@ def test_C3_tell_me_more_about_the_second_one(app_state):
     second = first.turn["bills"][1]
     a = ask(app_state, "Tell me more about the second one", [first.turn])
     assert a.r["type"] == "bill" and a.r["route"]["bills"] == [second]
+
+
+@fails(rules="rules mode searches a question's topics as one subject")
+def test_C4_two_topics_are_searched_separately(app_state):
+    a = ask(app_state, "Which bills address deepfakes and hiring?")
+    subs = a.r["route"].get("topic_routes") or []
+    assert len(subs) == 2
+    found = {sub["subject_shown"]: [p for p, c in a.r["citations"].items() if c.get("topic") == sub["subject_shown"]]
+             for sub in subs}
+    assert all(found.values()), f"a topic found nothing of its own: {found}"

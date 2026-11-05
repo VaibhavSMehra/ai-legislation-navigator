@@ -119,3 +119,33 @@ def test_without_the_model_the_rules_route(state, monkeypatch):
 def test_the_prompt_stays_small_enough_for_the_chat_context():
     # ~3 characters per token for this text; the chat context is 4096 tokens with 200 for output.
     assert len(P.system_prompt()) / 3 < 2500
+
+
+def test_several_topics_get_one_search_each(state):
+    r = P.to_route("Which bills address deepfakes and hiring?", state,
+                   plan={"intent": "lookup", "topics": ["deepfakes", "hiring"], "jurisdictions": [], "bills": [],
+                         "status": "any"}, today=TODAY)
+    assert [t["subject_shown"] for t in r["topic_routes"]] == ["deepfakes", "hiring"]
+    assert [t["subject_text"] for t in r["topic_routes"]] == ["deepfake", "hiring"]
+    one = P.to_route("Which bills address deepfakes?", state,
+                     plan={"intent": "lookup", "topics": ["deepfakes"], "jurisdictions": [], "bills": [], "status": "any"},
+                     today=TODAY)
+    assert "topic_routes" not in one
+
+
+def test_now_questions_and_status_are_carried_to_the_answer(state):
+    r = P.to_route("What AI laws apply to businesses in Illinois right now?", state,
+                   plan={"intent": "lookup", "topics": ["businesses"], "jurisdictions": ["Illinois"], "bills": [],
+                         "status": "law"}, today=TODAY)
+    assert r["now"] and r["status_wanted"] == "any" and r["status"] == "any"  # split, not filtered
+    r = P.to_route("Which California AI bills were vetoed?", state,
+                   plan={"intent": "lookup", "topics": [], "jurisdictions": ["California"], "bills": [],
+                         "status": "vetoed"}, today=TODAY)
+    assert not r["now"] and r["status_wanted"] == "vetoed" and r["type"] == "landscape" and r["overall"]
+
+
+def test_take_effect_questions_ask_about_enacted_law(state):
+    r = P.to_route("When does Texas's AI law take effect?", state,
+                   plan={"intent": "lookup", "topics": [], "jurisdictions": ["Texas"], "bills": [], "status": "any"},
+                   today=TODAY)
+    assert r["status_wanted"] == "law"
