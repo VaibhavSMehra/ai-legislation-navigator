@@ -45,7 +45,7 @@ body { background: hsl(var(--background)); }
   display: flex; align-items: center; justify-content: center; gap: .6rem;
   font: 500 12px/1 var(--font-sans); letter-spacing: .04em; color: hsl(var(--ln-text) / .86);
   background: linear-gradient(90deg, hsl(var(--ln-ink) / .9), hsl(var(--ln-surface-2) / .92), hsl(var(--ln-ink) / .9));
-  border-bottom: 1px solid hsl(var(--ln-accent) / .22); backdrop-filter: blur(10px);
+  border-bottom: 1px solid hsl(var(--ln-accent) / .22);  /* no backdrop blur: it repaints on every scroll frame */
 }
 html:not(.dark) .ln-banner { background: hsl(40 30% 95% / .92); }
 .ln-banner b { color: hsl(var(--ln-accent)); font-weight: 600; }
@@ -120,7 +120,7 @@ body.ln-has-banner #root > div { height: 100%; }
 
 /* Composer */
 #message-composer { border-radius: 20px !important; border: 1px solid hsl(var(--ln-line)) !important;
-  background: hsl(var(--ln-surface) / .85) !important; backdrop-filter: blur(12px);
+  background: hsl(var(--ln-surface) / .97) !important;  /* opaque instead of a backdrop blur (scroll cost) */
   transition: border-color .25s, box-shadow .25s; }
 #message-composer:focus-within { border-color: hsl(var(--ln-accent) / .55) !important;
   box-shadow: 0 0 0 4px hsl(var(--ln-accent) / .12), 0 20px 50px -30px hsl(var(--ln-accent) / .6); }
@@ -285,7 +285,7 @@ a[href^="#src-"]:hover, a[href^="#src-"]:focus-visible { background: hsl(var(--l
 .ln-heat.big i:hover { opacity: 1; transform: scaleY(1.35); }
 .ln-torf-flag { font: 600 .7rem/1 var(--font-sans); letter-spacing: .06em; padding: .3rem .55rem; border-radius: 99px;
   color: hsl(var(--ln-accent)); background: hsl(var(--ln-accent) / .1); border: 1px solid hsl(var(--ln-accent) / .4);
-  animation: ln-pulse 2.6s var(--ln-ease) infinite; }
+  animation: ln-pulse 2.6s var(--ln-ease) 2; }  /* twice, not forever: dozens of flags pulsing kept the page repainting */
 .ln-torf { margin-top: 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid hsl(var(--ln-line));
   background: linear-gradient(135deg, hsl(var(--ln-ink) / .35), hsl(var(--ln-surface-2) / .5)); }
 .ln-torf-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -459,3 +459,6 @@ a[href^="#src-"]:hover, a[href^="#src-"]:focus-visible { background: hsl(var(--l
 .ln-compare td { min-width: 12rem; color: hsl(var(--ln-text) / .92); }
 .ln-compare tr.law th { color: hsl(145 55% 55%); }
 .ln-compare tr:last-child th, .ln-compare tr:last-child td { border-bottom: 0; }
+
+/* Long answers: the browser skips laying out and painting bill cards that are off screen. */
+.ln-bill { content-visibility: auto; contain-intrinsic-size: auto 240px; }

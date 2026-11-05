@@ -89,11 +89,23 @@ function Marks({ marks }) {
   ));
 }
 
+// What's folded isn't built until it is first opened (then kept, so closing still animates): an
+// answer can have dozens of cards, and building every hidden section body made the page lag.
+// A [n] marker opens its card and row first, then scrolls to it, so it still finds the row.
+function useMounted(open) {
+  const [mounted, setMounted] = useState(open);
+  useEffect(() => { if (open) setMounted(true); }, [open]);
+  return mounted || open;
+}
+
+const STAGGER = 6; // only the first few items fade in one after another; the rest appear with them
+
 function Row({ row, open, onToggle, index }) {
   const [full, setFull] = useState(false);
+  const body = useMounted(open);
   const c = row.context;
   return (
-    <div className={`ln-src ln-in ${open ? "open" : ""}`} data-n={row.n} style={{ animationDelay: `${0.04 + index * 0.04}s` }}>
+    <div className={`ln-src ln-in ${open ? "open" : ""}`} data-n={row.n} style={{ animationDelay: `${0.04 + Math.min(index, STAGGER) * 0.04}s` }}>
       <button className="ln-src-btn" aria-expanded={open} onClick={onToggle}>
         <span className="ln-num">{row.n}</span>
         <span style={{ minWidth: 0 }}>
@@ -127,7 +139,7 @@ function Row({ row, open, onToggle, index }) {
       </button>
       <div className="ln-expand" {...(open ? {} : { inert: "" })}>
         <div>
-          <div className="ln-body">
+          {body && <div className="ln-body">
             <p className="ln-quote">
               {c ? <>“{c.before}<mark>{c.match}</mark>{c.after}”</> : <>“{row.quote}”</>}
             </p>
@@ -155,7 +167,7 @@ function Row({ row, open, onToggle, index }) {
                 ))}
               </div>
             )}
-          </div>
+          </div>}
         </div>
       </div>
     </div>
@@ -165,9 +177,10 @@ function Row({ row, open, onToggle, index }) {
 function Card({ card, openRows, toggleRow, expanded, setExpanded, showBlurb, index, fold }) {
   const st = STAGE[card.tone] || STAGE.early;
   const compact = (fold || !card.featured) && !expanded;
+  const details = useMounted(!compact);
   return (
     <article className={`ln-bill ln-in ${compact ? "compact" : ""}`} data-bill={card.id}
-      style={{ animationDelay: `${0.06 + index * 0.07}s`, "--ln-stage": st.color }} aria-label={`${card.bill}: ${card.title}`}>
+      style={{ animationDelay: `${0.06 + Math.min(index, STAGGER) * 0.07}s`, "--ln-stage": st.color }} aria-label={`${card.bill}: ${card.title}`}>
       <div className="ln-bill-head">
         <span className="ln-bill-no">{card.bill}</span>
         <span className="ln-stage"><i aria-hidden="true" />{card.stage}</span>
@@ -194,8 +207,8 @@ function Card({ card, openRows, toggleRow, expanded, setExpanded, showBlurb, ind
           {card.rows.length} cited section{card.rows.length === 1 ? "" : "s"} · {compact ? "Show details" : "Hide details"}
         </button>
       )}
-      {/* Details stay in the page when folded, so a [n] marker can always find its row. */}
-      <div className={`ln-expand ${compact ? "" : "is-open"}`} {...(compact ? { inert: "" } : {})}><div>
+      {/* Details are built when first opened (useMounted); a [n] marker opens the card before it looks for its row. */}
+      <div className={`ln-expand ${compact ? "" : "is-open"}`} {...(compact ? { inert: "" } : {})}><div>{details && <>
           {showBlurb && card.summary.length > 0 && (
             <p className="ln-summary">
               {card.summary.map((s, i) => <span key={i}>{s.text} <Marks marks={s.marks} />{" "}</span>)}
@@ -230,7 +243,7 @@ function Card({ card, openRows, toggleRow, expanded, setExpanded, showBlurb, ind
               ))}
             </div>
           )}
-      </div></div>
+      </>}</div></div>
     </article>
   );
 }
@@ -241,6 +254,7 @@ export default function Findings() {
   const fold = (props.meta || {}).chat_mode === "conversational";
   const [expanded, setExpanded] = useState(() => new Set(fold && cards.length ? [cards[0].id] : []));
   const [more, setMore] = useState(false);
+  const moreMounted = useMounted(more);
   const root = useRef(null);
   const featured = cards.filter((c) => c.featured);
   const rest = cards.filter((c) => !c.featured);
@@ -299,7 +313,7 @@ export default function Findings() {
           <button className="ln-btn" aria-expanded={more} onClick={() => setMore((v) => !v)}>
             {more ? "Hide" : "Show"} {rest.length} more bill{rest.length === 1 ? "" : "s"}
           </button>
-          <div className={`ln-expand ${more ? "is-open" : ""}`} {...(more ? {} : { inert: "" })}><div>{rest.map((c, i) => card(c, i))}</div></div>
+          <div className={`ln-expand ${more ? "is-open" : ""}`} {...(more ? {} : { inert: "" })}><div>{moreMounted && rest.map((c, i) => card(c, i))}</div></div>
         </div>
       )}
       {(props.notes || []).length > 0 && <div className="ln-foot">{props.notes.join(" ")}</div>}
