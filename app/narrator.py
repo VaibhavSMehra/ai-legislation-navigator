@@ -1,0 +1,169 @@
+"""Conversational narration (CHAT_MODE=conversational): the local model writes the answer from the
+facts the code computed, and code checks every sentence before it is shown.
+
+  facts      the cited facts answer.ask built (bill, section, heading, label, quoted text), at most
+             MAX_FACTS of them, numbered.
+  the model  qwen3:8b (local, via Ollama, the chat settings in config/llm.yaml) writes 2 to 4 plain
+             sentences that answer the question first, each ending in the numbers of the facts it
+             uses ("[2][5]"), at temperature 0 with a fixed seed. Code turns the numbers into
+             [cite:<node-id>] tags: the model never writes an ID, and short markers keep the call
+             within the time budget (a 40-character tag costs ~15 output tokens). Answers are cached
+             on disk (data/cache/chat), keyed on the question, the facts and the version.
+  checks     a sentence with no fact number, or a number that isn't a fact, is dropped; grounded()
+             drops one stating a number found neither in the facts it cites nor in the question,
+             unless it counts the bills or facts it cites ("Three bills ..." citing three);
+             answer.verify() then drops one that names a bill without citing it. If nothing
+             survives, or the model can't be reached, the templated sentences are used instead.
+
+Findings (what the loaded text doesn't contain, the in-force / pending split) are computed and shown
+above the answer; the model doesn't restate them.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from functools import lru_cache
+from pathlib import Path
+
+import yaml
+
+from navigator.slice.answer import CITE
+
+ROOT = Path(__file__).resolve().parents[1]
+log = logging.getLogger(__name__)
+MAX_FACTS = 8  # the rest are named by answer.ask's closing line; more would slow the call
+FACT_CHARS = 320  # per fact line: the quoted text is cut, never the bill or section
+NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?(?!\w)")
+MARK = re.compile(r"\s*\[(\d{1,2})\]")
+PIECE = re.compile(r".+?(?:\s*\[\d{1,2}\])+\.?(?=\s|$)")
+WORDS = {w: str(n) for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}
+WORD = re.compile(r"\b(" + "|".join(WORDS) + r")\b", re.I)
+
+SYSTEM = """You write short answers about U.S. AI legislation for a legal research team, using only the numbered facts given.
+
+Rules:
+- Answer the question in the first sentence, in plain English, then add what matters most.
+- Write 2 to 4 sentences, at most 40 words each. End each sentence with the numbers of the facts it uses, like [2][5].
+- A sentence that names a bill uses a fact about that bill. Name at most 3 bills in one sentence.
+- Use only what the facts say. Do not add numbers, dates, places, bills or outcomes that are not in them.
+- Do not say a bill is law, passed, pending or vetoed unless its fact says so.
+- Call a label "pending review" when its fact does.
+- Do not mention facts, citations or these rules in the text."""
+
+SCHEMA = {"type": "object", "required": ["sentences"], "properties": {
+    "sentences": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string"}}}}
+
+
+@lru_cache(maxsize=None)
+def settings() -> dict:
+    from app import planner
+    s = planner.settings()  # the plan's model, context and seed: one loaded model serves both calls
+    chat = yaml.safe_load((ROOT / "config" / "llm.yaml").read_text(encoding="utf-8")).get("chat") or {}
+    return {**s, "max_tokens": (chat.get("max_output_tokens") or {}).get("narrate", 220),
+            "version": chat.get("narrate_version", "cn1")}
+
+
+def _clip(text: str, n: int) -> str:
+    text = " ".join(str(text).split())
+    if len(text) <= n:
+        return text
+    cut = text[:n].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return cut + '"' if cut.count('"') % 2 else cut  # close a quote the cut left open
+
+
+def fact_lines(facts: list[dict]) -> str:
+    return "\n".join(f"[{n}] {_clip(f['fact'], FACT_CHARS)}" for n, f in enumerate(facts[:MAX_FACTS], 1))
+
+
+def user_prompt(question: str, facts: list[dict]) -> str:
+    return f"Question: {question.strip()}\n\nFacts:\n{fact_lines(facts)}\n\nAnswer:"
+
+
+def pieces(text: str) -> list[str]:
+    """One string may hold several sentences ("... [1]. S. 2117 ... [2]."): each, with its markers."""
+    found = PIECE.findall(text.strip())
+    return [p.strip() for p in found] or [text.strip()]
+
+
+def tagged(sentence: str, facts: list[dict]) -> str:
+    """"... [2][5]." -> "... . [cite:<id of fact 2>] [cite:<id of fact 5>]"; "" when a marker is
+    missing or names no fact."""
+    nums = [int(n) for n in MARK.findall(sentence)]
+    if not nums or not all(1 <= n <= min(len(facts), MAX_FACTS) for n in nums):
+        return ""
+    text = MARK.sub("", sentence).strip()
+    text = text if text[-1:] in ".?!" else text + "."
+    tags: list[str] = []
+    for n in dict.fromkeys(nums):
+        f = facts[n - 1]
+        tags += [f["cite"]] + list(f.get("also", []))  # a fact naming several bills cites each
+    return text + " " + " ".join(f"[cite:{c}]" for c in dict.fromkeys(tags))
+
+
+def grounded(sentence: str, facts: dict[str, str], question: str, bill=lambda c: c) -> bool:
+    """Every number the sentence states (in digits or words) appears in a fact it cites or in the
+    question, or counts the bills or facts it cites. `bill(cite)` names a cite's bill."""
+    cites = CITE.findall(sentence)
+    cited = " ".join(facts.get(c, "") for c in cites) + " " + question
+    known = {n.replace(",", "") for n in NUMBER.findall(cited)}
+    known |= {str(len(set(cites))), str(len({bill(c) for c in cites}))}
+    text = CITE.sub(" ", sentence)
+    stated = NUMBER.findall(text) + [WORDS[w.lower()] for w in WORD.findall(text)
+                                     if w.lower() != "one"]  # "one of the bills" isn't a count
+    return all(n.replace(",", "") in known for n in stated)
+
+
+def _bill(cite: str) -> str:
+    """"us-fed/119/hr/9715/sec-2" -> "us-fed/119/hr/9715"."""
+    return "/".join(cite.split("/")[:4])
+
+
+class Narrator:
+    """The local model, its cache and its settings (one per process)."""
+
+    def __init__(self) -> None:
+        from navigator.llm.cache import DiskCache
+        from navigator.llm.ollama_client import OllamaClient
+        s = settings()
+        self.client = OllamaClient(s["ollama"], s["refuse"])
+        self.cache = DiskCache(ROOT / "data" / "cache" / "chat")
+        self.max_tokens, self.version = s["max_tokens"], s["version"]
+        self.last_seconds = 0.0
+
+    def write(self, question: str, facts: list[dict]) -> list[str]:
+        """Model sentences, tagged and passing grounded(); [] if the model gives nothing usable."""
+        from navigator.llm.cache import DiskCache
+        user = user_prompt(question, facts)
+        k = DiskCache.key(task="narrate", version=self.version, model=self.client.model, system=SYSTEM, user=user)
+        if (hit := self.cache.get(k)) is not None:
+            self.last_seconds = 0.0
+            data = hit["data"]
+        else:
+            r = self.client.chat_json(SYSTEM, user, SCHEMA, self.max_tokens, retries=1)
+            self.last_seconds = r.seconds
+            log.info("narrate: %.1fs, %d prompt + %d output tokens: %s", r.seconds, r.prompt_tokens,
+                     r.output_tokens, r.raw[:800])
+            data = r.data if isinstance(r.data, dict) else None
+            if data is not None:  # a failure isn't cached: the next ask tries again
+                self.cache.put(k, {"data": data, "user": user})
+        texts = {f["cite"]: f["fact"] for f in facts}
+        texts.update({a: f["fact"] for f in facts for a in f.get("also", [])})
+        out = []
+        for raw in (p for x in (data or {}).get("sentences", []) for p in pieces(str(x))):
+            s = tagged(raw, facts)
+            if s and grounded(s, texts, question, _bill):
+                out.append(s)
+            elif str(raw).strip():
+                log.info("narrate: dropped (no valid fact number, or a number not in its facts): %s", str(raw)[:200])
+        return out
+
+
+_narrator: Narrator | None = None
+
+
+def narrator() -> Narrator:
+    global _narrator
+    if _narrator is None:
+        _narrator = Narrator()
+    return _narrator

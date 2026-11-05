@@ -1,5 +1,7 @@
 // Bills in an answer: featured cards (what the bill does, its record, topics, cited sections that
 // expand into the exact text and the official link), then the rest under "More bills".
+// Conversational mode: each card leads with its one-line pitch and folds the rest into "Details"
+// (the first card starts open).
 // [n] markers in the answer text open row n here. props: cards, topics, notes, meta
 import { useEffect, useRef, useState } from "react";
 
@@ -159,9 +161,9 @@ function Row({ row, open, onToggle, index }) {
   );
 }
 
-function Card({ card, openRows, toggleRow, expanded, setExpanded, showBlurb, index }) {
+function Card({ card, openRows, toggleRow, expanded, setExpanded, showBlurb, index, fold }) {
   const st = STAGE[card.tone] || STAGE.early;
-  const compact = !card.featured && !expanded;
+  const compact = (fold || !card.featured) && !expanded;
   return (
     <article className={`ln-bill ln-in ${compact ? "compact" : ""}`} data-bill={card.id}
       style={{ animationDelay: `${0.06 + index * 0.07}s`, "--ln-stage": st.color }} aria-label={`${card.bill}: ${card.title}`}>
@@ -180,8 +182,13 @@ function Card({ card, openRows, toggleRow, expanded, setExpanded, showBlurb, ind
         )}
       </div>
       <h3 className="ln-bill-title">{card.title}</h3>
-      {card.tagline && <p className="ln-tagline">{card.tagline}</p>}
-      {!card.featured && (
+      {card.pitch ? (
+        <p className="ln-tagline ln-pitch">
+          {card.pitch.text} <Marks marks={card.pitch.marks} />
+          <span className="ln-ai" title={`Drafted by the local model (${card.pitch.model}) from the bill's AI sections; tied to the sections it cites.`}>AI-drafted</span>
+        </p>
+      ) : card.tagline && <p className="ln-tagline">{card.tagline}</p>}
+      {(fold || !card.featured) && (
         <button className="ln-more-btn" aria-expanded={!compact} onClick={() => setExpanded(compact)}>
           {card.rows.length} cited section{card.rows.length === 1 ? "" : "s"} · {compact ? "Show details" : "Hide details"}
         </button>
@@ -230,7 +237,8 @@ function Card({ card, openRows, toggleRow, expanded, setExpanded, showBlurb, ind
 export default function Findings() {
   const cards = props.cards || [];
   const [openRows, setOpenRows] = useState(() => new Set());
-  const [expanded, setExpanded] = useState(() => new Set());
+  const fold = (props.meta || {}).chat_mode === "conversational";
+  const [expanded, setExpanded] = useState(() => new Set(fold && cards.length ? [cards[0].id] : []));
   const [more, setMore] = useState(false);
   const root = useRef(null);
   const featured = cards.filter((c) => c.featured);
@@ -245,7 +253,8 @@ export default function Findings() {
       if (!root.current || (scope && scope !== document && !scope.contains(root.current))) return;
       const card = cards.find((c) => c.rows.some((r) => r.n === n));
       if (!card) return;
-      if (!card.featured) { setMore(true); setExpanded((s) => new Set(s).add(card.id)); }
+      if (!card.featured) setMore(true);
+      if (fold || !card.featured) setExpanded((s) => new Set(s).add(card.id));
       setOpenRows((o) => new Set(o).add(n));
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const el = root.current.querySelector(`.ln-src[data-n="${n}"]`);
@@ -258,11 +267,11 @@ export default function Findings() {
     };
     window.addEventListener("ln-open-source", onOpen);
     return () => window.removeEventListener("ln-open-source", onOpen);
-  }, [cards]);
+  }, [cards, fold]);
 
   const m = props.meta || {};
   const card = (c, i) => (
-    <Card key={c.id} card={c} index={i} openRows={openRows} toggleRow={toggleRow} showBlurb={showBlurb}
+    <Card key={c.id} card={c} index={i} openRows={openRows} toggleRow={toggleRow} showBlurb={showBlurb} fold={fold}
       expanded={expanded.has(c.id)} setExpanded={(v) => setExpanded((s) => { const x = new Set(s); v ? x.add(c.id) : x.delete(c.id); return x; })} />
   );
   return (

@@ -3,11 +3,13 @@
   lede    the opening paragraph, every sentence cited: the narrative for landscape, bill,
           comparison and trend answers; for a lookup, a short overview of the bills found
           (the per-section detail lives in the cards).
-  cards   one per cited bill, in the order the answer brings them up: what the bill does (the
-          plain-language summary drafted offline by the local model, marked as such), its record
+  cards   one per cited bill, in the order the answer brings them up: a one-line pitch (drafted
+          offline by the local model, citing the sections it rests on; navigator/slice/pitch.py),
+          what the bill does (the plain-language summary drafted offline, marked as such), its record
           (sponsor, chamber, status), topics, and a row per cited section that expands into the
           exact section text and the official link. The first few are featured; the rest are
-          listed compactly under "More bills".
+          listed compactly under "More bills". In conversational mode every card leads with its
+          pitch and folds the rest into "Details" (the first card opens).
   numbers every cited section gets one number; [n] markers in the lede and the cards open row n.
   findings what the loaded text doesn't contain or can't say (computed, uncited by nature: "None
           of the loaded bills mentions patentability"), shown before the lede.
@@ -34,7 +36,8 @@ def _bill_of(pid: str, bill_ids) -> str | None:
 def lede(r: dict, profiles: dict[str, dict], order: list[str]) -> list[dict]:
     """The opening paragraph as [{text, cites}]."""
     sentences = [s for s in r["sentences"] if not s["text"].startswith("Also matched")]
-    if r["type"] != "lookup" or r.get("narration") == "provider" and r.get("provider") == "ollama":
+    model = r.get("narration") == "provider" and (r.get("provider") == "ollama" or r.get("chat_mode") == "conversational")
+    if r["type"] != "lookup" or model:  # the model's answer replaces the overview built here
         return [{"text": s["text"], "cites": s["cites"]} for s in sentences]
     if not order:
         return [{"text": s["text"], "cites": s["cites"]} for s in sentences]
@@ -110,12 +113,15 @@ def build(state, r: dict, seconds: float) -> dict:
             rows_ids = [x["id"] for x in p["provisions"]]
         for s in blurb:
             rows_ids += [c for c in s["cites"] if c not in rows_ids]
-        for s in blurb:
+        pitch = _pitch(state, p)
+        if pitch:
+            rows_ids += [c for c in pitch["cites"] if c not in rows_ids]
+        for s in blurb + ([pitch] if pitch else []):
             s["marks"] = [num(c) for c in dict.fromkeys(s["cites"])]
         rows = [_row(state, r, p, pid, num(pid)) for pid in _section_order(p, rows_ids)]
         cards.append({
             "id": b, "bill": p["bill"], "title": p["title"], "featured": k < FEATURED,
-            "tagline": (p["summary"] or {}).get("tagline", ""),
+            "tagline": (p["summary"] or {}).get("tagline", ""), "pitch": pitch,
             "summary": [s for s in blurb if s["method"] == "model"],
             "record": next((s for s in blurb if s["method"] == "record"), None),
             "model": (p["summary"] or {}).get("model", ""),
@@ -133,8 +139,18 @@ def build(state, r: dict, seconds: float) -> dict:
         "topics": [{"code": c, "label": L.label(c)} for c in (route.get("codes") or [])][:3],
         "notes": [n for n in r["notes"] if not n.startswith("No jurisdiction named")],
         "meta": {"seconds": round(seconds, 1), "bills": len(cards), "sections": len(numbers),
-                 "narration": r.get("narration"), "type": r["type"]},
+                 "narration": r.get("narration"), "type": r["type"], "chat_mode": r.get("chat_mode", "rules")},
     }
+
+
+def _pitch(state, p: dict) -> dict | None:
+    """{text, cites, model} for the bill's pitch, citing only sections the graph still has."""
+    rec = (getattr(state, "pitches", None) or {}).get(p["id"])
+    have = {x["id"] for x in p["provisions"]}
+    cites = [c for c in (rec or {}).get("provisions", []) if c in have]
+    if not rec or not cites:
+        return None
+    return {"text": rec["pitch"], "cites": cites, "model": rec.get("model", "")}
 
 
 def _section_order(p: dict, ids: list[str]) -> list[str]:

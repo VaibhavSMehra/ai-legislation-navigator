@@ -10,7 +10,8 @@ LLM_PROVIDER selects it:
   none    (default) rule-based router + sentence templates; no model at all
   ollama  the local Ollama model (config/llm.yaml); local use only, never in hosted builds
 CHAT_MODE=conversational overrides it with the conversational provider: the local model reads the
-question into a plan (app/planner.py) with the last turns as context. Default CHAT_MODE=rules, and
+question into a plan (app/planner.py) with the last turns as context, and writes the answer from the
+cited facts the code computed (app/narrator.py). Default CHAT_MODE=rules, and
 hosted builds keep it: rules and templates, no model.
 No external model APIs are wired in: none may be called until AAA approves taxonomy use.
 """
@@ -77,7 +78,8 @@ class OllamaProvider:
 
 class ConversationalProvider(RuleProvider):
     """CHAT_MODE=conversational: the model's plan routes the question (app/planner.py, falling back
-    to the rule router field by field); sentences are still templated."""
+    to the rule router field by field), and the model writes the answer from the computed facts
+    (app/narrator.py). If the model fails or every sentence is rejected, answer.ask uses the templates."""
 
     name = "conversational"
 
@@ -88,6 +90,10 @@ class ConversationalProvider(RuleProvider):
     def route(self, question: str, codes_text: str, request_types: list[str]) -> dict:
         from app import planner
         return planner.route(question, self.state, self.history)
+
+    def narrate(self, question: str, facts: list[dict]) -> list[str]:
+        from app import narrator
+        return narrator.narrator().write(question, facts)
 
 
 def chat_mode() -> str:

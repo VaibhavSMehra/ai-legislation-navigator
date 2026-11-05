@@ -11,6 +11,9 @@ TORF (navigator.torf): when data/torf/results.json and config/torf_constants.yam
 local only), their results are added to the in-memory graph at load and each answer carries a
 tonal view per cited provision; surfaced interpretation sets join the review queue. Hosted builds
 have neither file, so they show no tonal scores.
+
+Pitches (navigator.slice.pitch): one-line, model-written descriptions of each bill from
+data/processed/pitches.json (local, written by scripts/backfill_pitches.py), loaded when present.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from app.synthesis import force_label
 from navigator.slice import answer as A
 from navigator.slice import focus as F
 from navigator.slice import labels as L
+from navigator.slice import pitch as P
 from navigator.slice import queries as Q
 from navigator.slice import review
 from navigator.slice.matcher import Matcher
@@ -77,6 +81,7 @@ class AppState:
     semantic: Semantic | None = None  # local embeddings + BM25 (None when the index isn't built)
     torf: dict | None = None  # TORF results by provision (None: TORF off or not built)
     focus: F.Focus | None = None  # stemmed words per section, for "none of the loaded bills mentions ..."
+    pitches: dict | None = None  # bill id -> {pitch, provisions} (None: not built)
 
 
 def _parse(path: Path) -> Graph:
@@ -129,6 +134,9 @@ def load(path: Path | None = None, decisions: Path | None = None) -> AppState:
     if state.torf:
         log.info("TORF: %d provisions scored (constants %s, preliminary)", len(state.torf["provisions"]),
                  state.torf["run"]["constants_version"])
+    state.pitches = P.load(Path(os.environ.get("PITCHES_PATH", P.PATH))) or None
+    if state.pitches:
+        log.info("pitches: %d bills", len(state.pitches))
     replay(state)
     if os.environ.get("SEMANTIC", "").lower() != "off":
         texts = {str(g.value(p, NAV.nodeId)): str(g.value(p, NAV.text) or "") for p in g.subjects(RDF.type, NAV.Provision)}

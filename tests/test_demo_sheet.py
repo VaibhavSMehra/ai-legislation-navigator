@@ -88,7 +88,7 @@ class Shown:
         parts = [s["text"] for s in self.view["lede"]] + list(self.view["findings"]) + list(self.view["notes"])
         parts += [self.r.get("follow_up") or ""]
         for c in self.view["cards"]:
-            parts += [c["title"], c["tagline"], c.get("stage", "")] + [s.get("text", "") for s in c["summary"]]
+            parts += [c["title"], c["tagline"], (c.get("pitch") or {}).get("text", ""), c.get("stage", "")] + [s.get("text", "") for s in c["summary"]]
             parts += [row.get("quote") or "" for row in c["rows"]]
         self.text = "\n".join(p for p in parts if p)
 

@@ -421,6 +421,7 @@ a[href^="#src-"]:hover, a[href^="#src-"]:focus-visible { background: hsl(var(--l
   margin: 12px 0 4px; font-variation-settings: "opsz" 48; }
 .ln-bill.compact .ln-bill-title { font-size: 1.08rem; margin-top: 8px; }
 .ln-tagline { margin: 2px 0 0; font-family: var(--ln-display); font-style: italic; font-size: 1.02rem; color: hsl(var(--ln-accent) / .95); }
+.ln-tagline.ln-pitch { font-style: normal; } /* a full sentence reads better upright */
 .ln-summary { margin: 12px 0 0; max-width: 72ch; font-size: .98rem; line-height: 1.72; color: hsl(var(--ln-text) / .92); }
 .ln-ai { display: inline-block; margin-left: 4px; font: 600 .66rem/1 var(--font-sans); letter-spacing: .1em; text-transform: uppercase;
   padding: .3rem .5rem; border-radius: 6px; color: hsl(var(--ln-muted)); border: 1px dashed hsl(var(--ln-line)); vertical-align: .15em; cursor: help; }
