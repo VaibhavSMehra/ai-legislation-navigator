@@ -124,3 +124,19 @@ def test_the_key_never_goes_in_a_url():
     url, kw = calls[0]
     assert "secret-key" not in url and "secret-key" not in json.dumps(kw.get("params", {}))
     assert kw["headers"] == {"X-API-KEY": "secret-key"} and "secret" not in repr(c)
+
+
+def test_backfill_caps_bills_and_torf_time(monkeypatch):
+    from navigator.pipeline import run as R
+    got = {}
+
+    def fake_run(**kw):
+        got.update(kw)
+        return {"dry_run": True, "changes_seen": 0, "skipped": 0, "fetched": 0, "changed": 0, "sections_queued": 0,
+                "from_cache": 0, "model_calls": 0, "bills_updated": 0, "bills_removed": 0, "failures": [],
+                "graph_failures": [], "api_queries": {}, "seconds": 0, "sources": {}}
+    monkeypatch.setattr(R, "run", fake_run)
+    monkeypatch.setattr(R, "RunLock", __import__("contextlib").nullcontext)
+    R.main(["backfill", "--states", "ar,mt", "--dry-run"])
+    assert got["sources"] == ("openstates",) and got["states"] == ["AR", "MT"]
+    assert got["limit"] == R.BACKFILL_LIMIT == 25 and got["max_torf_minutes"] == R.BACKFILL_TORF_MINUTES

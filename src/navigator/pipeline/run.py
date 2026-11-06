@@ -20,8 +20,9 @@ legiscan (every state in config/pipeline.yaml; the first run loads them from bul
 openstates (the Open States bulk files downloaded into data/raw/openstates/).
 
 `python -m navigator.pipeline backfill --states AR,MT,NV,CO,OR`: a run of the openstates source
-alone over the given states, at most --limit bills (default 25); re-run it until nothing is left
-(bills already done skip on their change tokens, so it is idempotent and resumable).
+alone over the given states, at most --limit bills (default 25), with TORF scoring capped at
+--max-torf-minutes (default 10); re-run it until nothing is left (bills already done skip on their
+change tokens, so it is idempotent and resumable).
 """
 
 from __future__ import annotations
@@ -55,6 +56,9 @@ LOGS = PIPE / "logs"
 LOCK_STALE_HOURS = 12
 SOURCES = ("federal", "legiscan", "openstates")
 BACKFILL_LIMIT = 25
+# A backfill's TORF scoring cap: without one, a run spends its leftover time on the whole backlog of
+# sections no run has scored (hours for an all-state load) before anything reaches the graph.
+BACKFILL_TORF_MINUTES = 10
 
 
 class Locked(RuntimeError):
@@ -485,10 +489,11 @@ def main(argv=None) -> int:
     b.add_argument("--max-llm-minutes", type=float, help="stop classifying after M minutes; the rest waits")
     b.add_argument("--dry-run", action="store_true", help="read, screen and match; write nothing")
     b.add_argument("--no-semantic", action="store_true", help="don't rebuild the semantic index after export")
+    b.add_argument("--max-torf-minutes", type=float, default=BACKFILL_TORF_MINUTES,
+                   help=f"cap TORF scoring (default {BACKFILL_TORF_MINUTES}); the backlog is scored by later runs")
     args = ap.parse_args(argv)
     if args.command == "backfill":
-        args.sources, args.since, args.until_done, args.checkpoint_minutes, args.max_torf_minutes = \
-            "openstates", None, False, 120, None
+        args.sources, args.since, args.until_done, args.checkpoint_minutes = "openstates", None, False, 120
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
