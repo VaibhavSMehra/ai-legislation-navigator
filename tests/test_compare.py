@@ -104,3 +104,20 @@ def test_landscape_counts_split_three_ways_without_overlap(state):
     assert any("only restrict" in s["text"] and "do both" in s["text"] for s in r["sentences"])
     card = presentation.build(state, r, 0.1)["cards"][0]
     assert set(card["effect"]) <= set(LS.SPLIT) and sum(card["effect"].values()) <= card["sections"]
+
+
+@needs_graph
+def test_counting_every_bill_includes_sections_without_a_topic_label(state):
+    labeled = LS.scope_all(state.graph, ["US-federal"])
+    every = LS.scope_all(state.graph, ["US-federal"], labeled=False)
+    assert set(labeled) <= set(every) and len(every) >= len(labeled)
+
+
+def test_a_stopped_bill_is_not_counted_as_advanced():
+    data = {"bills": 5, "provisions": 5, "by_topic": [], "by_chamber": [], "by_month": [], "top_bills": [],
+            "companion_pairs": [], "effect": {k: {"provisions": 0, "examples": []} for k in
+                                              ("restrict", "enable", "restrictive", "enabling", "both")},
+            "by_stage": [{"key": "Introduced", "count": 1, "provisions": ["a"]}, {"key": "Enacted", "count": 1, "provisions": ["b"]},
+                         {"key": "Failed", "count": 3, "provisions": ["c"]}]}
+    text = str(LS.facts(data, "AI"))
+    assert "1 of the 5 bills have advanced" in text and "4 of the 5" not in text

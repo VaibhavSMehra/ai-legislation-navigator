@@ -28,6 +28,10 @@ from navigator.slice import status as S
     ("Read twice and referred to the Committee on Commerce", "pending"),
     ("Carried over to 2026 Regular Session.", "pending"),
     ("", "pending"),
+    ("Notification that HB1529 is now Act 827", "law"),          # Arkansas
+    ("Chapter Number Assigned", "law"),                          # Montana
+    ("(No further action taken.)", "failed"),                    # Nevada
+    ("(Pursuant to Joint Standing Rule No. 14.3.1, no further action allowed.)", "failed"),
 ])
 def test_status_from_the_latest_action(action, expected):
     assert S.bill_status(action) == expected

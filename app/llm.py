@@ -93,7 +93,14 @@ class ConversationalProvider(RuleProvider):
 
     def narrate(self, question: str, facts: list[dict]) -> list[str]:
         from app import narrator
-        return narrator.narrator().write(question, facts)
+        from navigator.slice import answer as A
+        from navigator.slice import status as ST
+
+        def with_status(f: dict) -> dict:  # a fact about one bill says where that bill stands
+            if f.get("kind") in ("place", "landscape", "trend", "comparison", "companion", "recent"):
+                return f
+            return {**f, "status": ST.bill_status(A._latest(self.state, narrator._bill(f["cite"])))}
+        return narrator.narrator().write(question, [with_status(f) for f in facts])
 
 
 def chat_mode() -> str:

@@ -44,6 +44,7 @@ def split_effect(g, provisions: list[str]) -> dict[str, list[str]]:
     return out
 STAGES = ["Introduced", "Reported by committee", "Passed one chamber", "Passed both chambers", "Enacted",
           "Vetoed", "Failed"]
+STOPPED = {"Vetoed", "Failed"}
 
 
 def stage(latest_action: str) -> str:
@@ -66,16 +67,16 @@ def stage(latest_action: str) -> str:
     return "Introduced"
 
 
-def scope_all(g, jurisdictions=None) -> list[str]:
+def scope_all(g, jurisdictions=None, labeled: bool = True) -> list[str]:
     """Every provision with a topic label that wasn't rejected, in `jurisdictions` (codes such as
-    "US-CO"; None: all)."""
+    "US-CO"; None: all). labeled=False: every AI section, labeled or not, for counts of bills."""
     out = []
     wanted = set(jurisdictions) if jurisdictions is not None else None
     for bill in g.subjects(RDF.type, NAV.Bill):
         if wanted is not None and str(g.value(g.value(bill, NAV.hasJurisdiction), NAV.jurisdictionCode)) not in wanted:
             continue
         for p in g.objects(bill, NAV.hasProvision):
-            if any(str(g.value(a, NAV.status)) != "rejected" for a in g.objects(p, NAV.assignment)):
+            if not labeled or any(str(g.value(a, NAV.status)) != "rejected" for a in g.objects(p, NAV.assignment)):
                 out.append(str(g.value(p, NAV.nodeId)))
     return sorted(set(out))
 
@@ -195,7 +196,8 @@ def facts(data: dict, subject: str, label=lambda c: c, where: str = "") -> list[
         text = (f"Most of it is early-stage: {early} of the {b} bills are still in committee, while "
                 f"{_join([_stage_phrase(k, v) for k, v in moved.items()])}.")
     else:
-        text = (f"It is moving: {sum(moved.values())} of the {b} bills have advanced; "
+        ahead = sum(v for k, v in moved.items() if k not in STOPPED)  # a failed bill didn't advance
+        text = (f"{'It is moving: ' if ahead else ''}{ahead} of the {b} bills have advanced; "
                 f"{_join([_stage_phrase(k, v) for k, v in moved.items()])}.")
     fact(provs, text)
 

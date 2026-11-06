@@ -2,14 +2,20 @@
 facts the code computed, and code checks every sentence before it is shown.
 
   facts      the cited facts answer.ask built (bill, section, heading, label, quoted text), at most
-             MAX_FACTS of them, numbered.
+             MAX_FACTS of them, numbered, each with its bill's status (law, pending, vetoed, failed):
+             without it the model writes that a pending bill "prohibits" something.
   the model  qwen3:8b (local, via Ollama, the chat settings in config/llm.yaml) writes 2 to 4 plain
              sentences that answer the question first, each ending in the numbers of the facts it
              uses ("[2][5]"), at temperature 0 with a fixed seed. Code turns the numbers into
              [cite:<node-id>] tags: the model never writes an ID, and short markers keep the call
              within the time budget (a 40-character tag costs ~15 output tokens). Answers are cached
              on disk (data/cache/chat), keyed on the question, the facts and the version.
-  checks     a sentence with no fact number, or a number that isn't a fact, is dropped; grounded()
+  checks     a sentence that answers yes or no, or says something is legal, allowed or prohibited, is
+             dropped: the facts say what bills provide, never what is lawful; so is "the only bill
+             ...", since the model sees a few facts, not everything loaded; so is one comparing
+             places in words ("Nevada has more
+             bills"), which no number check can catch: the side-by-side table gives those counts.
+             A sentence with no fact number, or a number that isn't a fact, is dropped; grounded()
              drops one stating a number found neither in the facts it cites nor in the question,
              unless it counts the bills or facts it cites ("Three bills ..." citing three);
              answer.verify() then drops one that names a bill without citing it. If nothing
@@ -36,9 +42,14 @@ MAX_FACTS = 8  # the rest are named by answer.ask's closing line; more would slo
 FACT_CHARS = 320  # per fact line: the quoted text is cut, never the bill or section
 NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?(?!\w)")
 MARK = re.compile(r"\s*\[(\d{1,2})\]")
-PIECE = re.compile(r".+?(?:\s*\[\d{1,2}\])+\.?(?=\s|$)")
+# A sentence ends at markers followed by a capital or the end: "TN HB 2052 [5] and TN SB 1998 [6] do X
+# [7]." is one sentence with markers inside it.
+PIECE = re.compile(r".+?(?:\s*\[\d{1,2}\])+\.?(?=\s+[A-Z]|\s*$)")
 WORDS = {w: str(n) for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}
 WORD = re.compile(r"\b(" + "|".join(WORDS) + r")\b", re.I)
+VERDICT = re.compile(r"^\s*(?:yes|no)\b|\bthe only\b|\b(?:can|may|cannot|can't)\s+(?:not\s+)?be\s+used\b|"
+                     r"\b(?:is|are)\s+(?:not\s+)?(?:legal|illegal|lawful|unlawful|allowed|permitted|prohibited|banned)\b", re.I)
+RANKS_PLACES = re.compile(r"\b(?:more|fewer|less|most|least|larger|smaller|greater|similar|different|same)\b", re.I)
 
 SYSTEM = """You write short answers about U.S. AI legislation for a legal research team, using only the numbered facts given.
 
@@ -47,7 +58,9 @@ Rules:
 - Write 2 to 4 sentences, at most 40 words each. End each sentence with the numbers of the facts it uses, like [2][5].
 - A sentence that names a bill uses a fact about that bill. Name at most 3 bills in one sentence.
 - Use only what the facts say. Do not add numbers, dates, places, bills or outcomes that are not in them.
-- Do not say a bill is law, passed, pending or vetoed unless its fact says so.
+- Never answer yes or no, and never say whether something is legal or allowed: say what the bills provide.
+- When comparing places, state each place's facts; do not say which has more or that they are similar.
+- Each fact gives its bill's status. Only a bill with status law is in force: say what it provides. For any other status say what the bill would do; never say it bans, prohibits, requires or allows anything.
 - Call a label "pending review" when its fact does.
 - Do not mention facts, citations or these rules in the text."""
 
@@ -73,7 +86,8 @@ def _clip(text: str, n: int) -> str:
 
 
 def fact_lines(facts: list[dict]) -> str:
-    return "\n".join(f"[{n}] {_clip(f['fact'], FACT_CHARS)}" for n, f in enumerate(facts[:MAX_FACTS], 1))
+    return "\n".join(f"[{n}] {_clip(f['fact'], FACT_CHARS)}" + (f" (bill status: {f['status']})" if f.get("status") else "")
+                     for n, f in enumerate(facts[:MAX_FACTS], 1))
 
 
 def user_prompt(question: str, facts: list[dict]) -> str:
@@ -114,6 +128,12 @@ def grounded(sentence: str, facts: dict[str, str], question: str, bill=lambda c:
     return all(n.replace(",", "") in known for n in stated)
 
 
+def allowed(sentence: str, places: bool = False) -> bool:
+    """False for a yes/no verdict, and, in a place comparison, for a comparison made in words."""
+    text = CITE.sub(" ", sentence)
+    return not VERDICT.search(text) and not (places and RANKS_PLACES.search(text))
+
+
 def _bill(cite: str) -> str:
     """"us-fed/119/hr/9715/sec-2" -> "us-fed/119/hr/9715"."""
     return "/".join(cite.split("/")[:4])
@@ -149,13 +169,14 @@ class Narrator:
                 self.cache.put(k, {"data": data, "user": user})
         texts = {f["cite"]: f["fact"] for f in facts}
         texts.update({a: f["fact"] for f in facts for a in f.get("also", [])})
+        places = any(f.get("kind") == "place" for f in facts)
         out = []
         for raw in (p for x in (data or {}).get("sentences", []) for p in pieces(str(x))):
             s = tagged(raw, facts)
-            if s and grounded(s, texts, question, _bill):
+            if s and grounded(s, texts, question, _bill) and allowed(s, places):
                 out.append(s)
             elif str(raw).strip():
-                log.info("narrate: dropped (no valid fact number, or a number not in its facts): %s", str(raw)[:200])
+                log.info("narrate: dropped (no valid fact number, an unsupported number, or a verdict): %s", str(raw)[:200])
         return out
 
 

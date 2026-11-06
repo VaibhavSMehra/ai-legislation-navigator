@@ -950,7 +950,7 @@ def _place_comparison(ans: Answer, ctx, search, codes, concepts, route: dict, in
     for h in _retrieve(ctx, route, search):
         by_place.setdefault(jur.get("/".join(h.provision.split("/")[:4]), ""), []).append(h.provision)
     if not subject and not codes and not concepts:
-        by_place = {j: LS.scope_all(g, [j]) for j in search}
+        by_place = {j: LS.scope_all(g, [j], labeled=False) for j in search}  # every bill counts, labeled or not
     label = lambda j: ctx.config["jurisdictions"].get(j, {}).get("label", j)  # noqa: E731
     what = subject or "AI"
     places = sorted(search, key=label)
@@ -971,8 +971,11 @@ def _place_comparison(ans: Answer, ctx, search, codes, concepts, route: dict, in
         others = [r["bill"] for r in top[1:3]]
         also_named = f" Other bills: {_join_or(others, 'and')}." if others else ""
         n_b, n_p = data["bills"], data["provisions"]
-        laws = _bills_with_status(ctx, provs, "law")[:4]
-        in_force = f" In force: {_join_or([b for b, _ in laws], 'and')}." if laws else " None of them is law yet."
+        all_laws = _bills_with_status(ctx, provs, "law")
+        laws = all_laws[:4]
+        # The total is stated, or the model counts the names it is shown ("Montana has four").
+        in_force = (f" In force: {len(all_laws)} {'bill' if len(all_laws) == 1 else 'bills'}, including "
+                    f"{_join_or([b for b, _ in laws], 'and')}." if laws else " None of them is law yet.")
         fact = (f"{label(j)}: {n_b} loaded {'bill addresses' if n_b == 1 else 'bills address'} {what} across "
                 f"{n_p} {'section' if n_p == 1 else 'sections'}{under}; the closest match is {_where_in(meta)}."
                 f"{also_named}{in_force}")

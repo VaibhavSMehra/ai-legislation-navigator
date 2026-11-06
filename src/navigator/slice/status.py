@@ -2,10 +2,12 @@
 
   law      enacted: "Became Public Law", "Chaptered by Secretary of State", "Approved by the
            Governor", "Signed by Governor", "Effective on 1/1/26", "Act No. 12", "Session Law",
-           "Pub. Ch.", "Public Act"; also a veto overridden and a partial veto (the rest is law)
+           "Pub. Ch.", "Public Act", "is now Act 827" (Arkansas), "Chapter Number Assigned"
+           (Montana); also a veto overridden and a partial veto (the rest is law)
   vetoed   "Vetoed by Governor", "Veto sustained", "Consideration of Governor's veto stricken"
   failed   "Died in committee", "Failed to pass", "Postponed indefinitely", "Withdrawn by sponsor",
-           returned or filed "pursuant to Joint Rule" (California's end-of-session deadlines)
+           returned or filed "pursuant to Joint Rule" (California's end-of-session deadlines),
+           "No further action" and "Joint Standing Rule" (Nevada's)
   pending  everything else: still moving, or carried over
 
 The order matters: a partial veto of an enacted bill is law, not vetoed; "Assigned" isn't "signed".
@@ -21,11 +23,13 @@ from navigator.slice import timeframe as T
 
 LAW = re.compile(r"passed over veto|veto overrid|override of veto|partial veto|became public law|\bpub\.?\s*ch\b|"
                  r"public act|\bchaptered\b|approved by (?:the )?governor|\bsigned by (?:the )?governor|"
-                 r"\bgovernor signed|session law|\bact no\b|\beffective\b|filed with (?:the )?secretary of state|"
+                 r"\bgovernor signed|session law|\bact no\b|\bis now act \d+|chapter number assigned|\beffective\b|"
+                 r"filed with (?:the )?secretary of state|"
                  r"\bchapter \d+, \(\d{4} laws\)", re.I)
 VETOED = re.compile(r"\bveto", re.I)
 FAILED = re.compile(r"\bdied\b|\bfailed\b|postponed indefinitely|indefinitely postponed|withdrawn by|"
-                    r"pursuant to (?:senate |assembly |house )?joint rule|\bdefeated\b|laid on the table", re.I)
+                    r"pursuant to (?:senate |assembly |house )?joint (?:standing )?rule|no further action|\bdefeated\b|"
+                    r"laid on the table", re.I)
 LABEL = {"law": "law", "pending": "pending", "vetoed": "vetoed", "failed": "failed"}
 
 EFFECTIVE = re.compile(rf"effective(?: on| date(?:\(s\))?| date,|:)?\s*({T.DATE_TEXT}|\d{{4}}-\d{{1,2}}-\d{{1,2}}|"

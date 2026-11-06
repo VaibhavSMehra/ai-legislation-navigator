@@ -116,3 +116,49 @@ def test_model_failure_falls_back_to_templates(state, monkeypatch, conversationa
     _narrator(monkeypatch, FakeClient(error=OllamaError("Ollama call failed: ReadTimeout")))
     r = service.ask(state, ARB)
     assert r["narration"] == "fallback" and r["sentences"] and all(s["cites"] for s in r["sentences"])
+
+
+def test_a_yes_or_no_verdict_is_dropped_and_comparisons_in_words_too():
+    assert not N.allowed("Yes, AI can be used to screen job applicants. [cite:a]")
+    assert not N.allowed("No, that is not allowed. [cite:a]")
+    assert N.allowed("Nobody may use it without notice. [cite:a]")
+    assert not N.allowed("Nevada has more bills than Montana. [cite:a]", places=True)
+    assert not N.allowed("They have similar AI laws. [cite:a]", places=True)
+    assert N.allowed("Nevada's laws include AB 325. [cite:a]", places=True)
+    assert N.allowed("S. 4833 limits more than one practice. [cite:a]")  # outside a place comparison
+
+
+def test_markers_inside_a_sentence_do_not_split_it():
+    text = "TN HB 2052 [5] and TN SB 1998 [6] would address pricing [7]. OK HB 3959 defines it [8]."
+    assert N.pieces(text) == ["TN HB 2052 [5] and TN SB 1998 [6] would address pricing [7].", "OK HB 3959 defines it [8]."]
+
+
+def test_legal_conclusions_are_dropped_however_they_are_worded():
+    for s in ("AI can be used to screen job applicants, as some bills discuss. [cite:a]",
+              "Using AI to set prices is prohibited by several bills. [cite:a]", "That is not allowed. [cite:a]"):
+        assert not N.allowed(s)
+    assert N.allowed("H.R. 4640 would ban surveillance-based price setting. [cite:a]")
+    assert N.allowed("CA SB 574 requires arbitrators to disclose their use of AI. [cite:a]")
+
+
+def test_each_fact_shows_its_bills_status():
+    assert "(bill status: pending)" in N.fact_lines([{"cite": "a", "fact": "H.R. 1 bans it.", "status": "pending"}])
+    assert "status" not in N.fact_lines([{"cite": "a", "fact": "Counts."}])
+
+
+@needs_graph
+def test_the_model_is_told_each_bills_status(state, monkeypatch, conversational):
+    seen = {}
+
+    class Spy(FakeClient):
+        def chat_json(self, system, user, schema, max_tokens, retries=1):
+            seen["user"] = user
+            return super().chat_json(system, user, schema, max_tokens, retries)
+
+    _narrator(monkeypatch, Spy(["Some bills address arbitration [1]."]))
+    service.ask(state, ARB)
+    assert "(bill status: pending)" in seen["user"]
+
+
+def test_a_claim_about_everything_loaded_is_dropped():
+    assert not N.allowed("MD HB 895 is the only bill in force. [cite:a]")

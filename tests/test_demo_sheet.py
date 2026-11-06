@@ -132,6 +132,14 @@ def test_D4_compare_california_and_texas_ai_laws(app_state):
     assert a.law("us-ca/2025-2026/sb/53") and a.law("us-tx/2025-2026/hb/149")
 
 
+def test_D4b_a_place_comparison_gives_the_true_number_of_laws(app_state, mode):
+    a = ask(app_state, "Compare Arkansas and Montana AI laws")
+    rows = {r["label"]: r["cells"] for r in a.r["places"]["rows"]}
+    assert rows["In force (law)"][0]["text"].startswith("4:") and rows["In force (law)"][1]["text"].startswith("9:")
+    if mode == "rules":  # the templates print each place's fact as it stands
+        assert any("In force: 9 bills" in s["text"] for s in a.r["sentences"])
+
+
 def test_D5_landscape_of_ai_in_education(app_state):
     a = ask(app_state, "What is the landscape of AI in education?")
     assert any(not b.startswith("us-fed/") for b in a.cards), "no state bill in the landscape"

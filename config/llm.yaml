@@ -48,5 +48,5 @@ chat:
     narrate: 350           # 2 to 5 sentences with their cite tags
     pitch: 120             # one sentence and its section labels (scripts/backfill_pitches.py)
   prompt_version: "c1"     # bump when the plan prompt or examples change
-  narrate_version: "cn1"   # bump when the narration prompt changes (app/narrator.py)
+  narrate_version: "cn4"   # bump when the narration prompt changes (app/narrator.py)
   pitch_version: "pt1"     # bump when the pitch prompt changes (navigator/slice/pitch.py)
