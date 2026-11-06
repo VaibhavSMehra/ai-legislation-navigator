@@ -26,6 +26,10 @@ IP). Never read full bill files into context, use scripts and samples.
 - Congress.gov API: status, actions, sponsors. Auth via api.data.gov key.
 - LegiScan API (later): free key, 30,000 queries/month, data is CC BY 4.0 and must be credited.
   Never scrape legiscan.com pages; the website terms prohibit it. API only.
+- Open States (Plural): through its API (v3.openstates.org) and bulk downloads only; never
+  scrape openstates.org, open.pluralpolicy.com or legislature sites. Key in `.env` as
+  `OPENSTATES_API_KEY`, sent as the X-API-KEY header; never print or log it. Bulk files need a
+  logged-in download, so they are downloaded by hand into data/raw/openstates/.
 - Never bypass logins, CAPTCHAs, or blocks on any site. Rate-limit all requests.
 
 ## Conventions

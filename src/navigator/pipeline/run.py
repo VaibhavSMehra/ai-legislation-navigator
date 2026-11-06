@@ -15,8 +15,17 @@
   7. summary       data/pipeline/logs/run-<id>.json and the runs table in state.db
 
 --dry-run lists, fetches and screens, and reports what would be queued; it writes nothing (no
-state, records, queue, graph or cursor changes). Sources: federal (GovInfo + Congress.gov) and
-legiscan (every state in config/pipeline.yaml; the first run loads them from bulk datasets).
+state, records, queue, graph or cursor changes). Sources: federal (GovInfo + Congress.gov),
+legiscan (every state in config/pipeline.yaml; the first run loads them from bulk datasets) and
+openstates (the Open States bulk files downloaded into data/raw/openstates/).
+
+`python -m navigator.pipeline update-states`: the nightly Open States check: status changes for the
+current sessions, within the request budget (navigator.pipeline.sources.openstates.update_states).
+
+`python -m navigator.pipeline backfill --states AR,MT,NV,CO,OR`: a run of the openstates source
+alone over the given states, at most --limit bills (default 25), with TORF scoring capped at
+--max-torf-minutes (default 10); re-run it until nothing is left (bills already done skip on their
+change tokens, so it is idempotent and resumable).
 """
 
 from __future__ import annotations
@@ -48,7 +57,11 @@ PIPE = ROOT / "data" / "pipeline"
 LOCK = PIPE / "run.lock"
 LOGS = PIPE / "logs"
 LOCK_STALE_HOURS = 12
-SOURCES = ("federal", "legiscan")
+SOURCES = ("federal", "legiscan", "openstates")
+BACKFILL_LIMIT = 25
+# A backfill's TORF scoring cap: without one, a run spends its leftover time on the whole backlog of
+# sections no run has scored (hours for an all-state load) before anything reaches the graph.
+BACKFILL_TORF_MINUTES = 10
 
 
 class Locked(RuntimeError):
@@ -159,11 +172,15 @@ class CountingSession(requests.Session):
         return super().request(*a, **k)
 
 
-def make_source(name: str, session: requests.Session, state: State | None = None):
+def make_source(name: str, session: requests.Session, state: State | None = None, states: list[str] | None = None):
     from navigator.sources import congress, govinfo
     from navigator.sources.http import HttpClient
     cfg_all = yaml.safe_load((ROOT / "config" / "pipeline.yaml").read_text(encoding="utf-8"))
     http = HttpClient(delay=1.0, max_retries=3, session=session)
+    if name == "openstates":
+        from navigator.pipeline.sources import openstates as O
+        states = states or [s.upper() for s in cfg_all.get("openstates", {}).get("states", [])]
+        return O.OpenStatesBulk(O.OpenStatesClient(O.load_api_key(), state, http), states)
     if name == "legiscan":
         from navigator.pipeline.sources import legiscan as L
         states = cfg_all["legiscan"].get("states", "ALL")
@@ -207,13 +224,14 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
         graph=None, make=make_source, classifier=None, cached_classifier=None, tasks=None, cached_tasks=None,
         matcher=None, semantic: bool = True, logs: Path = LOGS, torf_updater=None,
         concurrency: int | None = None, until_done: bool = False, checkpoint_minutes: float = 120,
-        max_torf_minutes: float | None = None) -> dict:
+        max_torf_minutes: float | None = None, states: list[str] | None = None) -> dict:
     """One run. The keyword arguments after dry_run let tests inject fakes; by default everything
     is real: Ollama classifier, record store, pyoxigraph graph.
 
     until_done: keep going in rounds of checkpoint_minutes (classify, enrich, write the graph, export)
     until nothing is left to classify and every section has TORF scores; otherwise one round within
-    max_llm_minutes. max_torf_minutes caps TORF scoring for the whole run (None: no cap)."""
+    max_llm_minutes. max_torf_minutes caps TORF scoring for the whole run (None: no cap). states:
+    the states an openstates source reads (default: config/pipeline.yaml openstates.states)."""
     for s in sources:
         if s not in SOURCES:
             raise UnknownSource(f"unknown source {s!r} (sources: {', '.join(SOURCES)})")
@@ -251,7 +269,7 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
         collections: dict[str, ingest.Collection] = {}
         for name in sources:
             session = CountingSession()
-            src = make(name, session) if make is not make_source else make_source(name, session, st)
+            src = make(name, session) if make is not make_source else make_source(name, session, st, states)
             c = ingest.collect(src, st, since=since, limit=limit, store=store)
             s = c.summary()
             queued = from_cache = ai_bills = 0
@@ -273,6 +291,8 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
             summary["from_cache"] += from_cache
             summary["failures"] += [{"source": name, **x} for x in c.failures]
             summary["api_queries"][name] = session.count
+            if getattr(src, "stats", None):  # per state: file, bills, no text, screened out, matched to LegiScan
+                s["states"] = src.stats
             collections[name] = c  # finished below, once the graph has the bills
 
         if dry_run:
@@ -451,6 +471,40 @@ class KeepAwake:
             ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)  # ES_CONTINUOUS: back to normal
 
 
+def update_states_main(args) -> int:
+    """The update-states command: one locked pass, its summary saved beside the run logs."""
+    from navigator.pipeline.graph import GraphStore
+    from navigator.pipeline.sources import legiscan as L
+    from navigator.pipeline.sources import openstates as O
+    from navigator.sources.http import HttpClient
+    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("rdflib.term").setLevel(logging.ERROR)  # placeholder dates in the graph (a known follow-up)
+    cfg = O.config()
+    budget = args.max_requests if args.max_requests is not None else int(cfg["nightly_budget"])
+    states = [x.strip().upper() for x in args.states.split(",")] if args.states else L.ALL_STATES
+    try:
+        with RunLock(), State(PIPE / "state.db") as st:
+            client = O.OpenStatesClient(O.load_api_key(), st, HttpClient(delay=float(cfg["pause_seconds"]), max_retries=2), budget)
+            s = O.update_states(client, RecordStore(), None if args.dry_run else GraphStore(), states, dry_run=args.dry_run)
+            waiting = st.needs_text()
+    except Locked as exc:
+        print(f"Not started: {exc}")
+        return 2
+    LOGS.mkdir(parents=True, exist_ok=True)
+    stamp = utc_now().replace(":", "").replace("-", "")
+    (LOGS / f"update-states-{stamp}.json").write_text(json.dumps(s, indent=1, ensure_ascii=False), encoding="utf-8")
+    done = sum(1 for x in s["states"].values() if x.get("done"))
+    print(f"{'DRY RUN: ' if args.dry_run else ''}{s['requests']} of {budget} requests; {done} of {len(states)} states done"
+          f"{' (the API daily limit stopped it)' if s['rate_limited'] else ' (budget reached)' if s['budget_reached'] else ''}"
+          f"; {s['status_updated']} status updates, {s['needs_text']} "
+          f"need text, {s['unchanged']} unchanged, {s['untracked']} not tracked; {len(s['graph_failures'])} graph failures; "
+          f"waiting for text: {waiting}")
+    if s["exported"]:
+        print(f"exported graph version {s['exported']['version']} ({s['exported']['bills']} bills)")
+    return 1 if s["graph_failures"] else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m navigator.pipeline", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -466,7 +520,23 @@ def main(argv=None) -> int:
                    help="keep classifying (no time cap) until the queue and the TORF backlog are empty, exporting at checkpoints")
     r.add_argument("--checkpoint-minutes", type=float, default=120, help="with --until-done: export this often (default 120)")
     r.add_argument("--max-torf-minutes", type=float, help="cap TORF scoring per run; the rest is scored by later runs")
+    b = sub.add_parser("backfill", help="load state bills from the Open States bulk files (data/raw/openstates/)")
+    b.add_argument("--states", required=True, help="comma-separated postal codes, e.g. AR,MT,NV,CO,OR")
+    b.add_argument("--limit", type=int, default=BACKFILL_LIMIT, help=f"fetch at most N bills (default {BACKFILL_LIMIT})")
+    b.add_argument("--max-llm-minutes", type=float, help="stop classifying after M minutes; the rest waits")
+    b.add_argument("--dry-run", action="store_true", help="read, screen and match; write nothing")
+    b.add_argument("--no-semantic", action="store_true", help="don't rebuild the semantic index after export")
+    b.add_argument("--max-torf-minutes", type=float, default=BACKFILL_TORF_MINUTES,
+                   help=f"cap TORF scoring (default {BACKFILL_TORF_MINUTES}); the backlog is scored by later runs")
+    u = sub.add_parser("update-states", help="nightly: status changes from the Open States API (current sessions)")
+    u.add_argument("--states", help="comma-separated postal codes (default: every state)")
+    u.add_argument("--max-requests", type=int, help="request budget (default: config/pipeline.yaml openstates.nightly_budget)")
+    u.add_argument("--dry-run", action="store_true", help="read the API and report; write nothing (requests still count)")
     args = ap.parse_args(argv)
+    if args.command == "update-states":
+        return update_states_main(args)
+    if args.command == "backfill":
+        args.sources, args.since, args.until_done, args.checkpoint_minutes = "openstates", None, False, 120
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
@@ -474,7 +544,8 @@ def main(argv=None) -> int:
             s = run(sources=tuple(x.strip() for x in args.sources.split(",") if x.strip()), since=args.since,
                     limit=args.limit, max_llm_minutes=args.max_llm_minutes, dry_run=args.dry_run,
                     semantic=not args.no_semantic, until_done=args.until_done,
-                    checkpoint_minutes=args.checkpoint_minutes, max_torf_minutes=args.max_torf_minutes)
+                    checkpoint_minutes=args.checkpoint_minutes, max_torf_minutes=args.max_torf_minutes,
+                    states=[x.strip().upper() for x in args.states.split(",")] if args.command == "backfill" else None)
     except Locked as exc:
         print(f"Not started: {exc}")
         return 2
@@ -486,6 +557,11 @@ def main(argv=None) -> int:
           f"{s['from_cache']} labeled from cache; {s['model_calls']} model calls; {s['bills_updated']} bills updated, "
           f"{s['bills_removed']} removed; {len(s['failures']) + len(s['graph_failures'])} failures; "
           f"API queries {s['api_queries']}; {s['seconds']} s")
+    for st_code, x in (s["sources"].get("openstates", {}).get("states") or {}).items():
+        print(f"  {st_code}: " + (f"{x['bills']} bills in {x['file']} (session {x['session']}); {x['drafts']} draft requests, {x['no_text']} without "
+                                  f"text, {x['screened_out']} without AI terms, {x['candidates']} candidates, "
+                                  f"{x['matched_legiscan']} matched to LegiScan bills" if x.get("file")
+                                  else "no bulk file in data/raw/openstates/"))
     if s.get("exported"):
         print(f"exported graph version {s['exported']['version']} ({s['exported']['bills']} bills); "
               f"semantic index: {s['semantic_index']}")
