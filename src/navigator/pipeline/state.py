@@ -56,6 +56,12 @@ CREATE TABLE IF NOT EXISTS source_ids (
     bill_key    TEXT NOT NULL,
     PRIMARY KEY (source, external_id)
 );
+CREATE TABLE IF NOT EXISTS needs_text (
+    bill_key TEXT PRIMARY KEY,
+    reason TEXT NOT NULL,
+    openstates_id TEXT,
+    seen_utc TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS api_usage (
     source  TEXT NOT NULL,
     month   TEXT NOT NULL,
@@ -130,6 +136,20 @@ class State:
                     "change_token = excluded.change_token, content_hash = excluded.content_hash, "
                     "last_seen_utc = excluded.last_seen_utc",
                     (bill_key, source, change_token, content_hash, seen or utc_now()))
+
+    def session_labels(self, state_code: str) -> set[str]:
+        """The session labels of the bills seen for a state ("2025-2026"); special sessions left out."""
+        rows = self.db.execute("SELECT bill_key FROM bills WHERE bill_key LIKE ?", (f"us-{state_code.lower()}/%",))
+        return {k.split("/")[1] for (k,) in rows if "special" not in k.split("/")[1]}
+
+    def note_needs_text(self, bill_key: str, reason: str, openstates_id: str = "") -> None:
+        """A bill the API says changed in a way only new text can show (the API carries no text)."""
+        self._write("INSERT INTO needs_text (bill_key, reason, openstates_id, seen_utc) VALUES (?, ?, ?, ?) "
+                    "ON CONFLICT(bill_key) DO UPDATE SET reason = excluded.reason, seen_utc = excluded.seen_utc",
+                    (bill_key, reason, openstates_id, utc_now()))
+
+    def needs_text(self) -> dict[str, int]:
+        return dict(self.db.execute("SELECT reason, COUNT(*) FROM needs_text GROUP BY reason").fetchall())
 
     # Queue ----------------------------------------------------------------------------------
 

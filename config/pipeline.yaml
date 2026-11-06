@@ -9,6 +9,9 @@ openstates:
   # open.pluralpolicy.com/data/session-json/ into data/raw/openstates/, one per state's current session.
   # The backfill (python -m navigator.pipeline backfill --states ...) reads the newest one per state.
   states: [AR, MT, NV, CO, OR]
+  # update-states (nightly): API requests one run may make, and the pause between them, in seconds.
+  nightly_budget: 240  # the key allows 250 requests a day (HTTP 429 above that); the rest is left for manual checks
+  pause_seconds: 7
 
 legiscan:
   # Hard stop: the pipeline refuses any LegiScan query once this month's count (data/pipeline/state.db,
