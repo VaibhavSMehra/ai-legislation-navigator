@@ -19,7 +19,10 @@ Backfill (OpenStatesBulk), per state, the newest session in data/raw/openstates/
               is the one LegiScan gives the same bill even when the dates differ (a two-year
               session the API starts in December 2024 is LegiScan's 2025-2026).
   3. match    a bill state.db already has from LegiScan is matched, not duplicated: its Open States
-              id is mapped to the existing key (source_ids) and it isn't fetched again.
+              id is mapped to the existing key (source_ids) and it isn't fetched again. The exception
+              is a LegiScan record with no AI sections: over 1,000 of them are AI bills whose text
+              came through as one block that the screen then lost, so Open States' text replaces
+              the record, under the same key ("replaced_legiscan").
   4. changes  change_token = hash of the bill's text, title and latest action; an unchanged bill is
               skipped on the next run (idempotent; a stopped run resumes on the same tokens).
 
@@ -52,6 +55,7 @@ from dotenv import load_dotenv
 from navigator.pipeline.sources import legiscan as LS
 from navigator.pipeline.sources.base import Change, Source, sha256
 from navigator.pipeline.state import State, utc_now
+from navigator.pipeline.store import RecordStore
 from navigator.slice import ids
 from navigator.sources.http import HttpClient, HttpError
 from navigator.sources.urls import official_urls
@@ -225,8 +229,9 @@ class OpenStatesBulk(Source):
     name = "openstates"
 
     def __init__(self, client: OpenStatesClient, states: list[str], root: Path = BULK,
-                 sessions_path: Path = SESSIONS, terms: list[str] | None = None) -> None:
+                 sessions_path: Path = SESSIONS, terms: list[str] | None = None, store=None) -> None:
         self.client, self.state = client, client.state
+        self.store = store or RecordStore()
         self.states = [s.upper() for s in states]
         self.root, self.sessions_path = root, sessions_path
         self.pattern = screen_pattern(terms if terms is not None else LS.search_terms())
@@ -246,7 +251,7 @@ class OpenStatesBulk(Source):
             bills = json.loads(f.read_text(encoding="utf-8"))
             label = session_label(self.state, st, sessions_for(self.client, st, self.sessions_path), f.parent.name)
             s = {"file": f.name, "session": label, "bills": len(bills), "drafts": 0, "no_text": 0, "screened_out": 0,
-                 "candidates": 0, "matched_legiscan": 0, "unparsed_number": 0}
+                 "candidates": 0, "matched_legiscan": 0, "replaced_legiscan": 0, "unparsed_number": 0}
             for b in bills:
                 if b["identifier"].split()[0].lower() in DRAFT_TYPES:
                     s["drafts"] += 1
@@ -266,10 +271,13 @@ class OpenStatesBulk(Source):
                 key = ids.bill_id(f"us-{st.lower()}", label, btype, number)
                 s["candidates"] += 1
                 known = self.state.bill(key)
-                if known and known.get("source") == "legiscan":  # LegiScan's record stays; ids are linked
-                    self.state.map_id(self.name, b["id"], key)
-                    s["matched_legiscan"] += 1
-                    continue
+                if known and known.get("source") == "legiscan":
+                    saved = self.store.load(key)
+                    if saved is None or saved.get("sections"):  # LegiScan's record stays; ids are linked
+                        self.state.map_id(self.name, b["id"], key)
+                        s["matched_legiscan"] += 1
+                        continue
+                    s["replaced_legiscan"] += 1
                 self.bills[key] = (b, f)
                 out.append({"bill_key": key, "change_token": change_token(b), "version_hint": None})
             self.stats[st] = s

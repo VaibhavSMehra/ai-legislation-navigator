@@ -560,7 +560,8 @@ def main(argv=None) -> int:
     for st_code, x in (s["sources"].get("openstates", {}).get("states") or {}).items():
         print(f"  {st_code}: " + (f"{x['bills']} bills in {x['file']} (session {x['session']}); {x['drafts']} draft requests, {x['no_text']} without "
                                   f"text, {x['screened_out']} without AI terms, {x['candidates']} candidates, "
-                                  f"{x['matched_legiscan']} matched to LegiScan bills" if x.get("file")
+                                  f"{x['matched_legiscan']} matched to LegiScan bills, {x.get('replaced_legiscan', 0)} replacing LegiScan "
+                                  f"records that had no sections" if x.get("file")
                                   else "no bulk file in data/raw/openstates/"))
     if s.get("exported"):
         print(f"exported graph version {s['exported']['version']} ({s['exported']['bills']} bills); "

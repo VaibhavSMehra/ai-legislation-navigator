@@ -13,6 +13,7 @@ from navigator.pipeline import ingest
 from navigator.pipeline.sources import openstates as O
 from navigator.pipeline.sources.base import validate_record
 from navigator.pipeline.state import State
+from navigator.pipeline.store import RecordStore
 
 AI_TEXT = ("State of Colorado\nA BILL FOR AN ACT CONCERNING ARTIFICIAL INTELLIGENCE.\n"
            "SECTION 1. Definitions. \"Artificial intelligence system\" means a machine-based system.\n"
@@ -50,8 +51,10 @@ def setup(tmp_path):
     (folder / "CO_2026A_bills.json").write_text(json.dumps(bills), encoding="utf-8")
     st = State(tmp_path / "state.db")
     st.record_bill("us-co/2026-2026/sb/189", "legiscan", "lshash", "sha256:x")  # LegiScan already has SB 189
+    store = RecordStore(tmp_path / "records")
+    store.save({"id": "us-co/2026-2026/sb/189", "sections": [{"id": "x"}]})
     src = O.OpenStatesBulk(FakeClient(st), ["CO", "AR"], root=tmp_path / "bulk", sessions_path=tmp_path / "sessions.json",
-                           terms=["artificial intelligence", "automated decision system"])
+                           terms=["artificial intelligence", "automated decision system"], store=store)
     yield st, src, tmp_path
     st.close()
 
@@ -148,7 +151,6 @@ from datetime import date  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
 from navigator.pipeline.sources.legiscan import BudgetExceeded  # noqa: E402
-from navigator.pipeline.store import RecordStore  # noqa: E402
 
 TODAY = date(2026, 11, 5)
 KEY = "us-co/2026-2026/hb/1049"
@@ -347,3 +349,13 @@ def test_a_special_session_is_known_by_its_name_too():
     ga = [{"identifier": "2025_26", "name": "2025-2026 Regular Session", "classification": "", "start_date": "2025-01-13"},
           {"identifier": "2026_ss", "name": "2026 Special Session", "classification": "", "start_date": "2026-06-17"}]
     assert O.current_session(ga, TODAY)["identifier"] == "2025_26"
+
+
+def test_a_legiscan_record_with_no_sections_is_replaced_not_matched(setup):
+    st, src, _ = setup
+    src.store.save({"id": "us-co/2026-2026/sb/189", "sections": []})  # an AI bill whose text came through as one block
+    changes = src.changes(None)
+    assert "us-co/2026-2026/sb/189" in [c["bill_key"] for c in changes]
+    assert src.stats["CO"]["replaced_legiscan"] == 1 and src.stats["CO"]["matched_legiscan"] == 0
+    rec = src.fetch("us-co/2026-2026/sb/189")
+    assert rec["id"] == "us-co/2026-2026/sb/189" and rec["source"]["name"] == "openstates"  # same key: no duplicate
