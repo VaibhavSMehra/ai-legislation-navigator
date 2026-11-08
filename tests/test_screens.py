@@ -71,3 +71,20 @@ def test_compare_rows_are_cited_and_findings_computed(client):
     w = client.post("/api/compare", json={"ids": ids[:2], "narrate": True}).json()
     assert w["sentences"] and all(c in w["citations"] for s in w["sentences"] for c in s["cites"])
     assert client.post("/api/compare", json={"ids": []}).status_code == 422
+
+
+def test_review_queue_lists_cases_and_records_a_decision(client):
+    """Last in the module: it records a decision (in a temporary log)."""
+    sec2 = f"{HR9715}/sec-2"
+    d = client.get("/api/review/cases").json()
+    assert [c["id"] for c in d["cases"]] == [sec2] and d["decided"] == 0
+    c = client.get(f"/api/review/case/{sec2}").json()
+    assert c["bill"] and len(c["readings"]) >= 2 and any(s["id"] == sec2 for s in c["sections"])
+    assert client.get("/api/review/case/us-fed/119/hr/1/sec-1").status_code == 404
+    r = client.post(f"/api/review/{sec2}", json={"choice": "ambiguous", "rationale": "Both fit (a)(2).", "cited": [sec2],
+                                                 "reviewer": "t (AAA staff)"})
+    assert r.status_code == 200
+    assert client.get("/api/review/cases").json()["cases"] == []
+    log = client.get("/api/review/decisions").json()["decisions"]
+    assert log[0]["provision"] == sec2 and log[0]["bill"] and log[0]["reviewer"] == "t (AAA staff)"
+    assert next(b for b in client.get("/api/bills").json()["bills"] if b["id"] == HR9715)["flagged"] == 0

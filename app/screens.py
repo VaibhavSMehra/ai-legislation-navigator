@@ -4,11 +4,14 @@ The screens follow the UI Mockup Handoff V3 layout (What's Changed, Ask, Bills, 
 Compare, Review queue, Data), but read the app's own graph, so nothing here is sample data:
   bills_index  one row per bill (status, topic codes, flagged readings), built once per graph
   compare      the Compare screen: cited rows per bill, computed findings, optional write-up
+  review_cases / review_case / decisions   the Review queue: open cases, one case's card, the log
   bill_view    service.bill_detail plus status, pitch, code titles, and per provision its TORF
                zone and flagged readings (local only: hosted builds have no TORF, so no zones)
 """
 
 from __future__ import annotations
+
+import json
 
 from navigator.slice import answer as A
 from navigator.slice import review
@@ -221,3 +224,64 @@ def _findings(cols: list[dict], titles: dict[str, str]) -> list[dict]:
             f"{c['name']} has {c['flagged']} flagged reading{'s' if c['flagged'] != 1 else ''}" for c in flagged)
             + ". For a person to decide; not a conclusion."})
     return out
+
+
+# Review queue ------------------------------------------------------------------------------
+
+def review_cases(state: service.AppState) -> dict:
+    """The open cases, light enough to list them all: {cases: [...], decided: n}. A case is one
+    flagged reading set (a provision's hand-written readings, or one TORF set); its full card comes
+    from review_case."""
+    from navigator.slice.ontology import iri
+
+    g = state.graph
+    index = {r["id"]: r for r in bills_index(state)["bills"]}
+    cases = []
+    for pid, sets in _open_sets(state).items():
+        b = index.get(bill_of(pid), {})
+        node = iri(pid)
+        section, heading = str(g.value(node, NAV.sectionLabel) or ""), str(g.value(node, NAV.heading) or "")
+        for f in sets:
+            st = f.get("set")
+            if st:
+                text = str(g.value(node, NAV.text) or "")[st["start"]:st["end"]]
+                question = f"How should this sentence be read? It turns on {st['about']}." if st.get("about") \
+                    else "How should this sentence be read?"
+                summary, n, kind = text[:220] + ("…" if len(text) > 220 else ""), len(st["readings"]), "torf"
+            else:
+                question, summary, n, kind = "Which reading does the text support?", f["label"], len(f["readings"]), "placeholder"
+            cases.append({"id": f["review_id"], "kind": kind, "provision": pid, "bill_id": bill_of(pid),
+                          "bill": b.get("name", bill_of(pid)), "jurisdiction": b.get("jurisdiction_label", ""),
+                          "status": b.get("status", ""), "section": section, "heading": heading,
+                          "question": question, "summary": summary, "readings": n})
+    cases.sort(key=lambda c: (c["jurisdiction"] != "U.S. federal", c["jurisdiction"], service._natural(c["bill"]),
+                              service._natural(c["section"]), c["id"]))
+    return {"cases": cases, "decided": len(decisions(state))}
+
+
+def review_case(state: service.AppState, case_id: str) -> dict | None:
+    """One open case's full card: the queue item (service.review_item) plus its bill's sections, so
+    the reviewer can tick the ones that support the decision."""
+    it = service.review_item(state, case_id)
+    if it is None:
+        return None
+    pid = case_id.split("#", 1)[0]
+    d = service.bill_detail(state, bill_of(pid)) or {"provisions": []}
+    row = next((r for r in bills_index(state)["bills"] if r["id"] == bill_of(pid)), {})
+    return {**it, "provision": pid, "bill_id": bill_of(pid), "bill": row.get("name", ""), "status": row.get("status", ""),
+            "jurisdiction": row.get("jurisdiction_label", ""),
+            "sections": [{"id": p["id"], "section": p["section"], "heading": p["heading"]} for p in d["provisions"]]}
+
+
+def decisions(state: service.AppState) -> list[dict]:
+    """Every recorded decision (data/decisions.jsonl, or DECISIONS_PATH), newest first, with its bill."""
+    if not state.decisions_path.exists():
+        return []
+    index = {r["id"]: r for r in bills_index(state)["bills"]}
+    out = []
+    for line in state.decisions_path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            rec = json.loads(line)
+            b = index.get(bill_of(rec["provision"]), {})
+            out.append({**rec, "bill": b.get("name", ""), "bill_id": bill_of(rec["provision"])})
+    return out[::-1]

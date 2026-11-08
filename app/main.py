@@ -301,6 +301,26 @@ def review_queue():
     return {"items": service.review_items(state())}
 
 
+@app.get("/api/review/cases", include_in_schema=False)
+def review_cases():
+    """The Review queue screen's list: every open case, without its full card."""
+    return screens.review_cases(state())
+
+
+@app.get("/api/review/decisions", include_in_schema=False)
+def review_decisions():
+    """Every recorded reviewer decision, newest first (the screen's audit log and export)."""
+    return {"decisions": screens.decisions(state())}
+
+
+@app.get("/api/review/case/{case_id:path}", include_in_schema=False)
+def review_case(case_id: str):
+    """One open case: its readings, section text, and the bill's sections to cite."""
+    if (c := screens.review_case(state(), case_id)) is None:
+        raise HTTPException(404, "not an open case")
+    return c
+
+
 @app.post("/api/review/{provision:path}", include_in_schema=False)
 def review_decide(provision: str, body: DecisionBody):
     try:

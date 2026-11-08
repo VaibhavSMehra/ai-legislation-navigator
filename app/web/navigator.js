@@ -1,5 +1,5 @@
 // Screens UI after the UI Mockup Handoff V3 layout: one page, a screen per address after #.
-// Built so far: the frame, Ask, Bills, Bill view and Compare. The other screens say which step brings them.
+// Built so far: the frame, Ask, Bills, Bill view, Compare and Review queue. The other screens say which step brings them.
 (() => {
   const SCREENS = [
     { id: "changed", label: "What's Changed", step: 5 },
@@ -7,7 +7,7 @@
     { id: "bills", label: "Bills" },
     { id: "bill", label: "Bill view" },
     { id: "compare", label: "Compare" },
-    { id: "review", label: "Review queue", step: 4 },
+    { id: "review", label: "Review queue" },
     { id: "data", label: "Data", step: 5 },
   ];
   const PROFILES = [
@@ -62,7 +62,7 @@
   async function render() {
     const r = route();
     nav(r.id);
-    const screen = { bills: billsScreen, bill: billScreen, ask: askScreen, compare: compareScreen }[r.id] || soonScreen;
+    const screen = { bills: billsScreen, bill: billScreen, ask: askScreen, compare: compareScreen, review: reviewScreen }[r.id] || soonScreen;
     try {
       await screen(r.q, SCREENS.find((s) => s.id === r.id));
     } catch (e) {
@@ -487,6 +487,135 @@
     } catch (e) {
       document.getElementById("writeup").innerHTML = `<h2>Write-up</h2><p class="muted">Couldn't write it: ${esc(e.message)}. The table above stands on its own.</p>`;
     }
+  }
+
+  // Review queue -------------------------------------------------------------------------------
+  const ROLES = { aaa: "AAA staff", lawyer: "Lawyer", arbitrator: "Arbitrator", aide: "Legal aide" };
+  const rq = { q: "", shown: 60, note: "" };
+
+  async function reviewScreen(q) {
+    main.innerHTML = `<div class="empty">Loading the review queue…</div>`;
+    const [{ cases }, { decisions }] = await Promise.all([fresh("/api/review/cases"), fresh("/api/review/decisions")]);
+    const onlyBill = q.get("bill") || "";
+    const pool = onlyBill ? cases.filter((c) => c.bill_id === onlyBill) : cases;
+    let cur = q.get("case") || (pool[0] && pool[0].id) || "";
+    main.innerHTML = `
+      <div class="billhead"><div><h1>Review queue</h1>
+          <p class="muted" style="margin:4px 0 0">Readings the system cannot settle. A person decides; the system never preselects one.</p></div>
+        <button class="ghost" id="rexport"${decisions.length ? "" : " disabled"}>Export decisions (${decisions.length})</button></div>
+      ${rq.note ? `<div class="okbox" role="status">${esc(rq.note)}</div>` : ""}
+      ${cases.length ? `<div class="row">
+        <nav class="card side rlist" aria-label="Open cases">
+          <div class="rlisthead"><strong>Open cases (${pool.length}${onlyBill ? ` in ${esc((pool[0] || {}).bill || "this bill")}` : ""})</strong>
+            ${onlyBill ? '<a href="#/review" class="small">Show all</a>' : ""}
+            <input id="rq" type="search" placeholder="Filter by bill, state or words" value="${esc(rq.q)}" aria-label="Filter open cases"></div>
+          <div id="rcases"></div></nav>
+        <section class="card pad grow" id="rcase" aria-live="polite"></section></div>`
+      : '<div class="card empty">No open cases. Every flagged reading has a recorded decision.</div>'}
+      <p class="notice">A recorded decision is written back to the knowledge graph with the reviewer, time, rationale and cited sections, and kept in the decision log. The other readings stay visible.</p>`;
+    rq.note = "";
+    document.getElementById("rexport").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify({ exported_at: new Date().toISOString(), decisions }, null, 2)], { type: "application/json" }));
+      a.download = "navigator-decisions.json"; a.click();
+    };
+    if (!cases.length) return;
+    const drawList = () => {
+      const t = rq.q.trim().toLowerCase();
+      const hits = pool.filter((c) => !t || [c.bill, c.jurisdiction, c.section, c.heading, c.summary, c.question].join(" ").toLowerCase().includes(t));
+      document.getElementById("rcases").innerHTML = hits.slice(0, rq.shown).map((c) => `<button class="rcase" data-id="${esc(c.id)}" aria-pressed="${c.id === cur}">
+          <div style="font-weight:600">${esc(c.bill)} · ${esc(c.section)}</div>
+          <div class="muted small">${esc(c.jurisdiction)} · ${c.readings} readings${c.kind === "torf" ? " · TORF" : ""}</div>
+          <div class="small rsnip">${esc(c.summary.slice(0, 90))}${c.summary.length > 90 ? "…" : ""}</div></button>`).join("")
+        + (hits.length > rq.shown ? `<button class="ghost" id="rmore" style="margin:10px">Show more (${hits.length - rq.shown})</button>` : "")
+        + (hits.length ? "" : '<p class="empty">No cases match.</p>');
+      const m = document.getElementById("rmore");
+      if (m) m.onclick = () => { rq.shown += 60; drawList(); };
+    };
+    document.getElementById("rq").addEventListener("input", (e) => { rq.q = e.target.value; rq.shown = 60; drawList(); });
+    document.getElementById("rcases").addEventListener("click", (e) => {
+      const b = e.target.closest(".rcase");
+      if (!b) return;
+      cur = b.dataset.id;
+      document.querySelectorAll(".rcase").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.id === cur)));
+      drawCase(cur, decisions, pool);
+    });
+    drawList();
+    drawCase(cur, decisions, pool);
+  }
+
+  async function fresh(path) {  // the queue changes as people decide: never served from the cache
+    delete cache[path];
+    const r = await api(path);
+    delete cache[path];
+    return r;
+  }
+
+  async function drawCase(id, decisions, pool) {
+    const el = document.getElementById("rcase");
+    if (!id) { el.innerHTML = '<p class="muted">Choose a case.</p>'; return; }
+    el.innerHTML = '<p class="muted">Loading the case…</p>';
+    let c;
+    try { c = await fresh(`/api/review/case/${id.split("/").map(enc).join("/")}`); } catch (e) {
+      el.innerHTML = `<p class="muted">This case is no longer open${e.message === "not found" ? " (it may have been decided)" : ""}.</p>`; return;
+    }
+    const torfCase = c.kind === "torf";
+    const opts = [...c.readings.map((r) => ({ key: r.label, title: torfCase ? `Reading ${r.rank}` : `Reading ${r.label}`, text: r.text, zone: r.zone, anchor: r.anchor })),
+      { key: "ambiguous", title: "Challenges", text: torfCase ? "The text can't settle it: more than one reading stays open, and both stay visible." : "Both readings are supportable from the text; the challenge is recorded." }];
+    const past = decisions.filter((d) => d.provision === c.provision);
+    const role = ROLES[load("profile", "aaa")] || "AAA staff";
+    el.innerHTML = `
+      <div class="muted small">${esc(c.jurisdiction)} ${esc(c.bill)} · ${esc(c.citation.section)}${c.heading ? ` · ${esc(c.heading)}` : ""} · ${statusPill(c.status || "")}
+        · <a href="#/bill?id=${enc(c.bill_id)}&p=${enc(c.provision)}">View in bill</a>${c.citation.official_url ? ` · <a href="${esc(c.citation.deep_link || c.citation.official_url)}" target="_blank" rel="noopener">Official text</a>` : ""}</div>
+      <h2 style="font:600 21px/1.3 var(--display);margin:6px 0 0">${esc(torfCase && c.about ? `How should this read? It turns on ${c.about}.` : "Which reading does the text support?")}</h2>
+      ${c.sentence ? `<blockquote class="rquote">“${esc(c.sentence)}”</blockquote>` : ""}
+      <p class="muted small" style="margin:4px 0 0">Why it's here: ${esc(c.reasons.join("; "))}. ${torfCase ? "Readings ranked by TORF (preliminary constants); " : ""}none is selected.</p>
+      <details style="margin-top:8px"><summary class="small" style="cursor:pointer">Show the section text</summary><div class="fulltext">${esc(c.text)}</div></details>
+      <fieldset class="rdec"><legend>Your decision</legend>
+        ${opts.map((o) => `<button type="button" class="ropt" data-k="${esc(o.key)}" aria-pressed="false"><div class="rt">${esc(o.title)}${o.zone ? ` <span class="muted small">· ${esc(o.zone)}</span>` : ""}</div>
+          <div>${esc(o.text.charAt(0).toUpperCase() + o.text.slice(1))}</div>${o.anchor ? `<div class="muted small" style="margin-top:4px">Anchored on “${esc(o.anchor)}”</div>` : ""}</button>`).join("")}</fieldset>
+      <div class="field"><label for="rwhy" style="font-weight:600">Rationale (required)</label>
+        <textarea id="rwhy" rows="3" maxlength="4000" placeholder="Why this reading, with reference to the text"></textarea></div>
+      <fieldset class="rdec"><legend>Sections that support it (at least one)</legend>
+        <div class="rcites">${c.sections.map((s) => `<label><input type="checkbox" class="check" value="${esc(s.id)}"${s.id === c.provision ? " checked" : ""}> ${esc(s.section)}${s.heading ? ` <span class="muted small">${esc(s.heading.slice(0, 50))}</span>` : ""}</label>`).join("")}</div></fieldset>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
+        <div class="field"><label for="rrole">Reviewer role</label><select id="rrole">${Object.values(ROLES).map((r) => `<option${r === role ? " selected" : ""}>${esc(r)}</option>`).join("")}</select></div>
+        <div class="field" style="flex:1 1 200px"><label for="rname">Reviewer name</label><input id="rname" type="text" maxlength="80" value="${esc(load("reviewer", ""))}"></div>
+        <button class="btn" id="rrec" aria-disabled="true">Record decision</button></div>
+      <p class="muted small" id="rhint" style="margin:0">Choose a reading or Challenges, write a rationale, and tick at least one section.</p>
+      <div class="rlog"><h3 class="sub" style="margin-top:6px">Audit log</h3>
+        ${past.length ? `<ul>${past.map((d) => `<li>${esc(d.at)} · ${esc(d.reviewer || "unnamed")} chose ${esc(d.choice === "ambiguous" ? "Challenges" : d.choice)}: ${esc(d.rationale)}</li>`).join("")}</ul>` : '<p class="muted small">No decisions recorded on this section yet.</p>'}</div>`;
+    let choice = "";
+    const btn = document.getElementById("rrec"), why = document.getElementById("rwhy"), hint = document.getElementById("rhint");
+    const cited = () => [...el.querySelectorAll(".rcites input:checked")].map((x) => x.value);
+    const ready = () => {
+      const ok = choice && why.value.trim() && cited().length;
+      btn.setAttribute("aria-disabled", ok ? "false" : "true");
+      hint.textContent = ok ? "Ready to record." : "Choose a reading or Challenges, write a rationale, and tick at least one section.";
+      return ok;
+    };
+    el.querySelectorAll(".ropt").forEach((b) => { b.onclick = () => {
+      choice = b.dataset.k; el.querySelectorAll(".ropt").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); ready(); }; });
+    why.addEventListener("input", ready);
+    el.querySelector(".rcites").addEventListener("change", ready);
+    btn.onclick = async () => {
+      if (!ready() || btn.dataset.busy) return;
+      btn.dataset.busy = "1"; btn.textContent = "Recording…";
+      const name = document.getElementById("rname").value.trim();
+      save("reviewer", name);
+      const reviewer = `${name || "unnamed"} (${document.getElementById("rrole").value})`;
+      try {
+        await post(`/api/review/${id.split("/").map(enc).join("/")}`, { choice, rationale: why.value.trim(), cited: cited(), reviewer });
+        delete cache["/api/bills"];
+        Object.keys(cache).filter((k) => k.startsWith("/api/bill/")).forEach((k) => delete cache[k]);
+        const next = pool[pool.findIndex((p) => p.id === id) + 1];
+        rq.note = `Recorded for ${c.bill} ${c.citation.section}. It's in the decision log and the other readings stay visible.`;
+        location.hash = `#/review${next ? `?case=${enc(next.id)}` : ""}`;
+        if (!next) reviewScreen(new URLSearchParams());
+      } catch (e) {
+        btn.textContent = "Record decision"; delete btn.dataset.busy; hint.textContent = `Not recorded: ${e.message}.`;
+      }
+    };
   }
 
   profiles();

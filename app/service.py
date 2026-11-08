@@ -368,12 +368,13 @@ def request_timeout() -> int:
 
 # Review ----------------------------------------------------------------------------------
 
-def review_items(state: AppState) -> list[dict]:
+def review_items(state: AppState, only: str | None = None) -> list[dict]:
     """Competing readings waiting for a person: hand-written candidate readings, and every TORF
-    interpretation set whose divergence is material (it may not be auto-selected)."""
+    interpretation set whose divergence is material (it may not be auto-selected). `only`: just
+    the items of that one provision (much faster than building the whole queue)."""
     out = []
     for it in review.pending(state.graph):
-        if not it["readings"]:
+        if not it["readings"] or (only and it["provision"] != only):
             continue  # this queue is for competing readings
         readings = [{**r, **_reading_extras(state, r["id"]), "note": "placeholder - not TORF"} for r in it["readings"]]
         base = {"bill": it["bill_label"], "bill_id": it["bill_id"], "section": it["section"],
@@ -382,14 +383,19 @@ def review_items(state: AppState) -> list[dict]:
                     "heading": it["heading"], "text": it["text"], "reasons": it["reasons"], "readings": readings,
                     "pending_topics": it["pending_topics"]})
     if state.torf:
-        out += torf_review_items(state)
+        out += torf_review_items(state, [only] if only else None)
     return out
 
 
-def torf_review_items(state: AppState) -> list[dict]:
+def review_item(state: AppState, item_id: str) -> dict | None:
+    """One open review item by its id (a provision id, or "<provision>#torf/s<k>"), or None."""
+    return next((i for i in review_items(state, only=item_id.split("#", 1)[0]) if i["id"] == item_id), None)
+
+
+def torf_review_items(state: AppState, pids: list[str] | None = None) -> list[dict]:
     done = review.decided_items(state.graph)
     out = []
-    for pid in sorted(state.torf["provisions"]):
+    for pid in sorted(state.torf["provisions"] if pids is None else [p for p in pids if p in state.torf["provisions"]]):
         text = str(state.graph.value(iri(pid), NAV.text) or "")
         v = torf.view(state.torf, pid, text)
         for st in (v["sets"] if v else []):
@@ -414,11 +420,11 @@ def decide(state: AppState, provision: str, choice: str, rationale: str, cited: 
     """choice: "A" | "B" | "ambiguous" for candidate readings; a TORF reading label ("I1", ...) or
     "ambiguous" (irreducible) for a TORF set, whose id is "<provision>#torf/s<k>". Applies it to the
     graph and appends it to decisions.jsonl."""
-    items = {i["id"]: i for i in review_items(state)}
-    if provision not in items:
+    item = review_item(state, provision)
+    if item is None:
         raise KeyError(provision)
-    labels = {r["label"] for r in items[provision]["readings"]}
-    if items[provision]["kind"] == "torf" and choice != "ambiguous" and choice not in labels:
+    labels = {r["label"] for r in item["readings"]}
+    if item["kind"] == "torf" and choice != "ambiguous" and choice not in labels:
         raise ValueError(f"choose one of {', '.join(sorted(labels))} or ambiguous")
     valid = {str(p) for p in state.graph.objects(None, NAV.nodeId)}
     if bad := [c for c in cited if c not in valid]:
@@ -429,6 +435,7 @@ def decide(state: AppState, provision: str, choice: str, rationale: str, cited: 
     state.decisions_path.parent.mkdir(parents=True, exist_ok=True)
     with state.decisions_path.open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    state.__dict__.pop("_bills_index", None)  # the screens' bill list counts open flags (app/screens.py)
     return {"id": node, **rec}
 
 
