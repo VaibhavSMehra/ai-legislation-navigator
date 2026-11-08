@@ -146,6 +146,20 @@ h3.sub { font: 600 13px var(--sans); text-transform: uppercase; letter-spacing: 
 .citepanel mark { background: var(--accent-soft); color: inherit; padding: 0 2px; }
 .earlier summary { cursor: pointer; font-weight: 500; }
 
+/* Compare */
+#cmpbody { display: flex; flex-direction: column; gap: 16px; }
+table.cmp th[scope="row"] { font-weight: 600; font-size: 14px; background: var(--surface-2); }
+table.cmp td { font-size: 14px; }
+table.cmp td.pitch { font: 14px/1.5 var(--serif); }
+.cmptitle { text-transform: none; letter-spacing: 0; font: 400 13px/1.4 var(--sans); color: var(--muted); margin-top: 4px; }
+table.cmp thead th { vertical-align: top; }
+table.cmp thead .name { font-size: 15px; text-transform: none; letter-spacing: 0; }
+.ghost.xs { min-height: 28px; padding: 2px 8px; font-size: 12px; margin-left: 6px; text-transform: none; letter-spacing: 0; }
+.findings { display: flex; flex-wrap: wrap; gap: 14px; }
+.fcard { flex: 1 1 300px; border-radius: 8px; padding: 12px 16px; border: 1px solid var(--line); background: var(--surface); border-left-width: 4px; }
+.fcard .fkind { font: 600 12px var(--sans); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+.f-converge { border-left-color: var(--z-sg); } .f-diverge { border-left-color: var(--accent); } .f-review { border-left-color: var(--flag); background: var(--flag-bg); }
+
 @media (max-width: 720px) {
   .top, .banner { padding-left: 16px; padding-right: 16px; }
   .main { padding: 20px 16px 40px; }

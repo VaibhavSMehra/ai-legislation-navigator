@@ -56,3 +56,18 @@ def test_bill_view_has_provisions_and_flags(client):
     assert sec2["flags"] and sec2["flags"][0]["review_id"] == f"{HR9715}/sec-2" and len(sec2["flags"][0]["readings"]) >= 2
     assert all(p["zone"] is None for p in b["provisions"])  # no TORF in a hosted build
     assert client.get("/api/bill/us-fed/119/hr/1").status_code == 404
+
+
+def test_compare_rows_are_cited_and_findings_computed(client):
+    ids = [HR9715, "us-fed/119/hr/1694", "us-fed/119/hr/nope"]
+    d = client.post("/api/compare", json={"ids": ids}).json()
+    assert d["ids"] == ids[:2] and len(d["columns"]) == 2 and d["sentences"] == []  # unknown bills are dropped
+    hr = d["columns"][0]
+    assert hr["name"] and hr["codes"] and all(k["cite"] in d["citations"] for k in hr["codes"])
+    assert all(x["cite"] in d["citations"] for c in d["columns"] for x in c["legal_effect"] + c["actors"])
+    kinds = {f["kind"] for f in d["findings"]}
+    assert "review" in kinds  # H.R. 9715 has a flagged reading
+    assert all("intend" not in f["text"] and "biased" not in f["text"] for f in d["findings"])
+    w = client.post("/api/compare", json={"ids": ids[:2], "narrate": True}).json()
+    assert w["sentences"] and all(c in w["citations"] for s in w["sentences"] for c in s["cites"])
+    assert client.post("/api/compare", json={"ids": []}).status_code == 422

@@ -317,6 +317,17 @@ def bills_index():
     return screens.bills_index(state())
 
 
+class CompareBody(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=screens.MAX_COMPARE)
+    narrate: bool = False
+
+
+@app.post("/api/compare", include_in_schema=False)
+def compare_bills(body: CompareBody):
+    """The Compare screen: rows per bill, each cited; computed findings; the write-up when asked."""
+    return screens.compare(state(), body.ids, body.narrate)
+
+
 @app.get("/api/bill/{bill_id:path}", include_in_schema=False)
 def bill_view(bill_id: str):
     """One bill for the Bill view screen: provisions with topic codes, zones and flagged readings."""

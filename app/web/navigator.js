@@ -1,12 +1,12 @@
 // Screens UI after the UI Mockup Handoff V3 layout: one page, a screen per address after #.
-// Built so far: the frame, Ask, Bills and Bill view. The other screens say which step brings them.
+// Built so far: the frame, Ask, Bills, Bill view and Compare. The other screens say which step brings them.
 (() => {
   const SCREENS = [
     { id: "changed", label: "What's Changed", step: 5 },
     { id: "ask", label: "Ask" },
     { id: "bills", label: "Bills" },
     { id: "bill", label: "Bill view" },
-    { id: "compare", label: "Compare", step: 3 },
+    { id: "compare", label: "Compare" },
     { id: "review", label: "Review queue", step: 4 },
     { id: "data", label: "Data", step: 5 },
   ];
@@ -62,7 +62,7 @@
   async function render() {
     const r = route();
     nav(r.id);
-    const screen = { bills: billsScreen, bill: billScreen, ask: askScreen }[r.id] || soonScreen;
+    const screen = { bills: billsScreen, bill: billScreen, ask: askScreen, compare: compareScreen }[r.id] || soonScreen;
     try {
       await screen(r.q, SCREENS.find((s) => s.id === r.id));
     } catch (e) {
@@ -415,6 +415,78 @@
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }));
     a.download = "navigator-answer.json"; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  // Compare ------------------------------------------------------------------------------------
+  const MAX_COMPARE = 6;
+
+  async function compareScreen(q) {
+    const idx = await api("/api/bills");
+    const known = new Set(idx.bills.map((b) => b.id));
+    let ids = (q.get("ids") ? q.get("ids").split(",").map(decodeURIComponent) : [...ui.selected]).filter((i) => known.has(i));
+    ids = [...new Set(ids)].slice(0, MAX_COMPARE);
+    const go = (next) => {
+      ui.selected = new Set(next); save("selected", next);
+      location.hash = `#/compare?ids=${next.map(enc).join(",")}`;
+    };
+    main.innerHTML = `
+      <div class="billhead"><div><h1>Compare</h1>
+          <p class="muted" style="margin:4px 0 0">Bills side by side. Each cell is computed in the knowledge graph and cited to the provision it comes from.</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+          <div class="field"><label for="addb">Add a bill</label><input id="addb" list="allbills" type="search" placeholder="Type a bill, e.g. SB 574" style="min-width:240px"${ids.length >= MAX_COMPARE ? " disabled" : ""}>
+            <datalist id="allbills">${idx.bills.filter((b) => !ids.includes(b.id)).map((b) => `<option value="${esc(b.name)}">${esc(b.title.slice(0, 80))}</option>`).join("")}</datalist></div>
+          <button class="ghost" id="cexport"${ids.length ? "" : " disabled"}>Export table</button></div></div>
+      <div id="cmpbody">${ids.length < 2 ? `<div class="card empty">Choose at least two bills to compare: add them here, or tick them on the <a href="#/bills">Bills</a> screen.${ids.length ? ` (${ids.length} chosen.)` : ""}</div>` : '<div class="empty">Comparing…</div>'}</div>
+      <p class="notice">Legal information, not legal advice. Each cell rests on the provision it cites. Findings are computed from the table; they are not conclusions about what a bill means or why it was written.</p>`;
+    const add = document.getElementById("addb");
+    add.addEventListener("change", () => {
+      const v = add.value.trim().toLowerCase();
+      const hit = idx.bills.find((b) => b.name.toLowerCase() === v) || idx.bills.find((b) => b.name.toLowerCase().includes(v));
+      if (hit && !ids.includes(hit.id)) go([...ids, hit.id]);
+    });
+    if (!ids.length) return;
+    let d;
+    try { d = await post("/api/compare", { ids }); } catch (e) {
+      document.getElementById("cmpbody").innerHTML = `<div class="card empty">Couldn't compare: ${esc(e.message)}.</div>`; return;
+    }
+    document.getElementById("cexport").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify({ exported_at: new Date().toISOString(), ...d, notice: "Legal information, not legal advice." }, null, 2)], { type: "application/json" }));
+      a.download = "navigator-compare.json"; a.click();
+    };
+    const cite = (pid) => pid ? ` <a class="cite" href="#/bill?id=${enc(pid.split("/").slice(0, 4).join("/"))}&p=${enc(pid)}" title="${esc((d.citations[pid] || {}).chip || pid)}">↗</a>` : "";
+    const list = (items, f) => items.length ? items.map(f).join("") : '<span class="muted">none</span>';
+    const rows = [
+      ["Jurisdiction", (c) => `${esc(c.jurisdiction)}<div class="muted small">session ${esc(c.session)}</div>`],
+      ["Status", (c) => `${statusPill(c.status)}<div class="small" style="margin-top:4px">${esc(c.latest_action)}</div><div class="muted small">${esc(c.latest_date)}</div>`],
+      ["Headline AAA code", (c) => c.headline.code ? `${codeChip(c.headline.code)} ${esc(c.headline.title)}${cite(c.headline.cite)}` : '<span class="muted">none</span>'],
+      ["AAA codes", (c) => list(c.codes, (k) => `<div>${codeChip(k.code)} <span class="small">${esc(k.title)}</span>${cite(k.cite)}</div>`)],
+      ["Legal effect", (c) => list(c.legal_effect, (k) => `<div>${esc(k.label)} <span class="muted small">(${k.count})</span>${cite(k.cite)}</div>`)],
+      ["Parties and terms it names", (c) => list(c.actors, (k) => `<div>${esc(k.label)}${cite(k.cite)}</div>`)],
+      ["AI sections", (c) => `${c.sections}`],
+    ];
+    if (d.tonal) rows.push(["Tonal zones (preliminary)", (c) => list(c.zones, (z) => `<div><span class="sw z-${esc(z.zone_key)}"></span>${esc(z.zone)} <span class="muted small">(${z.count})</span></div>`)]);
+    rows.push(["Flagged readings", (c) => c.flagged ? `<a href="#/review?bill=${enc(c.id)}" class="flagcount">${c.flagged} to weigh</a>` : '<span class="muted">none</span>']);
+    document.getElementById("cmpbody").innerHTML = `
+      <div class="card tablewrap"><table class="cmp" style="min-width:${220 + 260 * d.columns.length}px">
+        <thead><tr><th scope="col" style="width:180px">Element</th>${d.columns.map((c) => `<th scope="col"><a href="#/bill?id=${enc(c.id)}" class="name">${esc(c.name)}</a>
+          <button class="ghost xs" data-rm="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove</button>
+          <div class="cmptitle">${esc(c.title)}</div></th>`).join("")}</tr></thead>
+        <tbody>${d.columns.some((c) => c.pitch) ? `<tr><th scope="row">In one line</th>${d.columns.map((c) => `<td class="pitch">${esc(c.pitch || "")}</td>`).join("")}</tr>` : ""}
+          ${rows.map(([label, f]) => `<tr><th scope="row">${esc(label)}</th>${d.columns.map((c) => `<td>${f(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      ${d.findings.length ? `<div class="findings">${d.findings.map((f) => `<div class="fcard f-${esc(f.kind)}"><div class="fkind">${esc({ converge: "Converge", diverge: "Diverge", review: "For review" }[f.kind] || f.kind)}</div><div>${esc(f.text)}</div></div>`).join("")}</div>` : ""}
+      <section class="card pad" id="writeup"><h2>Write-up</h2><p class="muted small" style="margin:6px 0 0">Writing a cited summary from the same facts…</p></section>`;
+    document.querySelectorAll("[data-rm]").forEach((b) => { b.onclick = () => go(ids.filter((i) => i !== b.dataset.rm)); });
+    try {
+      const w = await post("/api/compare", { ids, narrate: true });
+      if (route().id !== "compare") return;
+      const num = {};
+      w.sentences.forEach((s) => s.cites.forEach((c) => { num[c] = num[c] || Object.keys(num).length + 1; }));
+      document.getElementById("writeup").innerHTML = `<h2>Write-up</h2>${w.sentences.length ? `<div class="prose" style="margin-top:8px">${w.sentences.map((s) => `<p>${esc(s.text)} ${s.cites.map((c) => `<a class="cite" href="#/bill?id=${enc(c.split("/").slice(0, 4).join("/"))}&p=${enc(c)}" title="${esc((w.citations[c] || {}).chip || c)}">[${num[c]}]</a>`).join("")}</p>`).join("")}</div>
+        <p class="muted small" style="margin:0">${w.narration === "provider" ? "Written by the local model from the facts in the table; every sentence passed the citation check." : "Built from fixed templates over the facts in the table."}</p>` : '<p class="muted">No write-up for these bills.</p>'}`;
+    } catch (e) {
+      document.getElementById("writeup").innerHTML = `<h2>Write-up</h2><p class="muted">Couldn't write it: ${esc(e.message)}. The table above stands on its own.</p>`;
+    }
   }
 
   profiles();

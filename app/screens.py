@@ -3,6 +3,7 @@
 The screens follow the UI Mockup Handoff V3 layout (What's Changed, Ask, Bills, Bill view,
 Compare, Review queue, Data), but read the app's own graph, so nothing here is sample data:
   bills_index  one row per bill (status, topic codes, flagged readings), built once per graph
+  compare      the Compare screen: cited rows per bill, computed findings, optional write-up
   bill_view    service.bill_detail plus status, pitch, code titles, and per provision its TORF
                zone and flagged readings (local only: hosted builds have no TORF, so no zones)
 """
@@ -16,6 +17,7 @@ from navigator.slice.ontology import NAV
 from navigator.torf import overlay as torf
 
 from app import service
+from app.synthesis import force_label
 
 STATUS = {"law": "Law", "pending": "Pending", "vetoed": "Vetoed", "failed": "Failed"}
 # The provision's zone, as a short key the page styles (sg = strongly generative ... sr = strongly restrictive).
@@ -124,3 +126,98 @@ def bill_view(state: service.AppState, bill_id: str) -> dict | None:
             "pitch": row.get("pitch", ""), "codes": row.get("codes", []),
             "code_titles": {c: titles.get(c, "") for c in row.get("codes", [])},
             "tonal": state.torf is not None, "provisions": provs}
+
+
+MAX_COMPARE = 6
+
+
+def compare(state: service.AppState, ids: list[str], narrate: bool = False) -> dict:
+    """The Compare screen: one column per bill (up to MAX_COMPARE), rows computed from the graph and
+    each cited to the provision it came from, and findings computed from those rows (shared and
+    differing codes, status, jurisdiction, flagged readings). `narrate` also returns the cited
+    write-up (service.summarize: the model writes it from the same facts, the verifier checks it)."""
+    index = {r["id"]: r for r in bills_index(state)["bills"]}
+    ids = [i for i in dict.fromkeys(ids) if i in index][:MAX_COMPARE]
+    titles = A.code_titles(state.graph)
+    out = {"ids": ids, "columns": [], "findings": [], "citations": {}, "sentences": [], "tonal": state.torf is not None}
+    if not ids:
+        return out
+    ans = A.Answer("compare", {"type": "summary"})
+    A._comparison(ans, state, ids, [])
+    grid = {g["bill_id"]: g["cells"] for g in ans.grid}
+    cites = {**ans.cell_citations, **ans.citations}
+    zones_by_bill: dict[str, dict] = {}
+    if state.torf:
+        for pid, r in state.torf["provisions"].items():
+            b = bill_of(pid)
+            if b in index and (z := (r.get("headline") or {}).get("zone")):
+                zones_by_bill.setdefault(b, {}).setdefault(z, 0)
+                zones_by_bill[b][z] += 1
+    for bid in ids:
+        row, cells = index[bid], grid.get(bid, {})
+        head = (cells.get("final_topic") or [{}])[0]
+        out["columns"].append({
+            "id": bid, "name": row["name"], "title": row["title"], "jurisdiction": row["jurisdiction_label"],
+            "session": row["session"], "status": row["status"], "latest_action": row["latest_action"],
+            "latest_date": row["latest_date"], "pitch": row["pitch"], "sections": row["sections"], "flagged": row["flagged"],
+            "headline": {"code": head.get("value") if head.get("value") != "none" else "", "cite": head.get("cite"),
+                         "title": titles.get(head.get("value", ""), "")},
+            "codes": [{"code": c["value"], "title": titles.get(c["value"], ""), "cite": c["cite"]} for c in cells.get("topics", [])],
+            "legal_effect": [{"label": force_label(c["force"]), "count": c["count"], "cite": c["cite"]}
+                             for c in cells.get("legal_effect", [])],
+            "actors": [{"label": c["value"], "cite": c["cite"]} for c in cells.get("actors", [])],
+            "zones": [{"zone": z, "zone_key": ZONE_KEYS[z], "count": zones_by_bill.get(bid, {}).get(z, 0)}
+                      for z in ZONE_KEYS if zones_by_bill.get(bid, {}).get(z)],
+        })
+    out["citations"] = {pid: service.citation(state, pid, v) for pid, v in cites.items()}
+    out["findings"] = _findings(out["columns"], titles)
+    if narrate and len(ids) >= 2:
+        r = service.summarize(state, bill_ids=ids)
+        out["sentences"], out["narration"] = r["sentences"], r["narration"]
+        out["citations"].update(r["citations"])
+    return out
+
+
+def _findings(cols: list[dict], titles: dict[str, str]) -> list[dict]:
+    """Converge / diverge / for review, computed from the columns, never a judgment about intent."""
+    if len(cols) < 2:
+        return []
+    out = []
+    names = [c["name"] for c in cols]
+    both = "Both" if len(cols) == 2 else f"All {len(cols)}"
+    code_sets = [{k["code"] for k in c["codes"]} for c in cols]
+    shared = sorted(set.intersection(*code_sets)) if all(code_sets) else []
+    if shared:
+        listed = "; ".join(f"{c} ({titles[c]})" if titles.get(c) else c for c in shared[:4])
+        out.append({"kind": "converge", "text": f"{both} carry {listed}" + (f" and {len(shared) - 4} more" if len(shared) > 4 else "") + "."})
+    if len(cols) > 2:  # with three or more bills, also say which pairs share codes the whole set doesn't
+        for i, a in enumerate(cols):
+            for j in range(i + 1, len(cols)):
+                pair = sorted((code_sets[i] & code_sets[j]) - set(shared))
+                if pair:
+                    out.append({"kind": "converge", "text": f"{a['name']} and {cols[j]['name']} both carry "
+                                + ", ".join(pair[:5]) + (f" and {len(pair) - 5} more" if len(pair) > 5 else "") + "."})
+    heads = {c["headline"]["code"] for c in cols if c["headline"]["code"]}
+    if len(heads) == 1 and len(cols) == sum(bool(c["headline"]["code"]) for c in cols):
+        h = heads.pop()
+        out.append({"kind": "converge", "text": f"{both} have the same headline code, {h}" + (f" ({titles[h]})" if titles.get(h) else "") + "."})
+    statuses = {c["status"] for c in cols}
+    if len(statuses) > 1:
+        out.append({"kind": "diverge", "text": "They differ in status: " + "; ".join(f"{c['name']} is {c['status'].lower()}" for c in cols) + "."})
+    places = {c["jurisdiction"] for c in cols}
+    if len(places) > 1:
+        out.append({"kind": "diverge", "text": "They come from different jurisdictions (" + ", ".join(sorted(places)) + "), so their reach and level of authority differ."})
+    only = []
+    for c, s in zip(cols, code_sets):
+        others = set().union(*(o for o in code_sets if o is not s))
+        mine = sorted(s - others)
+        if mine:
+            only.append(f"{c['name']} alone carries {', '.join(mine[:5])}" + (f" and {len(mine) - 5} more" if len(mine) > 5 else ""))
+    if only:
+        out.append({"kind": "diverge", "text": "; ".join(only) + "."})
+    flagged = [c for c in cols if c["flagged"]]
+    if flagged:
+        out.append({"kind": "review", "text": "Open readings to weigh: " + "; ".join(
+            f"{c['name']} has {c['flagged']} flagged reading{'s' if c['flagged'] != 1 else ''}" for c in flagged)
+            + ". For a person to decide; not a conclusion."})
+    return out
