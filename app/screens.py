@@ -5,6 +5,8 @@ Compare, Review queue, Data), but read the app's own graph, so nothing here is s
   bills_index  one row per bill (status, topic codes, flagged readings), built once per graph
   compare      the Compare screen: cited rows per bill, computed findings, optional write-up
   review_cases / review_case / decisions   the Review queue: open cases, one case's card, the log
+  changes      What's Changed: movement in a period, with "why it matters" and a rank per reader
+  data_status  the Data screen: what's loaded, graph version, pipeline runs, API use, sources
   bill_view    service.bill_detail plus status, pitch, code titles, and per provision its TORF
                zone and flagged readings (local only: hosted builds have no TORF, so no zones)
 """
@@ -12,6 +14,8 @@ Compare, Review queue, Data), but read the app's own graph, so nothing here is s
 from __future__ import annotations
 
 import json
+import re
+from datetime import date, timedelta
 
 from navigator.slice import answer as A
 from navigator.slice import review
@@ -285,3 +289,153 @@ def decisions(state: service.AppState) -> list[dict]:
             b = index.get(bill_of(rec["provision"]), {})
             out.append({**rec, "bill": b.get("name", ""), "bill_id": bill_of(rec["provision"])})
     return out[::-1]
+
+
+# What's Changed ----------------------------------------------------------------------------
+# Movement is read from each bill's dates in the graph (latest official action, introduction);
+# the pipeline keeps no per-bill history. "Why it matters" is built per reader from facts the
+# graph holds (codes, status, the parties a bill names, its pitch), so it never says more than
+# the record does and never tells the reader what to do.
+
+ARBITRATION_CODES = ("H05", "H06", "E04")  # adjudication and arbitration; evidence and filings; privilege
+READERS = ("aaa", "lawyer", "arbitrator", "aide")
+CHANGE_TYPES = {"law": "Became law", "vetoed": "Vetoed", "failed": "Died", "pending": "Status change"}
+
+
+def _date(v) -> str:
+    s = str(v or "")[:10]
+    return s if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s) and not s.startswith("0000") else ""
+
+
+def changes(state: service.AppState, days: int = 30, today: date | None = None) -> dict:
+    """{items, counts, since, days}: every bill whose latest action (or introduction) falls in the
+    last `days` days, newest first, each with a "why" line and a rank for every reader."""
+    today = today or date.today()
+    since = (today - timedelta(days=days)).isoformat()
+    key = (days, today.isoformat())
+    memo = state.__dict__.setdefault("_changes", {})
+    if key in memo:
+        return memo[key]
+    from navigator.slice.ontology import iri
+
+    g = state.graph
+    titles = A.code_titles(g)
+    picked = []
+    for b in bills_index(state)["bills"]:
+        node = iri(b["id"])
+        latest, intro = _date(b["latest_date"]), _date(g.value(node, NAV.introducedDate))
+        st = ST.bill_status(b["latest_action"])
+        if latest and latest >= since and latest <= today.isoformat():
+            kind = "Introduced" if st == "pending" and latest == intro else CHANGE_TYPES[st]
+            picked.append((b, kind, latest))
+        elif intro and since <= intro <= today.isoformat():
+            picked.append((b, "Introduced", intro))
+    ans = A.Answer("changes", {"type": "summary"})
+    if picked:
+        A._comparison(ans, state, [b["id"] for b, _, _ in picked], [])
+    cells = {r["bill_id"]: r["cells"] for r in ans.grid}
+    items = []
+    for b, kind, when in picked:
+        c = cells.get(b["id"], {})
+        actors = [a["value"] for a in c.get("actors", [])][:3]
+        effects = [f"{force_label(e['force'])} ({e['count']})" for e in c.get("legal_effect", [])][:2]
+        arb = [k for k in b["codes"] if k in ARBITRATION_CODES]
+        first = (c.get("final_topic") or [{}])[0].get("cite") or next(iter(_first_provisions(state, b["id"])), "")
+        items.append({"id": f"{b['id']}@{when}", "type": kind, "date": when, "bill_id": b["id"], "bill": b["name"],
+                      "jurisdiction": b["jurisdiction_label"], "status": b["status"], "what": b["latest_action"] if kind != "Introduced" else b["title"],
+                      "pitch": b["pitch"], "codes": b["codes"][:6], "cite": first,
+                      "why": _why(b, kind, arb, actors, effects, titles),
+                      "rank": _rank(b, kind, arb)})
+    items.sort(key=lambda x: x["date"], reverse=True)
+    counts = {}
+    for it in items:
+        counts[it["type"]] = counts.get(it["type"], 0) + 1
+    out = {"items": items, "counts": counts, "since": since, "days": days, "today": today.isoformat(),
+           "open_cases": sum(r["flagged"] for r in bills_index(state)["bills"])}
+    memo[key] = out
+    return out
+
+
+def _first_provisions(state, bill_id: str) -> list[str]:
+    d = service.bill_detail(state, bill_id)
+    return [p["id"] for p in (d or {}).get("provisions", [])]
+
+
+def _why(b: dict, kind: str, arb: list[str], actors: list[str], effects: list[str], titles: dict) -> dict:
+    where = "Congress" if b["jurisdiction"] == "US-federal" else b["jurisdiction_label"]
+    moved = {"Became law": f"Now law in {where}", "Vetoed": f"Vetoed in {where}", "Died": f"No longer moving in {where}",
+             "Status change": f"Moved in {where}; still pending", "Introduced": f"New in {where}; just introduced"}[kind]
+    arb_line = "; ".join(f"{k} ({titles[k]})" if titles.get(k) else k for k in arb)
+    names = ", ".join(actors) if actors else "no specific party"
+    return {
+        "aaa": f"{moved}. " + (f"Carries arbitration-related codes: {arb_line}." if arb
+                               else "Carries none of the arbitration codes (H05, H06, E04); part of the wider landscape."),
+        "lawyer": f"{moved}. Names {names}." + (f" What its provisions do: {', '.join(effects)}." if effects else ""),
+        "arbitrator": (f"Reaches arbitration and procedure ({arb_line})." if arb
+                       else "No arbitration, evidence or privilege code; unlikely to reach arbitral procedure directly.")
+                      + f" {moved}.",
+        "aide": (b["pitch"] + " " if b["pitch"] else "") + f"Cite as {b['name']} ({b['jurisdiction_label']}, session {b['session']}).",
+    }
+
+
+def _rank(b: dict, kind: str, arb: list[str]) -> dict:
+    """Higher first; ties fall back to the date. Arbitration codes count most for AAA staff and
+    arbitrators, enactment most for lawyers; legal aides see the newest first."""
+    weight = {"Became law": 3, "Status change": 2, "Vetoed": 2, "Died": 1, "Introduced": 1}[kind]
+    return {"aaa": weight + 4 * bool(arb), "lawyer": weight + 2 * (kind == "Became law") + bool(arb),
+            "arbitrator": 6 * bool(arb) + weight, "aide": 0}
+
+
+# Data -------------------------------------------------------------------------------------
+
+def data_status(state: service.AppState) -> dict:
+    """What the Data screen shows: what's loaded (by jurisdiction), the graph version, recent
+    pipeline runs, API use this month, and the sources with their credits."""
+    rows = bills_index(state)["bills"]
+    by = {}
+    for r in rows:
+        j = by.setdefault(r["jurisdiction_label"], {"jurisdiction": r["jurisdiction_label"], "bills": 0, "sections": 0,
+                                                   "law": 0, "pending": 0, "other": 0})
+        j["bills"] += 1
+        j["sections"] += r["sections"]
+        j["law" if r["status"] == "Law" else "pending" if r["status"] == "Pending" else "other"] += 1
+    root = service.ROOT
+    version = {}
+    try:
+        version = json.loads((root / "data" / "graph.version").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    runs = []
+    for f in sorted((root / "data" / "pipeline" / "logs").glob("run-*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:6]:
+        try:
+            r = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        runs.append({"id": r.get("run_id"), "started": r.get("started"), "finished": r.get("finished"), "dry_run": r.get("dry_run"),
+                     "sources": sorted(r.get("sources", {})), "fetched": r.get("fetched"), "bills_updated": r.get("bills_updated"),
+                     "failures": len(r.get("failures") or []), "graph_version": (r.get("exported") or {}).get("version")})
+    usage = []
+    db = root / "data" / "pipeline" / "state.db"
+    if db.exists():
+        import sqlite3
+        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
+        try:
+            month = date.today().strftime("%Y-%m")
+            usage = [{"source": s, "queries": q} for s, q in
+                     con.execute("SELECT source, queries FROM api_usage WHERE month = ? ORDER BY source", (month,))]
+        except sqlite3.Error:
+            usage = []
+        finally:
+            con.close()
+    return {"graph": {"file": state.graph_file, "version": version.get("version"), "exported_at": version.get("exported_at"),
+                      "bills": len(rows), "sections": sum(r["sections"] for r in rows),
+                      "codes_only": state.codes_only, "tonal": state.torf is not None,
+                      "pitches": len(state.pitches or {}), "decisions": len(decisions(state))},
+            "jurisdictions": sorted(by.values(), key=lambda j: (j["jurisdiction"] != "U.S. federal", j["jurisdiction"])),
+            "runs": runs, "api_usage": usage,
+            "sources": [
+                {"name": "GovInfo and Congress.gov", "covers": "Federal bill text, status and actions", "credit": "U.S. government works, public domain"},
+                {"name": "LegiScan", "covers": "State bills (API)", "credit": "LegiScan data, CC BY 4.0 (legiscan.com)"},
+                {"name": "Open States (Plural)", "covers": "State bill text (bulk downloads) and status (API)",
+                 "credit": "Data from Open States (openstates.org), a Plural project"},
+            ]}

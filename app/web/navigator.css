@@ -184,6 +184,18 @@ table.cmp thead .name { font-size: 15px; text-transform: none; letter-spacing: 0
 .rlog ul { margin: 0; padding-left: 18px; font-size: 14px; }
 .okbox { background: var(--ok-bg); color: var(--ok-text); border-radius: 8px; padding: 10px 14px; }
 
+/* What's Changed and Data */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+.tile { padding: 14px 18px; }
+.tnum { font: 700 28px/1.2 var(--sans); }
+.chg { display: grid; grid-template-columns: 130px minmax(0, 1fr) minmax(0, .9fr); gap: 20px; padding: 16px 22px; border-bottom: 1px solid var(--line-soft); }
+.chg:last-of-type { border-bottom: 0; }
+.why { background: var(--surface-2); border-radius: 8px; padding: 10px 14px; font-size: 14px; }
+.whyh { font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 4px; }
+.wl { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.ghost.xs[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+@media (max-width: 900px) { .chg { grid-template-columns: 1fr; gap: 8px; } }
+
 @media (max-width: 720px) {
   .top, .banner { padding-left: 16px; padding-right: 16px; }
   .main { padding: 20px 16px 40px; }

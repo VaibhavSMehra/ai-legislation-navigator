@@ -1,14 +1,14 @@
 // Screens UI after the UI Mockup Handoff V3 layout: one page, a screen per address after #.
-// Built so far: the frame, Ask, Bills, Bill view, Compare and Review queue. The other screens say which step brings them.
+// Screens: What's Changed (the start page), Ask, Bills, Bill view, Compare, Review queue, Data. The other screens say which step brings them.
 (() => {
   const SCREENS = [
-    { id: "changed", label: "What's Changed", step: 5 },
+    { id: "changed", label: "What's Changed" },
     { id: "ask", label: "Ask" },
     { id: "bills", label: "Bills" },
     { id: "bill", label: "Bill view" },
     { id: "compare", label: "Compare" },
     { id: "review", label: "Review queue" },
-    { id: "data", label: "Data", step: 5 },
+    { id: "data", label: "Data" },
   ];
   const PROFILES = [
     { id: "aaa", label: "AAA staff" }, { id: "lawyer", label: "Lawyer" },
@@ -37,9 +37,9 @@
   }
 
   function route() {
-    const h = location.hash.replace(/^#\/?/, "") || "bills";
+    const h = location.hash.replace(/^#\/?/, "") || "changed";
     const [id, qs] = h.split("?");
-    return { id: SCREENS.some((s) => s.id === id) ? id : "bills", q: new URLSearchParams(qs || "") };
+    return { id: SCREENS.some((s) => s.id === id) ? id : "changed", q: new URLSearchParams(qs || "") };
   }
 
   function nav(current) {
@@ -62,7 +62,7 @@
   async function render() {
     const r = route();
     nav(r.id);
-    const screen = { bills: billsScreen, bill: billScreen, ask: askScreen, compare: compareScreen, review: reviewScreen }[r.id] || soonScreen;
+    const screen = { bills: billsScreen, bill: billScreen, ask: askScreen, compare: compareScreen, review: reviewScreen, changed: changedScreen, data: dataScreen }[r.id] || soonScreen;
     try {
       await screen(r.q, SCREENS.find((s) => s.id === r.id));
     } catch (e) {
@@ -162,7 +162,8 @@
           <div class="meta">${esc(b.jurisdiction_label)} · ${statusPill(b.status)} · session ${esc(b.session)}</div>
           <h1 style="margin-top:4px">${esc(b.name)}: ${esc(b.title)}</h1>
           <div class="meta">${official ? `<a href="${esc(official)}" target="_blank" rel="noopener">Official text</a>` : "No official link"}${b.url_checked ? ` · link checked ${esc(b.url_checked)}` : ""}
-            · <a href="#/ask?q=${enc("Tell me about " + b.name)}">Ask about it</a></div>
+            · <a href="#/ask?q=${enc("Tell me about " + b.name)}">Ask about it</a>
+            · <button class="ghost xs" id="follow" aria-pressed="${watch().has(id)}">${watch().has(id) ? "Following" : "Follow"}</button></div>
         </div>
         <div class="field" style="flex-direction:row;align-items:center;gap:8px"><label for="pick">Bill</label>
           <select id="pick" style="max-width:320px">${all.map((o) => `<option value="${esc(o.id)}"${o.id === id ? " selected" : ""}>${esc(o.name)}</option>`).join("")}</select></div>
@@ -185,6 +186,13 @@
       </div>
       <p class="notice">Legal information, not legal advice. ${b.tonal ? "Tonal zones measure tone and sentence structure; they do not say a bill is biased or what the legislature intended." : ""}</p>`;
     document.getElementById("pick").onchange = (e) => { location.hash = `#/bill?id=${enc(e.target.value)}`; };
+    document.getElementById("follow").onclick = (e) => {
+      const w = watch();
+      w.has(id) ? w.delete(id) : w.add(id);
+      save("watch", [...w]);
+      e.target.textContent = w.has(id) ? "Following" : "Follow";
+      e.target.setAttribute("aria-pressed", String(w.has(id)));
+    };
     const inspect = (i) => {
       const p = b.provisions[i];
       if (!p) { document.getElementById("insp").innerHTML = '<p class="muted">No provision to inspect.</p>'; return; }
@@ -616,6 +624,95 @@
         btn.textContent = "Record decision"; delete btn.dataset.busy; hint.textContent = `Not recorded: ${e.message}.`;
       }
     };
+  }
+
+  // What's Changed -----------------------------------------------------------------------------
+  const PERIODS = [[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"], [365, "Last 12 months"]];
+  const watch = () => new Set(load("watch", []));
+
+  async function changedScreen() {
+    const days = load("period", 90);
+    const reader = PROFILES.find((p) => p.id === load("profile", "aaa")) || PROFILES[0];
+    main.innerHTML = `<div class="empty">Reading the latest movement…</div>`;
+    const [d, idx] = await Promise.all([api(`/api/changes?days=${days}`), api("/api/bills")]);
+    const w = watch();
+    const onlyWatch = load("onlyWatch", false) && w.size > 0;
+    let items = d.items.filter((it) => !onlyWatch || w.has(it.bill_id));
+    items = items.slice().sort((a, b) => (b.rank[reader.id] - a.rank[reader.id]) || b.date.localeCompare(a.date));
+    const shown = items.slice(0, 40);
+    const typeCls = { "Became law": "st-law", "Status change": "st-pending", Introduced: "st-pending", Vetoed: "st-vetoed", Died: "st-failed" };
+    const rows = Object.fromEntries(idx.bills.map((b) => [b.id, b]));
+    main.innerHTML = `
+      <div class="billhead"><div><h1>What's Changed</h1>
+          <p class="muted" style="margin:4px 0 0">Movement on the loaded bills since ${esc(d.since)}, ranked for ${esc(reader.label)}. Change the reader under Viewing as.</p></div>
+        <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+          <label class="small" style="display:flex;gap:8px;align-items:center;min-height:40px"><input type="checkbox" class="check" id="onlyw"${onlyWatch ? " checked" : ""}${w.size ? "" : " disabled"}> Only bills I follow</label>
+          <div class="field"><label for="per">Period</label><select id="per">${PERIODS.map(([v, l]) => `<option value="${v}"${v === days ? " selected" : ""}>${l}</option>`).join("")}</select></div></div></div>
+      <div class="tiles">${["Became law", "Status change", "Introduced", "Vetoed", "Died"].map((t) => `<div class="card tile"><div class="muted small">${esc(t)}</div><div class="tnum">${(d.counts[t] || 0)}</div></div>`).join("")}</div>
+      <div class="row">
+        <section class="card grow" aria-label="Movement" style="padding:4px 0">
+          ${shown.length ? shown.map((it) => `<article class="chg">
+              <div><span class="pill ${typeCls[it.type] || ""}">${esc(it.type)}</span><div class="muted small" style="margin-top:6px">${esc(it.date)}</div></div>
+              <div><div style="font-weight:600;font-size:16px"><a href="#/bill?id=${enc(it.bill_id)}">${esc(it.bill)}</a> <span class="muted small" style="font-weight:400">${esc(it.jurisdiction)}</span>${w.has(it.bill_id) ? ' <span class="code">following</span>' : ""}</div>
+                <div style="margin-top:2px">${esc(it.what)}</div>
+                <div style="margin-top:6px">${it.codes.map((c) => codeChip(c, idx.codes)).join("")}</div></div>
+              <div class="why"><div class="whyh">Why it matters to ${esc(reader.label)}</div><div>${esc(it.why[reader.id])}</div>
+                ${it.cite ? `<a class="small" href="#/bill?id=${enc(it.bill_id)}&p=${enc(it.cite)}">See the section</a>` : ""}</div></article>`).join("")
+            : `<p class="empty">No movement in this period${onlyWatch ? " on the bills you follow" : ""}.</p>`}
+          ${items.length > shown.length ? `<p class="muted small" style="padding:12px 24px;margin:0">Showing the top ${shown.length} of ${items.length}. Narrow the period or use <a href="#/bills">Bills</a> to see the rest.</p>` : ""}
+        </section>
+        <aside class="side" style="display:flex;flex-direction:column;gap:16px">
+          <div class="card pad"><h2>Open cases for review</h2><p class="muted small" style="margin:6px 0 10px">Flagged readings no one has decided yet.</p>
+            <div class="tnum">${d.open_cases}</div><a class="btn" href="#/review" style="margin-top:10px">Open review queue</a></div>
+          <div class="card pad"><h2>Bills you follow</h2>
+            ${w.size ? `<ul class="wl">${[...w].filter((id) => rows[id]).map((id) => `<li><a href="#/bill?id=${enc(id)}">${esc(rows[id].name)}</a> <span class="muted small">· ${esc(rows[id].status)}</span></li>`).join("")}</ul>`
+              : '<p class="muted small" style="margin:6px 0 0">None yet. Press Follow on a bill to add it here.</p>'}
+            <a href="#/bills" class="small" style="display:inline-block;margin-top:10px">All bills</a></div>
+          <div class="card pad"><h2>Ask about these changes</h2>
+            <a href="#/ask?q=${enc("Which AI-in-arbitration measures could affect AAA's AI Arbitrator?")}" style="display:block;margin-top:8px">Which AI-in-arbitration measures could affect AAA's AI Arbitrator?</a></div>
+        </aside></div>
+      <p class="notice">Legal information, not legal advice. Movement is read from each bill's latest official action. "Why it matters" is built from what the record shows (codes, status, the parties a bill names); it does not tell you what to do.</p>`;
+    document.getElementById("per").onchange = (e) => { save("period", +e.target.value); changedScreen(); };
+    document.getElementById("onlyw").onchange = (e) => { save("onlyWatch", e.target.checked); changedScreen(); };
+  }
+
+  // Data ---------------------------------------------------------------------------------------
+  async function dataScreen() {
+    main.innerHTML = `<div class="empty">Loading…</div>`;
+    const d = await fresh("/api/data");
+    const g = d.graph;
+    const csv = async () => {
+      const idx = await api("/api/bills");
+      const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const lines = [["id", "bill", "title", "jurisdiction", "session", "status", "latest_action", "latest_date", "codes", "ai_sections", "flagged", "pitch"].join(",")]
+        .concat(idx.bills.map((b) => [b.id, b.name, b.title, b.jurisdiction_label, b.session, b.status, b.latest_action, b.latest_date, b.codes.join(";"), b.sections, b.flagged, b.pitch].map(q).join(",")));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
+      a.download = "navigator-bills.csv"; a.click();
+    };
+    main.innerHTML = `
+      <div class="billhead"><div><h1>Data</h1><p class="muted" style="margin:4px 0 0">What the screens are showing, where it came from, and when it was last updated.</p></div>
+        <button class="ghost" id="dcsv">Download the bill list (CSV)</button></div>
+      <div class="tiles">
+        <div class="card tile"><div class="muted small">Bills</div><div class="tnum">${g.bills}</div></div>
+        <div class="card tile"><div class="muted small">AI sections</div><div class="tnum">${g.sections}</div></div>
+        <div class="card tile"><div class="muted small">Jurisdictions</div><div class="tnum">${d.jurisdictions.length}</div></div>
+        <div class="card tile"><div class="muted small">Graph version</div><div class="tnum">${esc(g.version ?? "?")}</div><div class="muted small">${esc(g.exported_at || "")}</div></div></div>
+      <div class="card pad"><h2>What's loaded</h2>
+        <p class="muted small" style="margin:6px 0 10px">${esc(g.file)} · ${g.codes_only ? "codes only (hosted build)" : "with AAA code titles"} · tonal scores ${g.tonal ? "on (local, preliminary)" : "off"} · ${g.pitches} one-line pitches · ${g.decisions} reviewer decision(s)</p>
+        <div class="tablewrap"><table><thead><tr><th>Jurisdiction</th><th>Bills</th><th>AI sections</th><th>Law</th><th>Pending</th><th>Vetoed or died</th></tr></thead>
+          <tbody>${d.jurisdictions.map((j) => `<tr><td>${esc(j.jurisdiction)}</td><td>${j.bills}</td><td>${j.sections}</td><td>${j.law}</td><td>${j.pending}</td><td>${j.other}</td></tr>`).join("")}</tbody></table></div></div>
+      <div class="row">
+        <div class="card pad grow"><h2>Recent pipeline runs</h2>
+          ${d.runs.length ? `<div class="tablewrap"><table><thead><tr><th>Run</th><th>Finished</th><th>Sources</th><th>Fetched</th><th>Bills updated</th><th>Failures</th><th>Graph</th></tr></thead>
+            <tbody>${d.runs.map((r) => `<tr><td>${esc(r.id)}${r.dry_run ? " (dry run)" : ""}</td><td class="nowrap">${esc((r.finished || "").replace("T", " ").replace("Z", " UTC"))}</td><td>${esc(r.sources.join(", "))}</td><td>${esc(r.fetched ?? "")}</td><td>${esc(r.bills_updated ?? "")}</td><td>${r.failures}</td><td>${esc(r.graph_version ?? "")}</td></tr>`).join("")}</tbody></table></div>`
+            : '<p class="muted small">No pipeline runs recorded here (a hosted build carries only the graph).</p>'}</div>
+        <div class="card pad side"><h2>API use this month</h2>
+          ${d.api_usage.length ? `<ul class="wl">${d.api_usage.map((u) => `<li>${esc(u.source)}: ${u.queries} queries</li>`).join("")}</ul>` : '<p class="muted small">None recorded.</p>'}</div></div>
+      <div class="card pad"><h2>Sources and credits</h2>
+        <ul class="wl">${d.sources.map((s) => `<li><strong>${esc(s.name)}</strong>: ${esc(s.covers)}. <span class="muted">${esc(s.credit)}</span></li>`).join("")}</ul></div>
+      <p class="notice">Legal information, not legal advice. Labels and tonal scores are preliminary.</p>`;
+    document.getElementById("dcsv").onclick = csv;
   }
 
   profiles();

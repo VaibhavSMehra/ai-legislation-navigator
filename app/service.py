@@ -435,7 +435,8 @@ def decide(state: AppState, provision: str, choice: str, rationale: str, cited: 
     state.decisions_path.parent.mkdir(parents=True, exist_ok=True)
     with state.decisions_path.open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    state.__dict__.pop("_bills_index", None)  # the screens' bill list counts open flags (app/screens.py)
+    for k in ("_bills_index", "_changes"):  # the screens' cached lists count open flags (app/screens.py)
+        state.__dict__.pop(k, None)
     return {"id": node, **rec}
 
 

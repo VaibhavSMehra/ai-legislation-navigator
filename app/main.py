@@ -348,6 +348,18 @@ def compare_bills(body: CompareBody):
     return screens.compare(state(), body.ids, body.narrate)
 
 
+@app.get("/api/changes", include_in_schema=False)
+def changes(days: int = 30):
+    """What's Changed: bills that moved in the last `days` days, with "why it matters" per reader."""
+    return screens.changes(state(), max(1, min(days, 730)))
+
+
+@app.get("/api/data", include_in_schema=False)
+def data_status():
+    """The Data screen: what's loaded, the graph version, recent pipeline runs, API use, sources."""
+    return screens.data_status(state())
+
+
 @app.get("/api/bill/{bill_id:path}", include_in_schema=False)
 def bill_view(bill_id: str):
     """One bill for the Bill view screen: provisions with topic codes, zones and flagged readings."""

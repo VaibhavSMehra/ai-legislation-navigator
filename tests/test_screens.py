@@ -73,6 +73,29 @@ def test_compare_rows_are_cited_and_findings_computed(client):
     assert client.post("/api/compare", json={"ids": []}).status_code == 422
 
 
+def test_whats_changed_reads_movement_from_the_dates(client):
+    from datetime import date
+
+    from app import main, screens
+    d = screens.changes(main._state, days=730, today=date(2026, 11, 1))
+    assert d["items"] and d["since"] == "2024-11-01"
+    hr = next(i for i in d["items"] if i["bill_id"] == HR9715)
+    assert hr["type"] in {"Introduced", "Status change"} and hr["date"] == "2026-07-15"
+    assert set(hr["why"]) == set(screens.READERS) and all(hr["why"].values())
+    assert hr["rank"]["arbitrator"] > hr["rank"]["aide"]  # H.R. 9715 carries H05
+    assert "H05" in hr["why"]["aaa"]
+    assert not any(w in " ".join(hr["why"].values()).lower() for w in ("you should", "must file", "we recommend"))
+    assert screens.changes(main._state, days=7, today=date(2020, 1, 1))["items"] == []
+    assert client.get("/api/changes?days=30").status_code == 200
+
+
+def test_data_screen_says_what_is_loaded(client):
+    d = client.get("/api/data").json()
+    assert d["graph"]["bills"] == 96 and d["jurisdictions"][0]["bills"] == 96
+    assert {s["name"] for s in d["sources"]} >= {"LegiScan", "Open States (Plural)"}
+    assert any("CC BY 4.0" in s["credit"] for s in d["sources"])
+
+
 def test_review_queue_lists_cases_and_records_a_decision(client):
     """Last in the module: it records a decision (in a temporary log)."""
     sec2 = f"{HR9715}/sec-2"
