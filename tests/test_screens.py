@@ -1,0 +1,58 @@
+"""The screens UI (/navigator): its page and assets, and the Bills and Bill view data, on the
+codes-only public fixture graph (no TORF, no pitches)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+PUBLIC = ROOT / "tests" / "fixtures" / "graph.public.ttl.gz"
+pytestmark = pytest.mark.skipif(not PUBLIC.exists(), reason="public graph not built")
+HR9715 = "us-fed/119/hr/9715"
+
+
+@pytest.fixture(scope="module")
+def client(tmp_path_factory):
+    from fastapi.testclient import TestClient
+
+    from app import main, service
+    main._state = service.load(PUBLIC, decisions=tmp_path_factory.mktemp("d") / "decisions.jsonl")
+    with TestClient(main.app) as c:
+        yield c
+
+
+@pytest.fixture(autouse=True)
+def no_password(monkeypatch):
+    monkeypatch.delenv("APP_PASSWORD", raising=False)
+
+
+def test_page_and_assets_are_served(client):
+    page = client.get("/navigator")
+    assert page.status_code == 200 and "/navigator/navigator.js" in page.text
+    assert client.get("/navigator/navigator.js").headers["content-type"].startswith("text/javascript")
+    assert client.get("/navigator/navigator.css").status_code == 200
+    for bad in ("/navigator/..%2Fmain.py", "/navigator/screens.py"):  # only .js/.css in app/web; else the chat's page
+        r = client.get(bad)
+        assert "FastAPI" not in r.text and "def " not in r.text
+
+
+def test_bills_index_lists_every_bill_with_status_and_codes(client):
+    d = client.get("/api/bills").json()
+    assert len(d["bills"]) == 96 and d["tonal"] is False
+    hr = next(b for b in d["bills"] if b["id"] == HR9715)
+    assert hr["status"] in {"Law", "Pending", "Vetoed", "Failed"} and hr["sections"] >= 1
+    assert hr["codes"] and set(hr["codes"]) <= set(d["codes"])
+    assert hr["flagged"] == 1  # its sec-2 has competing readings in the review queue
+    assert d["jurisdictions"] == [{"code": "US-federal", "label": d["jurisdictions"][0]["label"]}]
+    assert client.get("/api/bills").json() == d  # cached per graph
+
+
+def test_bill_view_has_provisions_and_flags(client):
+    b = client.get(f"/api/bill/{HR9715}").json()
+    assert b["name"] and b["provisions"] and b["tonal"] is False
+    sec2 = next(p for p in b["provisions"] if p["id"] == f"{HR9715}/sec-2")
+    assert sec2["flags"] and sec2["flags"][0]["review_id"] == f"{HR9715}/sec-2" and len(sec2["flags"][0]["readings"]) >= 2
+    assert all(p["zone"] is None for p in b["provisions"])  # no TORF in a hosted build
+    assert client.get("/api/bill/us-fed/119/hr/1").status_code == 404

@@ -23,10 +23,10 @@ from urllib.parse import parse_qs
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
-from app import auth, llm, service
+from app import auth, llm, screens, service
 from navigator.slice import ontology as onto
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -311,12 +311,45 @@ def review_decide(provision: str, body: DecisionBody):
         raise HTTPException(422, str(e)) from None
 
 
+@app.get("/api/bills", include_in_schema=False)
+def bills_index():
+    """Every loaded bill for the Bills screen: status, topic codes, flagged readings."""
+    return screens.bills_index(state())
+
+
+@app.get("/api/bill/{bill_id:path}", include_in_schema=False)
+def bill_view(bill_id: str):
+    """One bill for the Bill view screen: provisions with topic codes, zones and flagged readings."""
+    if (b := screens.bill_view(state(), bill_id)) is None:
+        raise HTTPException(404, "no such bill")
+    return b
+
+
 @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE"], include_in_schema=False)
 def api_not_found(rest: str):
     raise HTTPException(404, "no such API route")
 
 
 # UI -----------------------------------------------------------------------------------------
+# The screens UI (app/web/, after the UI Mockup Handoff V3 layout) is at /navigator, beside the chat.
+
+WEB = ROOT / "app" / "web"
+
+
+@app.get("/navigator", include_in_schema=False)
+def navigator_page():
+    return HTMLResponse((WEB / "navigator.html").read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/navigator/{asset}", include_in_schema=False)
+def navigator_asset(asset: str):
+    kinds = {".js": "text/javascript", ".css": "text/css"}
+    path = (WEB / asset).resolve()
+    if path.parent != WEB.resolve() or path.suffix not in kinds or not path.exists():
+        raise HTTPException(404, "not found")
+    return Response(path.read_bytes(), media_type=kinds[path.suffix], headers={"Cache-Control": "no-cache"})
+
+
 # Chainlit serves the UI at / (app/chainlit_app.py). Mounted last, so the routes above win.
 # NO_UI=1 skips it (tests of the JSON API, or a headless deployment).
 
