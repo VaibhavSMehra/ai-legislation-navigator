@@ -53,7 +53,10 @@ def _open_sets(state: service.AppState) -> dict[str, list[dict]]:
                  "readings": [{"id": r.get("label") or r.get("id"), "text": r.get("text", "")} for r in it["readings"]]})
     if state.torf:
         done = review.decided_items(g)
+        loaded = {b["id"] for b in state.bills}
         for pid, r in state.torf["provisions"].items():
+            if bill_of(pid) not in loaded:  # TORF results can outlive a bill the graph no longer has
+                continue
             for st in r["sets"]:
                 if st["surfaced"] and (pid, f"torf/s{st['sentence']}") not in done:
                     out.setdefault(pid, []).append({"review_id": f"{pid}#torf/s{st['sentence']}", "set": st})

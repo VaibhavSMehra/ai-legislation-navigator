@@ -396,8 +396,10 @@ def torf_review_items(state: AppState, pids: list[str] | None = None) -> list[di
     done = review.decided_items(state.graph)
     out = []
     for pid in sorted(state.torf["provisions"] if pids is None else [p for p in pids if p in state.torf["provisions"]]):
-        text = str(state.graph.value(iri(pid), NAV.text) or "")
-        v = torf.view(state.torf, pid, text)
+        text = state.graph.value(iri(pid), NAV.text)
+        if text is None:  # TORF results can outlive a provision the graph no longer has
+            continue
+        v = torf.view(state.torf, pid, str(text))
         for st in (v["sets"] if v else []):
             if not st["surfaced"] or (pid, st["id"].split("#", 1)[1]) in done:
                 continue
