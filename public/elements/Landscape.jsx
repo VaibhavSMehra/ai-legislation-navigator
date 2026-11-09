@@ -56,10 +56,11 @@ function Bars({ rows, grow, code }) {
 }
 
 // Restrictive only, both, enabling only: each provision counts once.
+const EFFECT_NOTE = "Each AI section is counted once, in one of the three groups. These are sections, not bills: one bill can have sections in more than one group, so the counts don't add up to the bill count.";
 const SLICES = [
-  { key: "restrictive", label: "Restrictive", color: "hsl(38 92% 62%)", note: "prohibit, require, set conditions" },
+  { key: "restrictive", label: "Restrictive only", color: "hsl(38 92% 62%)", note: "prohibit, require, set conditions" },
   { key: "both", label: "Both", color: "hsl(280 45% 68%)", note: "restrict and enable" },
-  { key: "enabling", label: "Enabling", color: "hsl(195 70% 62%)", note: "create rights or powers" },
+  { key: "enabling", label: "Enabling only", color: "hsl(195 70% 62%)", note: "create rights or powers" },
 ];
 
 function Donut({ e, grow }) {
@@ -119,8 +120,8 @@ export default function Landscape() {
       <div className="ln-tiles">
         <Tile label="Bills" value={props.bills} delay={0} />
         <Tile label="Provisions" value={props.provisions} delay={80} />
-        <Tile label="Restrictive" value={e.restrictive || 0} accent delay={160} />
-        <Tile label="Enabling" value={e.enabling || 0} delay={240} />
+        <Tile label="Restrictive only" value={e.restrictive || 0} accent delay={160} />
+        <Tile label="Enabling only" value={e.enabling || 0} delay={240} />
         <Tile label="Both" value={e.both || 0} delay={320} />
       </div>
       <div className="ln-grid2">
@@ -129,7 +130,8 @@ export default function Landscape() {
           <Bars rows={(props.by_topic || []).map((r) => ({ ...r, label: r.label }))} grow={grow} code />
         </div>
         <div className="ln-panel" style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <div><h4>Restrictive, enabling or both</h4><Donut e={e} grow={grow} /></div>
+          <div><h4>Restrictive, enabling or both</h4><Donut e={e} grow={grow} />
+            <p className="ln-muted" style={{ fontSize: ".8rem", margin: "8px 0 0" }}>{EFFECT_NOTE}</p></div>
           <div><h4>By chamber</h4><Bars rows={props.by_chamber || []} grow={grow} /></div>
         </div>
       </div>

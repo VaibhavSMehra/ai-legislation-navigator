@@ -10,9 +10,12 @@ when present (marked "model"), then a sentence of facts written from the record 
 
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter
 from datetime import date
+from functools import lru_cache
+from pathlib import Path
 
 from rdflib import RDFS
 
@@ -22,6 +25,28 @@ from navigator.slice.ontology import NAV, iri
 FORCE_WORDS = {"restrictive": "prohibits or restricts", "obligative": "requires", "generative": "creates rights or powers",
                "constraintive": "sets conditions", "extinctive": "ends or repeals", "amendatory": "amends existing law",
                "clarificative": "defines terms", "non_binding": "states non-binding policy"}
+
+
+# Bill records as the pipeline stored them (navigator.pipeline.store); they keep the sponsors in the
+# source's order, primary sponsor first. The graph has no order for nav:sponsoredBy.
+RECORDS = Path(__file__).resolve().parents[3] / "data" / "pipeline" / "records"
+
+
+@lru_cache(maxsize=4096)
+def _record_sponsors(bill_id: str) -> tuple[str, ...]:
+    """The bill's sponsors in the source's order (primary first), from its stored record; () if none."""
+    try:
+        rec = json.loads((RECORDS / (bill_id.replace("/", "__") + ".json")).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ()
+    return tuple(str(x.get("name", "") if isinstance(x, dict) else x) for x in rec.get("sponsors") or [])
+
+
+def sponsors_in_order(bill_id: str, raw: list[str]) -> list[str]:
+    """The graph's sponsor labels, primary sponsor first: in the record's order when the record is
+    here, else alphabetically (so the first-named sponsor is at least the same on every run)."""
+    order = {name: i for i, name in enumerate(_record_sponsors(bill_id))}
+    return sorted(raw, key=lambda n: (order.get(n, len(order)), n))
 
 
 def sponsor_name(raw: str) -> str:
@@ -75,7 +100,8 @@ def profile(g, bill_id: str) -> dict | None:
         "chamber": str(g.value(b, NAV.chamber) or ""), "introduced": str(g.value(b, NAV.introducedDate) or ""),
         "latest_action": latest, "latest_date": str(g.value(b, NAV.latestActionDate) or ""),
         "stage": LS.stage(latest),
-        "sponsors": [sponsor_name(str(g.value(p, RDFS.label))) for p in g.objects(b, NAV.sponsoredBy)],
+        "sponsors": [sponsor_name(n) for n in sponsors_in_order(bill_id, [str(g.value(p, RDFS.label))
+                                                                         for p in g.objects(b, NAV.sponsoredBy)])],
         "committees": sorted(str(g.value(c, RDFS.label)) for c in g.objects(b, NAV.referredTo)),
         "companions": sorted(str(g.value(c, RDFS.label)) for c in g.objects(b, NAV.companionOf)),
         "headline_topics": headline, "topics": [c for c, _ in topics.most_common()],
@@ -125,7 +151,7 @@ def blurb(p: dict) -> list[dict]:
         n = len(p["provisions"])
         # Short titles read as names ("the Intelligent Arbitration Act"); long ones are purposes ("To ...").
         name = (f"a bill {p['title'][0].lower()}{p['title'][1:].rstrip('.')}," if p["title"].startswith("To ")
-                else f"the {p['title']},")
+                else f"the {p['title'].rstrip('.')},")
         sections = "one of its sections deals" if n == 1 else f"{n} of its sections deal"
         out.append({"text": f"{p['bill']}, {name} was introduced{where}{when}{who}. {status}; {sections} with AI.",
                     "cites": [first], "method": "record"})

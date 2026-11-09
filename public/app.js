@@ -48,10 +48,10 @@
     h.setAttribute("aria-labelledby", "ln-title");
     h.innerHTML = `
       <span class="ln-eyebrow ln-rise">AI Legislation Navigator</span>
-      <h1 id="ln-title" class="ln-rise" style="animation-delay:.05s">Read the AI bills in Congress, <em>with the receipts.</em></h1>
+      <h1 id="ln-title" class="ln-rise" style="animation-delay:.05s">Read the AI bills in Congress and the states, <em>with the receipts.</em></h1>
       <p class="ln-rise" style="animation-delay:.1s">Ask in plain language. Every sentence is cited to the exact section of the bill it comes from, with a link to the official text.</p>
       <div class="ln-stats ln-rise" style="animation-delay:.15s">
-        <div class="ln-stat"><b data-n="bills">0</b><span>Federal bills</span></div>
+        <div class="ln-stat"><b data-n="bills">0</b><span>Bills</span></div>
         <div class="ln-stat"><b data-n="provisions">0</b><span>AI provisions</span></div>
         <div class="ln-stat"><b data-n="topics">0</b><span>Topics</span></div>
       </div>`;
