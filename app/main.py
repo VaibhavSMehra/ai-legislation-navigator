@@ -16,8 +16,11 @@ import logging
 import os
 import threading
 import time
+import uuid
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
+from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import parse_qs
 
@@ -26,7 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
-from app import auth, llm, screens, service
+from app import auth, llm, presentation, report, screens, service
 from navigator.slice import ontology as onto
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -293,7 +296,29 @@ def meta():
 def ask(body: AskBody):
     s = state()
     r = service.ask(s, body.question.strip(), body.profile, body.overrides, history=body.history[-3:])
-    return {**r, "turn": service.turn(s, r)}
+    key = uuid.uuid4().hex
+    _answers[key] = r
+    while len(_answers) > KEEP_ANSWERS:
+        _answers.popitem(last=False)
+    return {**r, "turn": service.turn(s, r), "report_key": key}
+
+
+# The screens' "Download report": the same Word file the chat builds (app/report.py) for a recent
+# answer, kept here by key so the report quotes exactly what was shown, without asking again.
+KEEP_ANSWERS = 50
+_answers: OrderedDict[str, dict] = OrderedDict()
+
+
+@app.get("/api/report/{key}", include_in_schema=False)
+def answer_report(key: str):
+    r = _answers.get(key)
+    if r is None:
+        raise HTTPException(404, "That answer is too old to export; ask it again for a report.")
+    s = state()
+    when = datetime.now(timezone.utc)
+    data = report.build(s, r, presentation.build(s, r, 0.0), when)
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f'attachment; filename="{report.filename(r["question"], when)}"'})
 
 
 @app.get("/api/review", include_in_schema=False)

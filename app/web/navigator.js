@@ -56,6 +56,65 @@
     sel.onchange = () => { save("profile", sel.value); render(); };
   }
 
+  const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const SUN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  const MOON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+  const DOWNLOAD = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 12v6M9 15l3 3 3-3"/></svg>';
+
+  // Dark unless the reader picks light; navigator.html applies the saved choice before first paint.
+  function theme() {
+    const btn = document.getElementById("theme");
+    const draw = () => {
+      const light = document.documentElement.dataset.theme === "light";
+      btn.innerHTML = light ? MOON : SUN;
+      btn.setAttribute("aria-label", light ? "Switch to dark theme" : "Switch to light theme");
+    };
+    btn.onclick = () => {
+      const light = document.documentElement.dataset.theme !== "light";
+      if (light) document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme;
+      save("theme", light ? "light" : "dark"); draw();
+    };
+    draw();
+  }
+
+  // Numbers marked data-count="N" count up from 0 (at once under reduced motion).
+  function countUp(root) {
+    (root || main).querySelectorAll("[data-count]").forEach((el) => {
+      const to = +el.dataset.count;
+      el.removeAttribute("data-count");
+      if (reduce() || !to) { el.textContent = to.toLocaleString(); return; }
+      const t0 = performance.now();
+      const step = (t) => {
+        const k = Math.min(1, (t - t0) / 1000);
+        el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))).toLocaleString();
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  const counter = (n) => `<span data-count="${+n || 0}">0</span>`;
+
+  // Bars, months and the donut start empty and grow to size two frames later (CSS transitions).
+  function grow(root) {
+    const r = root || main;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      r.querySelectorAll("[data-w]").forEach((el) => { el.style.width = el.dataset.w; });
+      r.querySelectorAll("[data-h]").forEach((el) => { el.style.height = el.dataset.h; });
+      r.querySelectorAll("[data-dash]").forEach((el) => { el.setAttribute("stroke-dasharray", el.dataset.dash); });
+    }));
+  }
+
+  const loadingBox = (text) => `<div class="card loading" role="status"><span class="spin" aria-hidden="true"></span><span class="shimmer">${esc(text)}</span></div>`;
+
+  // Pointer-following glow on the starter cards.
+  document.addEventListener("pointermove", (e) => {
+    const b = e.target.closest && e.target.closest(".starter");
+    if (!b) return;
+    const r = b.getBoundingClientRect();
+    b.style.setProperty("--x", `${e.clientX - r.left}px`);
+    b.style.setProperty("--y", `${e.clientY - r.top}px`);
+  });
+
   const statusPill = (s) => `<span class="pill st-${esc(s.toLowerCase())}">${esc(s)}</span>`;
   const codeChip = (c, titles) => `<span class="code" title="${esc((titles || {})[c] || "")}">${esc(c)}</span>`;
 
@@ -81,7 +140,7 @@
   let shown = PAGE;
 
   async function billsScreen() {
-    main.innerHTML = `<div class="empty">Loading bills…</div>`;
+    main.innerHTML = loadingBox("Loading bills…");
     const d = await api("/api/bills");
     const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
     main.innerHTML = `
@@ -147,7 +206,7 @@
       main.innerHTML = `<h1>Bill view</h1><div class="card empty">No bill chosen. <a href="#/bills">Choose one from Bills.</a></div>`;
       return;
     }
-    main.innerHTML = `<div class="empty">Loading the bill…</div>`;
+    main.innerHTML = loadingBox("Loading the bill…");
     let b;
     try { b = await api(`/api/bill/${id.split("/").map(enc).join("/")}`); } catch (e) {
       main.innerHTML = `<h1>Bill view</h1><div class="card empty">No bill found. <a href="#/bills">Choose one from Bills.</a></div>`;
@@ -262,13 +321,15 @@
           ${conv.turns.length ? '<button class="ghost" id="newconv" style="margin-top:14px">New conversation</button>' : ""}
         </aside>
         <section class="grow" style="display:flex;flex-direction:column;gap:18px">
-          <h1>Ask</h1>
+          <div class="askhero"><h1>Ask the bills, <em>get the receipts.</em></h1>
+            <p>Ask in plain language. Every sentence is cited to the exact section of the bill it comes from, with a link to the official text.</p></div>
           <form class="card pad" id="askform" style="display:flex;flex-direction:column;gap:10px">
             <label for="aq" style="font-weight:600">Ask a question in plain language${conv.turns.length ? " (follow-ups can refer to the answers below)" : ""}</label>
             <div style="display:flex;gap:10px;flex-wrap:wrap">
               <input id="aq" type="text" maxlength="500" style="flex:1 1 380px;font-size:16px" placeholder="e.g. Which AI-in-arbitration measures could affect AAA's AI Arbitrator?" value="${esc(q.get("q") || "")}">
               <button class="btn" type="submit" id="askbtn">Ask</button></div>
-            ${conv.turns.length ? "" : `<div class="starters">${(meta.suggestions || []).slice(0, 4).map((s) => `<button type="button" class="ghost small" data-s="${esc(s)}">${esc(s)}</button>`).join("")}</div>`}
+            ${conv.turns.length ? "" : `<div class="starters">${(meta.starters || []).map((s) => `<button type="button" class="starter" data-s="${esc(s.message)}">
+              ${s.icon ? `<img src="/public/icons/${esc(s.icon)}.svg" alt="">` : ""}<span>${esc(s.label)}</span><span class="hint">“${esc(s.message)}”</span></button>`).join("")}</div>`}
           </form>
           <div id="turns" style="display:flex;flex-direction:column;gap:14px"></div>
           <p class="notice">Legal information, not legal advice. Every answer states what the text says and whom it binds; it does not tell you what to do.</p>
@@ -291,6 +352,13 @@
       const asked = withFilters(text, idx);
       const pending = { question: asked, loading: true };
       conv.turns.push(pending); drawTurns(idx);
+      const t0 = Date.now();
+      const tick = setInterval(() => {
+        const n = Math.floor((Date.now() - t0) / 1000), el = document.getElementById("asksecs");
+        if (!el) return;
+        if (n >= 2) el.textContent = `${n} s`;
+        if (n >= 5) document.getElementById("askslow").hidden = false;
+      }, 1000);
       try {
         const r = await post("/api/ask", { question: asked, profile: ANSWER_PROFILE[load("profile", "aaa")] || "legal",
           overrides: { status: conv.scope }, history: conv.turns.filter((t) => t.r).slice(-3).map((t) => t.r.turn) });
@@ -298,6 +366,7 @@
       } catch (err) {
         Object.assign(pending, { loading: false, error: err.message });
       }
+      clearInterval(tick);
       conv.busy = false;
       if (route().id === "ask") askScreen(new URLSearchParams());
     };
@@ -313,13 +382,18 @@
       : `<details class="card pad earlier"><summary><span class="muted small">Earlier question</span> ${esc(t.question)}</summary>${t.r ? answerBody(t.r, idx, i) : ""}</details>`).reverse().join("");
     el.querySelectorAll("[data-cite]").forEach((a) => { a.onclick = (e) => { e.preventDefault(); showCite(a); }; });
     el.querySelectorAll("[data-copy]").forEach((b) => { b.onclick = () => copyAnswer(conv.turns[+b.dataset.copy].r, b); });
+    el.querySelectorAll("[data-report]").forEach((b) => { b.onclick = () => downloadReport(conv.turns[+b.dataset.report].r, b); });
+    countUp(el); grow(el);
     el.querySelectorAll("[data-export]").forEach((b) => { b.onclick = () => exportAnswer(conv.turns[+b.dataset.export].r); });
     el.querySelectorAll("[data-choice]").forEach((b) => { b.onclick = () => {
       document.getElementById("aq").value = b.dataset.choice; document.getElementById("askform").requestSubmit(); }; });
   }
 
   function answerCard(t, idx, i) {
-    if (t.loading) return `<article class="card pad"><div class="muted small">${esc(t.question)}</div><p class="empty">Reading the bills… a first answer can take a minute.</p></article>`;
+    if (t.loading) return `<article class="card loading" role="status" style="flex-direction:column;align-items:stretch;gap:10px">
+        <div class="muted small">${esc(t.question)}</div>
+        <div style="display:flex;align-items:center;gap:12px"><span class="spin" aria-hidden="true"></span><span class="shimmer">Reading the bills and checking every citation…</span><span class="secs" id="asksecs"></span></div>
+        <div class="muted small" id="askslow" hidden>The local model is writing; a first answer can take a minute.</div></article>`;
     if (t.error) return `<article class="card pad"><div class="muted small">${esc(t.question)}</div><p class="empty">Couldn't answer: ${esc(t.error)}.</p></article>`;
     return `<article class="card pad answer">${answerBody(t.r, idx, i)}</article>`;
   }
@@ -355,7 +429,7 @@
       ${r.sentences.length ? `<div class="prose">${r.sentences.map((s) => `<p>${esc(s.text)} ${s.cites.map(chip).join("")}</p>`).join("")}</div>` : ""}
       ${(r.findings || []).map((f) => `<div class="finding">${esc(f)}</div>`).join("")}
       ${r.places ? placesTable(r.places) : ""}
-      ${r.landscape && r.landscape.by_stage ? `<div class="stages"><span class="muted small">By stage:</span> ${r.landscape.by_stage.map((s) => `<span class="code">${esc(s.label)} ${s.count}</span>`).join("")}</div>` : ""}
+      ${r.landscape ? landscapeCard(r.landscape) : ""}
       ${bills.length ? `<h3 class="sub">Bills in this answer${bills.length > 12 ? ` (first 12 of ${bills.length})` : ""}</h3>${bills.slice(0, 12).map(([bid, cs], k) => {
         const b = rows[bid] || {};
         const first = C[[...cs][0]];
@@ -370,15 +444,97 @@
         ${rs.map((x) => `<div class="reading"><strong>Reading ${esc(x.label || x.id)}</strong> ${esc(x.text || "")}</div>`).join("")}
         <a href="#/review?case=${enc(pid)}" style="display:inline-block;margin-top:8px;font-weight:600">Open case in the review queue</a></div>`).join("")}
       ${(r.notes || []).length ? `<ul class="notes">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:flex-start">
+      <div class="actions" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:flex-start">
         <details class="how"><summary class="ghost">How we got this</summary><ol>
           <li><strong>Request router:</strong> read as a ${esc(rt.type || "lookup")}${rt.subject_shown ? ` about “${esc(rt.subject_shown)}”` : ""}${(rt.codes || []).length ? `, codes ${esc(rt.codes.join(", "))}` : ""}; searched ${esc(scope || "everything loaded")}.</li>
           <li><strong>Graph query:</strong> the same question always reads the same records from the knowledge graph.</li>
           <li><strong>Synthesis:</strong> ${r.narration === "provider" ? "the local model wrote the sentences from numbered facts" : "sentences built from fixed templates"}.</li>
           <li><strong>Verifier:</strong> ${r.sentences.length} sentence(s) kept, each tied to its source text${r.rejected && r.rejected.length ? `; ${r.rejected.length} dropped for failing a check` : ""}.</li></ol></details>
+        ${r.report_key && (bills.length || r.sentences.length) ? `<button class="btn" data-report="${i}" title="This answer as a Word document, with every cited section quoted">${DOWNLOAD} Download report</button>` : ""}
         <button class="ghost" data-copy="${i}">Copy with citations</button>
         <button class="ghost" data-export="${i}">Export to matter file</button></div>
       <div class="citepanel" id="cp-${i}" hidden></div>`;
+  }
+
+  // The same Word file the chat's "Download report" builds (app/report.py), for this answer.
+  async function downloadReport(r, btn) {
+    const label = btn.innerHTML;
+    btn.setAttribute("aria-disabled", "true");
+    btn.innerHTML = '<span class="spin" aria-hidden="true" style="width:14px;height:14px;border-color:currentColor;border-top-color:transparent"></span> Building the report…';
+    try {
+      const res = await fetch(`/api/report/${enc(r.report_key)}`, { credentials: "same-origin" });
+      if (!res.ok) {
+        let msg = "server error " + res.status;
+        try { const j = await res.json(); if (typeof j.detail === "string") msg = j.detail; } catch { /* not JSON */ }
+        throw new Error(msg);
+      }
+      const name = ((res.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "navigator-report.docx";
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await res.blob()); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      btn.textContent = "Report downloaded";
+    } catch (e) {
+      btn.textContent = e.message;
+    }
+    setTimeout(() => { btn.innerHTML = label; btn.removeAttribute("aria-disabled"); }, 2600);
+  }
+
+  // Landscape card: the chat's chart card (public/elements/Landscape.jsx) without React.
+  const EFFECT_NOTE = "Each AI section is counted once, in one of the three groups. These are sections, not bills: one bill can have sections in more than one group, so the counts don't add up to the bill count.";
+  const SLICES = [
+    { key: "restrictive", label: "Restrictive only", color: "hsl(38 92% 62%)", note: "prohibit, require, set conditions" },
+    { key: "both", label: "Both", color: "hsl(280 45% 68%)", note: "restrict and enable" },
+    { key: "enabling", label: "Enabling only", color: "hsl(195 70% 62%)", note: "create rights or powers" },
+  ];
+
+  function bars(rows, code) {
+    const max = Math.max(1, ...rows.map((r) => r.count));
+    return rows.map((r, i) => `<div class="bar"><span class="bar-label"><span>${esc(r.label)}</span>${code && r.code && r.code !== r.label ? `<span class="code">${esc(r.code)}</span>` : ""}</span>
+      <span class="bar-n">${r.count}</span><div class="track" role="presentation"><div class="fill" data-w="${(100 * r.count) / max}%" style="transition-delay:${0.1 + i * 0.07}s"></div></div></div>`).join("");
+  }
+
+  function donut(e) {
+    const total = Math.max(1, SLICES.reduce((n, s) => n + (e[s.key] || 0), 0));
+    const R = 42, C = 2 * Math.PI * R, pct = Math.round((100 * ((e.restrictive || 0) + (e.both || 0))) / total);
+    let at = 0;
+    const segs = SLICES.map((s, i) => {
+      const len = (C * (e[s.key] || 0)) / total, rot = -90 + (360 * at) / total;
+      at += e[s.key] || 0;
+      return `<circle class="seg" cx="58" cy="58" r="${R}" fill="none" stroke="${s.color}" stroke-width="12" stroke-linecap="round"
+        stroke-dasharray="0 ${C}" data-dash="${Math.max(0, len - 3)} ${C}" transform="rotate(${rot} 58 58)" style="transition-delay:${i * 0.2}s"/>`;
+    }).join("");
+    return `<div class="donut"><svg width="116" height="116" viewBox="0 0 116 116" role="img" aria-label="${esc(SLICES.map((s) => `${e[s.key] || 0} ${s.label.toLowerCase()}`).join(", "))} sections">
+        <circle cx="58" cy="58" r="${R}" fill="none" stroke="var(--line)" stroke-width="12"/>${segs}
+        <text x="58" y="56" text-anchor="middle" fill="currentColor" style="font:500 22px Fraunces, Georgia, serif">${pct}%</text>
+        <text x="58" y="74" text-anchor="middle" fill="var(--muted)" style="font:500 9px Inter, sans-serif;letter-spacing:.12em">RESTRICT</text></svg>
+      <div class="lnd-legend">${SLICES.map((s) => `<span><i style="background:${s.color}"></i>${s.label} · ${e[s.key] || 0}<br><span class="muted" style="font-size:12px">${s.note}</span></span>`).join("")}</div></div>`;
+  }
+
+  function months(rows) {
+    if (!rows.length) return '<p class="muted small">No dates recorded.</p>';
+    const max = Math.max(1, ...rows.map((r) => r.count));
+    return `<div class="months" role="img" aria-label="${esc(rows.map((r) => `${r.label}: ${r.count}`).join(", "))}">${rows.map((r, i) =>
+      `<div class="month" title="${esc(r.label)}: ${r.count} bill${r.count === 1 ? "" : "s"}" data-h="${Math.max(6, (100 * r.count) / max)}%" style="transition-delay:${i * 0.04}s"></div>`).join("")}</div>
+      <div class="axis"><span>${esc(rows[0].label)}</span><span>${esc(rows[rows.length - 1].label)}</span></div>`;
+  }
+
+  function landscapeCard(L) {
+    const e = L.effect || {};
+    const tiles = [["Bills", L.bills], ["Provisions", L.provisions], ["Restrictive only", e.restrictive, true], ["Enabling only", e.enabling], ["Both", e.both]];
+    return `<section class="lnd" aria-label="Landscape"><h3 class="sub" style="margin-top:8px">Landscape</h3>
+      <div class="lnd-tiles">${tiles.map(([l, v, acc], i) => `<div class="lnd-tile${acc ? " accent" : ""}" style="animation-delay:${i * 0.06}s"><b>${counter(v)}</b><span>${l}</span></div>`).join("")}</div>
+      <div class="lnd-grid">
+        <div class="lnd-panel"><h4>Bills by topic</h4>${bars(L.by_topic || [], true)}</div>
+        <div class="lnd-panel" style="display:grid;gap:16px;align-content:start">
+          <div><h4>Restrictive, enabling or both</h4>${donut(e)}<p class="muted" style="font-size:12.5px;margin:8px 0 0">${EFFECT_NOTE}</p></div>
+          ${(L.by_chamber || []).length ? `<div><h4>By chamber</h4>${bars(L.by_chamber)}</div>` : ""}</div></div>
+      <div class="lnd-grid">
+        <div class="lnd-panel"><h4>Bills introduced per month</h4>${months(L.by_month || [])}</div>
+        <div class="lnd-panel"><h4>How far they got</h4>${bars(L.by_stage || [])}</div></div>
+      ${(L.top_bills || []).length ? `<div class="lnd-panel" style="margin-top:14px"><h4>Top bills</h4>${L.top_bills.map((b, i) => `<div class="toprow" style="animation-delay:${0.2 + i * 0.06}s">
+          <span class="num">${i + 1}</span><span style="min-width:0"><a href="#/bill?id=${enc(b.id)}" style="font-weight:600">${esc(b.bill)}</a> <span class="muted">${esc(b.title)}</span></span>
+          <span class="muted" style="font-variant-numeric:tabular-nums">${b.matches} match${b.matches === 1 ? "" : "es"}</span></div>`).join("")}</div>` : ""}
+    </section>`;
   }
 
   function placesTable(p) {
@@ -502,7 +658,7 @@
   const rq = { q: "", shown: 60, note: "" };
 
   async function reviewScreen(q) {
-    main.innerHTML = `<div class="empty">Loading the review queue…</div>`;
+    main.innerHTML = loadingBox("Loading the review queue…");
     const [{ cases }, { decisions }] = await Promise.all([fresh("/api/review/cases"), fresh("/api/review/decisions")]);
     const onlyBill = q.get("bill") || "";
     const pool = onlyBill ? cases.filter((c) => c.bill_id === onlyBill) : cases;
@@ -567,6 +723,7 @@
     try { c = await fresh(`/api/review/case/${id.split("/").map(enc).join("/")}`); } catch (e) {
       el.innerHTML = `<p class="muted">This case is no longer open${e.message === "not found" ? " (it may have been decided)" : ""}.</p>`; return;
     }
+    if (!el.isConnected) return;  // the reader left the screen while the case loaded
     const torfCase = c.kind === "torf";
     const opts = [...c.readings.map((r) => ({ key: r.label, title: torfCase ? `Reading ${r.rank}` : `Reading ${r.label}`, text: r.text, zone: r.zone, anchor: r.anchor })),
       { key: "ambiguous", title: "Challenges", text: torfCase ? "The text can't settle it: more than one reading stays open, and both stay visible." : "Both readings are supportable from the text; the challenge is recorded." }];
@@ -633,7 +790,7 @@
   async function changedScreen() {
     const days = load("period", 90);
     const reader = PROFILES.find((p) => p.id === load("profile", "aaa")) || PROFILES[0];
-    main.innerHTML = `<div class="empty">Reading the latest movement…</div>`;
+    main.innerHTML = loadingBox("Reading the latest movement…");
     const [d, idx] = await Promise.all([api(`/api/changes?days=${days}`), api("/api/bills")]);
     const w = watch();
     const onlyWatch = load("onlyWatch", false) && w.size > 0;
@@ -648,7 +805,7 @@
         <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
           <label class="small" style="display:flex;gap:8px;align-items:center;min-height:40px"><input type="checkbox" class="check" id="onlyw"${onlyWatch ? " checked" : ""}${w.size ? "" : " disabled"}> Only bills I follow</label>
           <div class="field"><label for="per">Period</label><select id="per">${PERIODS.map(([v, l]) => `<option value="${v}"${v === days ? " selected" : ""}>${l}</option>`).join("")}</select></div></div></div>
-      <div class="tiles">${["Became law", "Status change", "Introduced", "Vetoed", "Died"].map((t) => `<div class="card tile"><div class="muted small">${esc(t)}</div><div class="tnum">${(d.counts[t] || 0)}</div></div>`).join("")}</div>
+      <div class="tiles">${["Became law", "Status change", "Introduced", "Vetoed", "Died"].map((t) => `<div class="card tile"><div class="muted small">${esc(t)}</div><div class="tnum">${counter(d.counts[t])}</div></div>`).join("")}</div>
       <div class="row">
         <section class="card grow" aria-label="Movement" style="padding:4px 0">
           ${shown.length ? shown.map((it) => `<article class="chg">
@@ -663,7 +820,7 @@
         </section>
         <aside class="side" style="display:flex;flex-direction:column;gap:16px">
           <div class="card pad"><h2>Open cases for review</h2><p class="muted small" style="margin:6px 0 10px">Flagged readings no one has decided yet.</p>
-            <div class="tnum">${d.open_cases}</div><a class="btn" href="#/review" style="margin-top:10px">Open review queue</a></div>
+            <div class="tnum">${counter(d.open_cases)}</div><a class="btn" href="#/review" style="margin-top:10px">Open review queue</a></div>
           <div class="card pad"><h2>Bills you follow</h2>
             ${w.size ? `<ul class="wl">${[...w].filter((id) => rows[id]).map((id) => `<li><a href="#/bill?id=${enc(id)}">${esc(rows[id].name)}</a> <span class="muted small">· ${esc(rows[id].status)}</span></li>`).join("")}</ul>`
               : '<p class="muted small" style="margin:6px 0 0">None yet. Press Follow on a bill to add it here.</p>'}
@@ -672,13 +829,14 @@
             <a href="#/ask?q=${enc("Which AI-in-arbitration measures could affect AAA's AI Arbitrator?")}" style="display:block;margin-top:8px">Which AI-in-arbitration measures could affect AAA's AI Arbitrator?</a></div>
         </aside></div>
       <p class="notice">Legal information, not legal advice. Movement is read from each bill's latest official action. "Why it matters" is built from what the record shows (codes, status, the parties a bill names); it does not tell you what to do.</p>`;
+    countUp();
     document.getElementById("per").onchange = (e) => { save("period", +e.target.value); changedScreen(); };
     document.getElementById("onlyw").onchange = (e) => { save("onlyWatch", e.target.checked); changedScreen(); };
   }
 
   // Data ---------------------------------------------------------------------------------------
   async function dataScreen() {
-    main.innerHTML = `<div class="empty">Loading…</div>`;
+    main.innerHTML = loadingBox("Loading…");
     const d = await fresh("/api/data");
     const g = d.graph;
     const csv = async () => {
@@ -694,9 +852,9 @@
       <div class="billhead"><div><h1>Data</h1><p class="muted" style="margin:4px 0 0">What the screens are showing, where it came from, and when it was last updated.</p></div>
         <button class="ghost" id="dcsv">Download the bill list (CSV)</button></div>
       <div class="tiles">
-        <div class="card tile"><div class="muted small">Bills</div><div class="tnum">${g.bills}</div></div>
-        <div class="card tile"><div class="muted small">AI sections</div><div class="tnum">${g.sections}</div></div>
-        <div class="card tile"><div class="muted small">Jurisdictions</div><div class="tnum">${d.jurisdictions.length}</div></div>
+        <div class="card tile"><div class="muted small">Bills</div><div class="tnum">${counter(g.bills)}</div></div>
+        <div class="card tile"><div class="muted small">AI sections</div><div class="tnum">${counter(g.sections)}</div></div>
+        <div class="card tile"><div class="muted small">Jurisdictions</div><div class="tnum">${counter(d.jurisdictions.length)}</div></div>
         <div class="card tile"><div class="muted small">Graph version</div><div class="tnum">${esc(g.version ?? "?")}</div><div class="muted small">${esc(g.exported_at || "")}</div></div></div>
       <div class="card pad"><h2>What's loaded</h2>
         <p class="muted small" style="margin:6px 0 10px">${esc(g.file)} · ${g.codes_only ? "codes only (hosted build)" : "with AAA code titles"} · tonal scores ${g.tonal ? "on (local, preliminary)" : "off"} · ${g.pitches} one-line pitches · ${g.decisions} reviewer decision(s)</p>
@@ -713,8 +871,10 @@
         <ul class="wl">${d.sources.map((s) => `<li><strong>${esc(s.name)}</strong>: ${esc(s.covers)}. <span class="muted">${esc(s.credit)}</span></li>`).join("")}</ul></div>
       <p class="notice">Legal information, not legal advice. Labels and tonal scores are preliminary.</p>`;
     document.getElementById("dcsv").onclick = csv;
+    countUp();
   }
 
+  theme();
   profiles();
   window.addEventListener("hashchange", () => { render(); main.focus({ preventScroll: true }); window.scrollTo(0, 0); });
   render();

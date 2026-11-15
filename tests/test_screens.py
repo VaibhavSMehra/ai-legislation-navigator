@@ -111,3 +111,19 @@ def test_review_queue_lists_cases_and_records_a_decision(client):
     log = client.get("/api/review/decisions").json()["decisions"]
     assert log[0]["provision"] == sec2 and log[0]["bill"] and log[0]["reviewer"] == "t (AAA staff)"
     assert next(b for b in client.get("/api/bills").json()["bills"] if b["id"] == HR9715)["flagged"] == 0
+
+
+def test_download_report_for_an_answer(client):
+    """The screens' Download report: the chat's Word file for an answer, fetched by the key /api/ask returns."""
+    r = client.post("/api/ask", json={"question": "Explain H.R. 9715 in plain English"}).json()
+    res = client.get(f"/api/report/{r['report_key']}")
+    assert res.status_code == 200 and res.content[:2] == b"PK"  # a .docx is a zip
+    assert res.headers["content-type"].startswith("application/vnd.openxmlformats")
+    assert 'filename="navigator-explain-h-r-9715' in res.headers["content-disposition"]
+    assert client.get("/api/report/not-a-key").status_code == 404
+
+
+def test_screens_carry_the_chat_features():
+    js = (ROOT / "app" / "web" / "navigator.js").read_text(encoding="utf-8")
+    for needle in ("Download report", "function landscapeCard", "meta.starters", "These are sections, not bills", "function theme"):
+        assert needle in js, needle
