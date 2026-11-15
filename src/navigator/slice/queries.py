@@ -9,6 +9,8 @@ is always a parameter; nothing here names a jurisdiction.
 from __future__ import annotations
 
 import gzip
+import logging
+import time
 import os
 import weakref
 from pathlib import Path
@@ -17,6 +19,8 @@ import pandas as pd
 from rdflib import BNode, Graph, Literal, URIRef
 
 from navigator.slice.ontology import AAA, VOCAB
+
+log = logging.getLogger(__name__)
 
 PREFIXES = """PREFIX nav:  <https://example.org/ailn/nav#>
 PREFIX aaa:  <https://example.org/ailn/aaa/>
@@ -192,7 +196,20 @@ def _py(t):
         return BNode(t.value).toPython()
     if t.language:
         return Literal(t.value, lang=t.language).toPython()
-    return Literal(t.value, datatype=URIRef(t.datatype.value)).toPython()
+    # Fast paths for the common types (building an rdflib Literal per cell made a 50,000-row lookup
+    # take ~30 s); the results are the same values toPython() gives.
+    dt = t.datatype.value
+    if dt == _XSD_STRING:
+        return t.value
+    if dt == _XSD_INTEGER:
+        return int(t.value)
+    if dt == _XSD_BOOLEAN:
+        return t.value in ("true", "1")
+    return Literal(t.value, datatype=URIRef(dt)).toPython()
+
+
+_XSD = "http://www.w3.org/2001/XMLSchema#"
+_XSD_STRING, _XSD_INTEGER, _XSD_BOOLEAN = _XSD + "string", _XSD + "integer", _XSD + "boolean"
 
 
 def _ox_frame(store, q: str, bindings: dict) -> pd.DataFrame:
@@ -212,6 +229,43 @@ def _frame(g: Graph, q: str, bindings: dict | None = None) -> pd.DataFrame:
     return pd.DataFrame([[None if x is None else x.toPython() for x in row] for row in res], columns=cols)
 
 
+def mention_rows(g: Graph, kind: str, subjects) -> pd.DataFrame:
+    """LOOKUP_IMPACT's or LOOKUP_CONCEPT's rows, read from the graph's triple indexes. The SPARQL
+    versions took ~20 s (30 impact terms) and ~10 s (one common concept, 9,000 rows) on the 50-state
+    graph, since both engines start from the wrong end; this walks outward from each term's mentions,
+    so it's proportional to the rows returned. kind: "impact" or "concept" (narrower concepts too)."""
+    from navigator.slice.ontology import NAV
+    from rdflib.namespace import RDFS, SKOS
+
+    def v(s, p):
+        return g.value(s, p)
+
+    if kind == "impact":
+        term_p, mention_p = NAV.impactTerm, NAV.hasImpactMention
+        pairs = [(t, t) for t in subjects]  # (term matched, value of the concept column)
+    else:
+        term_p, mention_p = NAV.concept, NAV.hasConceptMention
+        pairs = [(c, c) for s in subjects for c in dict.fromkeys([s, *g.transitive_subjects(SKOS.broader, s)])]
+    rows = []
+    for term, concept in pairs:
+        for m in g.subjects(term_p, term):
+            # one row per span, provision and bill, as the SPARQL join gives
+            for span in g.objects(m, NAV.sourceSpan):
+                for prov in g.subjects(mention_p, m):
+                    for bill in g.subjects(NAV.hasProvision, prov):
+                        jur = v(bill, NAV.hasJurisdiction)
+                        vals = [v(bill, NAV.nodeId), v(bill, RDFS.label), v(bill, NAV.title),
+                                v(jur, NAV.jurisdictionCode) if jur is not None else None,
+                                v(prov, NAV.nodeId), v(prov, NAV.sectionLabel), v(prov, NAV.heading),
+                                None, concept, None, None,
+                                v(span, NAV.quote), v(span, NAV.startOffset), v(span, NAV.endOffset),
+                                v(prov, NAV.onBoundary), v(bill, NAV.sourceURL)]
+                        if any(x is None for k, x in enumerate(vals) if k not in (7, 9, 10)):
+                            continue  # the SPARQL patterns are all required
+                        rows.append([None if x is None else x.toPython() for x in vals])
+    return pd.DataFrame(rows, columns=[c for c in LOOKUP_COLUMNS if c != "matchedBy"])
+
+
 def lookup(g: Graph, jurisdictions, topics=(), concepts=(), impact_terms=(), include_pending: bool = True) -> pd.DataFrame:
     """Provisions matching any subject: topic codes (and their narrower codes), vocabulary concepts
     (and narrower), arbitration impact terms. One row per match, with its source span."""
@@ -219,9 +273,22 @@ def lookup(g: Graph, jurisdictions, topics=(), concepts=(), impact_terms=(), inc
     routes = [("topic", LOOKUP_TOPIC, [AAA[c] for c in topics]),
               ("concept", LOOKUP_CONCEPT, [VOCAB[c.split(":", 1)[-1]] for c in concepts]),
               ("impact", LOOKUP_IMPACT, [URIRef(t) for t in impact_terms])]
+    store = _store_for(g)
+    t0 = time.perf_counter()
     for matched_by, template, subjects in routes:
-        for s in subjects:
-            df = _frame(g, template, {"subject": s})
+        if matched_by in ("impact", "concept") and subjects:
+            batches = [mention_rows(g, matched_by, subjects)]
+        elif store is not None and len(subjects) > 1:
+            # One query for all subjects (a VALUES block): an arbitration question has ~100 impact
+            # terms, and one query each took ~30 s.
+            values = "VALUES ?subject { " + " ".join(s.n3() for s in subjects) + " }"
+            batches = [_ox_frame(store, template.replace("WHERE {", f"WHERE {{ {values}", 1), {})]
+        else:
+            batches = [_frame(g, template, {"subject": s}) for s in subjects]
+        log.info("lookup %s: %d subjects, %d rows, %.1fs", matched_by, len(subjects), sum(len(d) for d in batches),
+                 time.perf_counter() - t0)
+        t0 = time.perf_counter()
+        for df in batches:
             if not df.empty:
                 frames.append(df.assign(matchedBy=matched_by))
     if not frames:

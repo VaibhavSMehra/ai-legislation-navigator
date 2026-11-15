@@ -50,8 +50,15 @@ INTENT_OF = {v: k for k, v in ROUTE_TYPE.items()} | {"trend": "landscape"}
 TURNS = 3  # earlier turns the model sees
 
 # "Can we use AI to screen applicants?", "Is it legal to...": answered as legal information.
-ADVICE = re.compile(r"\b(?:can|could|may|should|must)\s+(?:we|i|our|my)\b|\bis\s+it\s+(?:legal|lawful|allowed|"
-                    r"permitted|ok)\b|\b(?:am\s+i|are\s+we)\s+(?:allowed|permitted|required)\b", re.I)
+# Also "Can an arbitrator use AI...", "May the parties...", "Are mediators allowed to...": the roles AAA asks about.
+ROLES = (r"arbitrators?|mediators?|neutrals?|lawyers?|attorneys?|counsel|judges?|courts?|employers?|companies|"
+         r"businesses|parties|people|someone|anyone|users?|providers?|developers?|deployers?|clients?")
+# "Must arbitrators disclose...?" asks what the law requires (information), so "must" counts only in the first person.
+ADVICE = re.compile(r"\bmust\s+(?:we|i)\b"
+                    r"|\b(?:can|could|may|should)\s+(?:we|i|our|my|you|(?:an?|the|our|my)\s+\w+|" + ROLES + r")\b"
+                    r"|\bis\s+it\s+(?:legal|lawful|allowed|permitted|ok)\b"
+                    r"|\b(?:am\s+i|are\s+we|is\s+(?:an?|the)\s+\w+|are\s+(?:" + ROLES + r"))\s+(?:allowed|permitted|required)\b",
+                    re.I)
 # "...right now?", "currently", "in force": answered as in force vs pending.
 NOW = re.compile(r"\b(?:right now|now|currently|at present|presently|today|in force|in effect|on the books)\b", re.I)
 # "When does it take effect?": a question about enacted law (answered with effective dates).
@@ -152,6 +159,7 @@ class Exact:
     window: timeframe.Window | None = None
     advice: bool = False                              # "can we", "is it legal": add the legal-information note
     now: bool = False                                 # "right now", "currently": in force vs pending
+    unknown: list[str] = field(default_factory=list)  # state bill numbers named that no loaded bill has
 
 
 def _state_index(state) -> dict[tuple[str, str, int], str]:
@@ -190,11 +198,25 @@ def exact(question: str, state, today: date | None = None) -> Exact:
     # State numbers written without the state in front ("sb574 california", "SB 574"): the state
     # named elsewhere in the question decides; with none named, a number only one state uses.
     idx, named = _state_index(state), set(place_codes(out.places))
+    types = {t for _, t, _ in idx}
     for m in STATE_BILL.finditer(question):
         typ, num = re.sub(r"[^A-Z]", "", m[1].upper()), int(m[2])
         hits = [bid for (jur, t, n), bid in idx.items() if t == typ and n == num and (jur in named or not named)]
         if len(hits) == 1:
             ids.append((m.start(), hits[0]))
+        elif (not hits and typ in types and len(typ) >= 2 and m[1][:1].isupper() and typ != "AI"
+              and not any(l.split()[-1] == m[2] for _, l in found)):
+            # "Texas HB 99999": a bill-number shape no loaded bill has (single letters like "a 5" are skipped)
+            out.unknown.append(f"{m[1].upper().replace('.', '')} {m[2]}")
+    # A state named in words with the number as the state writes it ("District of Columbia PR 26-0078"):
+    # match the label without its two-letter prefix, in the named states only.
+    if named:
+        for b in state.bills:
+            parts = (b.get("bill") or "").split(" ", 1)
+            if b["jurisdiction"] in named and len(parts) == 2 and len(parts[0]) == 2 and b["id"] not in {i for _, i in ids}:
+                if m := router._bill_pattern(parts[1]).search(question):
+                    ids.append((m.start(), b["id"]))
+                    out.unknown = [u for u in out.unknown if not parts[1].upper().startswith(u.split()[0])]
     out.bills = list(dict.fromkeys(b for _, b in sorted(ids)))
     out.window = timeframe.parse_window(question, today or getattr(state, "today", None) or date.today())
     out.advice = bool(ADVICE.search(question))
@@ -412,6 +434,18 @@ def to_route(question: str, state, history: list[dict] | None = None, plan: dict
                                                place_compare), "subject_shown": t} for t in topics]
     if kind == "out_of_scope":
         out.update(codes=[], keywords=[], topics=[], subject="", subject_text="", bills=[], jurisdictions=[])
+        return out
+    unknown = list(dict.fromkeys(base["unknown_bills"] + ex.unknown))
+    if unknown and not bills and not topics and kind in ("bill", "lookup", "landscape"):
+        # A bill named that isn't loaded: say so plainly instead of answering about something else.
+        codes_named = place_codes(places)
+        where = ", ".join(router.names()["states"].get(c, c).title() for c in codes_named if c != "US-federal")
+        loaded = [b for b in state.bills if b["jurisdiction"] in codes_named] or list(state.bills)
+        example = loaded[0]["bill"] if loaded else ""
+        name = ", ".join((where + " " if where else "") + u for u in unknown)
+        out.update(unknown_bills=unknown, choices=[], missing=(
+            f"{name} isn't among the {len(loaded)} loaded bills{' for ' + where if where else ''}. "
+            "Ask about a topic instead" + (f", or a loaded bill such as {example}." if example else ".")))
         return out
     has_subject = bool(out["codes"] or out["keywords"] or out["subject_text"])
     if kind in ("lookup", "landscape") and not has_subject:

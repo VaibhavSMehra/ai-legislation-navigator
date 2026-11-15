@@ -56,7 +56,9 @@ def _has_any(text: str, phrases) -> list[str]:
 
 def _bill_pattern(label: str) -> re.Pattern:
     parts = re.findall(r"[A-Za-z]+|\d+", label)  # "H.R. 6266" -> H, R, 6266
-    return re.compile(r"(?<![\w.])" + r"[\s.]*".join(map(re.escape, parts)) + r"(?!\d)", re.IGNORECASE)
+    # Separators may be spaces, dots or hyphens ("PR 26-0078"); a hyphen alone never joins two numbers
+    # the label keeps apart, since the parts must still appear in order.
+    return re.compile(r"(?<![\w.])" + r"[\s.\-]*".join(map(re.escape, parts)) + r"(?!\d)", re.IGNORECASE)
 
 
 def bills_in(question: str, labels) -> list[str]:
@@ -77,7 +79,20 @@ def jurisdictions_in(question: str, cfg: dict, ambiguous) -> list[str]:
         abbr = code.split("-", 1)[1]
         if _phrase(name).search(question) or (abbr not in ambiguous and re.search(rf"\b{abbr}\b", question)):
             found.append(name)
-    return list(dict.fromkeys(found))
+    found = list(dict.fromkeys(found))
+
+    def spans(name: str) -> list[tuple[int, int]]:
+        return [m.span() for m in _phrase(name).finditer(question)]
+
+    # "West Virginia" also contains "Virginia": drop a name whose every mention sits inside a longer
+    # name that was found (unless it was also named by its abbreviation, "VA").
+    def inside(name: str) -> bool:
+        own = spans(name)
+        longer = [s for other in found if other != name and len(other) > len(name) for s in spans(other)]
+        return bool(own) and all(any(a <= s and e <= b for a, b in longer) for s, e in own)
+
+    by_name = {n: c.split("-", 1)[1] for c, n in cfg["states"].items()}
+    return [n for n in found if not (inside(n) and not (by_name.get(n) and re.search(rf"\b{by_name[n]}\b", question)))]
 
 
 def route(question: str, state) -> dict:

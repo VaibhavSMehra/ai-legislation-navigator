@@ -97,6 +97,15 @@ class Answer:
     landscape: dict | None = None  # chart data for a landscape answer
     findings: list[str] = field(default_factory=list)  # what the loaded text doesn't contain (shown first)
     places: dict | None = None  # place comparison: the side-by-side table, every cell cited
+    timings: list = field(default_factory=list)  # (step, seconds) for the log: where a slow answer spent its time
+
+    def tick(self, step: str) -> None:
+        import time
+        now = time.perf_counter()
+        last = getattr(self, "_t", None)
+        if last is not None:
+            self.timings.append((step, round(now - last, 2)))
+        self._t = now
 
 
 def code_titles(g) -> dict[str, str]:
@@ -228,9 +237,12 @@ def ask(question: str, ctx, tasks, overrides: dict | None = None, fallback=None,
     subs = route.get("topic_routes") or [route]  # several topics: one search each, merged
     codes = list(dict.fromkeys(c for s in subs for c in subject_codes(s, titles)))
     concepts = sorted({m.concept_id for s in subs for k in s.get("keywords", []) for m in ctx.matcher._raw(k)})
+    ans.tick("start")
     terms = (Q.impact_terms(ctx.graph, codes, all_terms=about_arbitration(question, route))
              if kind in ("lookup", "landscape") else None)
+    ans.tick("impact_terms")
     hit_sets = [(s, _retrieve(ctx, s, search)) for s in subs] if kind in ("lookup", "landscape") else []
+    ans.tick("retrieve")
     hits = list({h.provision: h for _, hs in hit_sets for h in hs}.values())
     wanted = route.get("status_wanted") if route.get("status_wanted") in ST.LABEL else None
     keep = (lambda b: ST.bill_status(_latest(ctx, b)) == wanted) if wanted else None
@@ -265,13 +277,19 @@ def ask(question: str, ctx, tasks, overrides: dict | None = None, fallback=None,
     else:
         _lookup(ans, ctx, search, codes, concepts, terms, enacted_only=route.get("status") == "enacted" and not wanted,
                 include_pending=labels == "all")
+        ans.tick("lookup")
         for s, hs in hit_sets:
             _text_facts(ans, ctx, hs, s)
+        ans.tick("text_facts")
+        defined = _definitions(ans, ctx, question, search)
         if keep:
             _keep_bills(ans, keep)
-        _focus(ans, ctx, route, question)
+        if not defined:
+            _focus(ans, ctx, route, question)
+        ans.tick("focus")
         if not wanted and not route.get("now"):
             _law_status(ans, ctx, question)
+        ans.tick("law_status")
     if wanted and kind in ("lookup", "landscape"):
         _status_finding(ans, ctx, search, wanted)
     if route.get("now") and kind in ("lookup", "landscape"):
@@ -322,6 +340,84 @@ def _retrieve(ctx, route: dict, search=None) -> list:
         jur = {b["id"]: b["jurisdiction"] for b in ctx.bills}
         hits = [h for h in hits if jur.get("/".join(h.provision.split("/")[:4])) in set(search)]
     return hits[:MAX_TEXT_HITS]
+
+
+DEF_Q = re.compile(r"\bdefin(?:e|es|ed|ing|ition|itions)\b", re.I)
+DEF_TERM = re.compile(r"\bdefin\w*\s+(?:of\s+|for\s+)?(?:the\s+(?:term\s+)?|an?\s+)?[\"“']?([a-z][a-z\- ]{1,60}?)[\"”']?"
+                      r"\s*(?:\?|$|\b(?:in|across|by|under)\b)", re.I)
+DEF_PASSIVE = re.compile(r"\b(?:how|where)\s+(?:is|are)\s+(?:the\s+(?:term\s+)?|an?\s+)?[\"“']?([a-z][a-z\- ]{1,60}?)[\"”']?"
+                         r"\s+defined\b", re.I)
+MAX_DEFINITIONS = 8
+
+
+def _definition_term(question: str) -> str:
+    """The term a "how do bills define X?" question asks about ("artificial intelligence" by default)."""
+    if not DEF_Q.search(question):
+        return ""
+    m = DEF_PASSIVE.search(question) or DEF_TERM.search(question)
+    term = (m.group(1).strip() if m else "").lower()
+    if re.match(r"(?:in|across|by|under|state|states|bills?|laws?)\b", term):
+        term = ""
+    term = re.sub(r"^(?:the\s+term\s+|term\s+)", "", term)
+    return "artificial intelligence" if term in ("", "it", "ai", "a i") else term
+
+
+def _definitions(ans: Answer, ctx, question: str, search) -> bool:
+    """For "how do bills define X?": cite the sections whose text defines X ("X" means ..., one per bill,
+    spread across jurisdictions), quoting the definition itself, in place of loosely related sections
+    the narrator would otherwise paraphrase as definitions. Returns False when no section defines X."""
+    term = _definition_term(question)
+    if not term:
+        return False
+    words = r"[\s\-]+".join(re.escape(w) for w in term.split())
+    if term == "artificial intelligence":
+        words = r"(?:artificial[\s\-]+intelligence|AI)(?:[\s\-]+(?:system|model|technology|tool))?s?"
+    pat = re.compile(r"[\"“']" + words + r"[\"”']\s*(?:,[^.;]{0,60},\s*)?"
+                     r"(?:means|has the (?:same )?meaning|refers to|is defined as|shall mean|includes)\b", re.I)
+    jur = {b["id"]: b["jurisdiction"] for b in ctx.bills}
+    wanted = set(search) if search is not None else None
+    found: dict[str, tuple[str, int, int]] = {}  # bill id -> (provision, start, end)
+    for p, text in ctx.graph.subject_objects(NAV.text):
+        pid = str(ctx.graph.value(p, NAV.nodeId) or "")
+        bill_id = "/".join(pid.split("/")[:4])
+        if not pid or bill_id in found or bill_id not in jur or (wanted is not None and jur[bill_id] not in wanted):
+            continue
+        if (p, RDF.type, NAV.Provision) not in ctx.graph:
+            continue
+        text = str(text)
+        m = pat.search(text)
+        if not m:
+            continue
+        end = len(text)
+        for stop in (re.compile(r"\.\s+(?=[\(\"“A-Z0-9])"), re.compile(r";\s")):
+            s = stop.search(text, m.end())
+            if s:
+                end = min(end, s.start() + 1)
+        found[bill_id] = (pid, m.start(), min(end, m.start() + 500))
+    if not found:
+        return False
+    # One per jurisdiction first (federal and the biggest states lead), then more from the same places.
+    order = sorted(found, key=lambda b: (jur[b] != "US-federal", -sum(1 for v in jur.values() if v == jur[b]), b))
+    picked, seen = [], set()
+    for b in order:
+        if jur[b] not in seen:
+            picked.append(b)
+            seen.add(jur[b])
+    picked += [b for b in order if b not in picked]
+    ans.citations.clear()
+    ans.readings.clear()
+    for b in picked[:MAX_DEFINITIONS]:
+        pid, s, e = found[b]
+        meta = _prov_meta(ctx, pid)
+        text = str(ctx.graph.value(iri(pid), NAV.text) or "")
+        quote = text[s:e].strip()
+        ans.citations[pid] = {**meta, "quote": quote, "start": s, "end": s + len(quote), "kind": "text",
+                              "topic": f"definition of {term}",
+                              "fact": f"{_where_in(meta)} defines \"{term}\": \"{quote}\""}
+    ans.notes.append(f"{len(found)} loaded bills define \"{term}\"; {min(len(found), MAX_DEFINITIONS)} shown, "
+                     "quoted from the bill text.")
+    ans.route["definition_of"] = term
+    return True
 
 
 def _text_fact(ctx, h, subject: str) -> dict:
@@ -863,6 +959,7 @@ def _lookup(ans: Answer, ctx, search, codes, concepts, terms: pd.DataFrame, enac
     info = {str(t.term): t for t in terms.itertuples(index=False)}
     df = Q.lookup(ctx.graph, search, topics=codes, concepts=concepts, impact_terms=list(info),
                   include_pending=include_pending)
+    ans.tick("lookup.query")
     if enacted_only and not df.empty:
         enacted = {str(ctx.graph.value(iri(b), RDFS.label)) for b in df.billId.unique()
                    if "Became Public Law" in str(ctx.graph.value(iri(b), NAV.latestAction) or "")}
@@ -887,7 +984,9 @@ def _lookup(ans: Answer, ctx, search, codes, concepts, terms: pd.DataFrame, enac
                                          .itertuples(index=False)]}
         if bool(r.onBoundary):
             ans.readings[pid] = _readings(ctx, pid)
+    ans.tick("lookup.topics")
     _impact_facts(ans, ctx, df[df.matchedBy == "impact"] if not df.empty else df, info)
+    ans.tick("lookup.impact")
     concept_rows = df[df.matchedBy == "concept"] if not df.empty else df
     if topic_rows.empty and not ans.citations and not concept_rows.empty:  # only vocabulary matches
         for pid, grp in concept_rows.groupby("provId", sort=False):

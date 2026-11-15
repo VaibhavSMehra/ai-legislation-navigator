@@ -213,11 +213,24 @@ def ask(state: AppState, question: str, profile: str = "legal", overrides: dict 
         progress=None, history: list[dict] | None = None) -> dict:
     """`history`: the conversation's earlier turns, oldest first, as each answer's "turn" returned
     them (used in CHAT_MODE=conversational; the rules ignore it)."""
+    import time
     profile = profile if profile in PROFILES else "legal"
     templates = llm.RuleProvider(state, profile)
+    marks = [("start", time.perf_counter())]
+
+    def stage(name):  # time each stage, so a slow answer's log says where the time went
+        marks.append((name, time.perf_counter()))
+        if progress:
+            progress(name)
+
     ans = A.ask(question, state, llm.get_provider(state, profile, history), overrides,
-                fallback=lambda facts: templates.narrate(question, facts), progress=progress)
-    return answer_json(state, ans, question, profile)
+                fallback=lambda facts: templates.narrate(question, facts), progress=stage)
+    marks.append(("answer", time.perf_counter()))
+    out = answer_json(state, ans, question, profile)
+    marks.append(("json", time.perf_counter()))
+    log.info("ask stages: %s (%d facts); steps: %s", ", ".join(f"{n} {t - p:.1f}s" for (_, p), (n, t) in zip(marks, marks[1:])),
+             len(ans.citations), ", ".join(f"{n} {s}s" for n, s in ans.timings))
+    return out
 
 
 def turn(state: AppState, r: dict) -> dict:

@@ -149,3 +149,46 @@ def test_take_effect_questions_ask_about_enacted_law(state):
                    plan={"intent": "lookup", "topics": [], "jurisdictions": ["Texas"], "bills": [], "status": "any"},
                    today=TODAY)
     assert r["status_wanted"] == "law"
+
+
+@pytest.mark.parametrize("q,advice", [
+    ("Can an arbitrator use AI to draft an award?", True), ("Are mediators allowed to use ChatGPT?", True),
+    ("May the parties rely on AI-generated evidence?", True), ("Can we use AI to screen applicants?", True),
+    ("Is it legal for us to use AI in hiring?", True), ("What AI bills does Texas have?", False),
+    ("How will SB 574 affect AI use by arbitrators?", False), ("Which bills require disclosure of AI use?", False)])
+def test_questions_about_what_someone_may_do_get_the_legal_information_note(q, advice):
+    from app.planner import ADVICE
+    assert bool(ADVICE.search(q)) is advice
+
+
+def test_a_bill_number_that_is_not_loaded_is_said_plainly(state):
+    assert P.exact("What does Texas HB 99999 say?", state, TODAY).unknown == ["HB 99999"]
+    assert P.exact("What does TX HB 149 do?", state, TODAY).unknown == []
+    assert P.exact("Is there a 5 year plan for AI in 2026?", state, TODAY).unknown == []
+    assert P.exact("SB 574", state, TODAY).unknown == []  # loaded in two states: ambiguous, not unknown
+    r = P.to_route("What does Texas HB 99999 say?", state,
+                   plan={"intent": "bill", "topics": [], "jurisdictions": ["Texas"], "bills": [], "status": "any"},
+                   today=TODAY)
+    assert r["missing"].startswith("Texas HB 99999 isn't among the 2 loaded bills for Texas")
+    assert r["unknown_bills"] == ["HB 99999"]
+    r = P.to_route("What do Texas bills say about deepfakes?", state,
+                   plan={"intent": "lookup", "topics": ["deepfakes"], "jurisdictions": ["Texas"], "bills": [],
+                         "status": "any"}, today=TODAY)
+    assert not r["missing"]
+
+
+def test_west_virginia_is_not_also_virginia():
+    from app import router
+    r = router.rules()
+    amb = set(r["ambiguous_abbreviations"])
+    assert router.jurisdictions_in("What AI bills does West Virginia have?", router.names(), amb) == ["west virginia"]
+    assert set(router.jurisdictions_in("Compare Virginia and West Virginia", router.names(), amb)) == \
+        {"virginia", "west virginia"}
+    assert router.jurisdictions_in("What AI bills does Virginia have?", router.names(), amb) == ["virginia"]
+
+
+def test_a_state_named_in_words_with_its_own_number_format(state):
+    s = SimpleNamespace(**{**state.__dict__, "bills": BILLS + [
+        {"id": "us-dc/2025-2026/pr26/78", "bill": "DC PR 26-0078", "jurisdiction": "US-DC"}]})
+    ex = P.exact("What does the District of Columbia PR 26-0078 do?", s, TODAY)
+    assert ex.bills == ["us-dc/2025-2026/pr26/78"] and ex.unknown == []
