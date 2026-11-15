@@ -203,3 +203,26 @@ def test_unit_classifier_labels_from_cache_and_raises_cache_miss(tmp_path):
     s1, labels = clf.classify(u)
     assert s1["qualifies"] and [(l["code"], l["status"]) for l in labels] == [("Q01", "accepted")]
     assert clf.stats["calls"] == 0 and clf.stats["cached"] == 2
+
+
+def test_spread_order_takes_bills_round_robin_across_states():
+    from navigator.pipeline.worker import priority_key
+    rows = [{"bill_key": k, "unit_id": f"{k}#{i}"} for k in ("us-ny/1/a/1", "us-ny/1/a/2", "us-ny/1/a/3", "us-ks/1/hb/1",
+                                                            "us-ca/1/sb/1", "us-ca/1/sb/2") for i in (0, 1)]
+    order = [r["bill_key"] for r in sorted(rows, key=priority_key(["CA", "NY"], rows))]
+    bills = list(dict.fromkeys(order))
+    assert bills == ["us-ca/1/sb/1", "us-ny/1/a/1", "us-ks/1/hb/1", "us-ca/1/sb/2", "us-ny/1/a/2", "us-ny/1/a/3"]
+    big = rows + [{"bill_key": "us-ny/1/a/0", "unit_id": f"big#{i}"} for i in range(9)]  # an omnibus bill: last in NY
+    assert list(dict.fromkeys(r["bill_key"] for r in sorted(big, key=priority_key([], big))))[-1] == "us-ny/1/a/0"
+    assert order[:2] == ["us-ca/1/sb/1", "us-ca/1/sb/1"]  # a bill's sections stay together
+    plain = [r["bill_key"] for r in sorted(rows, key=priority_key(["CA", "NY"]))]
+    assert list(dict.fromkeys(plain))[:2] == ["us-ca/1/sb/1", "us-ca/1/sb/2"]  # without rows: unchanged
+
+
+def test_spread_order_puts_core_bills_of_every_state_before_passing_mentions():
+    from navigator.pipeline.worker import priority_key
+    rows = [{"bill_key": k, "unit_id": k} for k in ("us-ny/1/a/1", "us-ny/1/a/2", "us-ks/1/hb/1", "us-ks/1/hb/2")]
+    tiers = {"us-ny/1/a/1": "passing mention", "us-ny/1/a/2": "core AI bill",
+             "us-ks/1/hb/1": "core AI bill", "us-ks/1/hb/2": "needs review"}
+    order = [r["bill_key"] for r in sorted(rows, key=priority_key([], rows, tiers))]
+    assert order[:2] == ["us-ks/1/hb/1", "us-ny/1/a/2"] and set(order[2:]) == {"us-ny/1/a/1", "us-ks/1/hb/2"}

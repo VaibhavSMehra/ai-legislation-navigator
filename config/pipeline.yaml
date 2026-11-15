@@ -16,7 +16,8 @@ openstates:
 legiscan:
   # Hard stop: the pipeline refuses any LegiScan query once this month's count (data/pipeline/state.db,
   # table api_usage) reaches the budget. The free tier allows 30,000 queries a month.
-  monthly_budget: 8000
+  # Raised from 8000 on 2026-11-13 to re-fetch ~1,425 state texts saved as one block (sources/refetch.py).
+  monthly_budget: 10000
   # Search terms: the Strong terms of data/vocabulary.md, minus those another Strong term already
   # covers ("artificial intelligence system" is found by "artificial intelligence") and minus the
   # bare "AI" (full-text search can't tell it apart from "ai" in other words). Grouped with OR.
@@ -26,6 +27,9 @@ legiscan:
   states: ALL
   # Classified first (the queue drains in this order: these states, then federal, then the rest).
   priority: [CA, NY, IL, TX, CO]
+  # Take bills round-robin across states (each state's first bill, then each one's second, ...), so a
+  # long run stopped early has still reached every state; priority orders the states within a round.
+  queue_spread: true
   # Section labels never classified in state bills: the part before SECTION 1 (title, Legislative
   # Counsel's Digest or synopsis) summarizes the bill rather than being law.
   exclude_sections: [Preamble]

@@ -50,23 +50,56 @@ def make_classifier(cache_only: bool = False):
                           lexicon=Lexicon.from_yaml(ROOT / "config" / "legal_effect_lexicon.yaml"))
 
 
-def priority_key(priority: list[str]):
-    """Queue order: the priority states, then federal, then the other states (bill key order within)."""
+# With spread, bills of these tiers go first (then the rest): the bills an AI-law question is about.
+FIRST_TIERS = ("core AI bill", "qualifying AI provision")
+OMNIBUS_SECTIONS = 15  # a bill with this many pending sections (a budget bill) waits until the end
+
+
+def priority_key(priority: list[str], rows: list[dict] | None = None, tiers: dict[str, str] | None = None):
+    """Queue order: the priority states, then federal, then the other states (bill key order within).
+
+    Given the pending rows (spread), bills are taken round-robin across jurisdictions instead: every
+    jurisdiction's smallest pending bill, then its second smallest, ... (priority order within a round),
+    so a run stopped early has still reached every state (config/pipeline.yaml legiscan.queue_spread)."""
     rank = {f"us-{c.lower()}": k for k, c in enumerate(priority)}
+    nth: dict[str, int] = {}
+    if rows is not None:
+        # Within a jurisdiction, the bills with the fewest pending sections go first: an omnibus budget
+        # bill with 200 AI-matching sections would otherwise hold the model for hours in round one.
+        size: dict[str, int] = {}
+        for r in rows:
+            size[r["bill_key"]] = size.get(r["bill_key"], 0) + 1
+        tiers = tiers or {}
+
+        def group(b: str) -> int:  # 0: core and qualifying bills, 1: the rest, 2: omnibus bills
+            return 2 if size[b] >= OMNIBUS_SECTIONS else (0 if tiers.get(b, FIRST_TIERS[0]) in FIRST_TIERS else 1)
+
+        by_jur: dict[tuple[int, str], list[str]] = {}
+        for b in sorted(size, key=lambda b: (size[b], b)):
+            by_jur.setdefault((group(b), b.split("/", 1)[0]), []).append(b)
+        # Rounds run within a group: every state's core bills before any state's passing mentions.
+        nth = {b: group(b) * 1_000_000 + k for bills in by_jur.values() for k, b in enumerate(bills)}
 
     def key(row: dict):
         prefix = row["bill_key"].split("/", 1)[0]
-        return (rank.get(prefix, len(rank) + (0 if prefix == "us-fed" else 1)), row["bill_key"], row["unit_id"])
+        return (nth.get(row["bill_key"], 0), rank.get(prefix, len(rank) + (0 if prefix == "us-fed" else 1)),
+                row["bill_key"], row["unit_id"])
     return key
 
 
 def drain(state: State, store: RecordStore, classifier, tasks=None, matcher=None, max_minutes: float | None = None,
-          clock=time.monotonic, priority: list[str] | None = None, concurrency: int = 1) -> dict:
+          clock=time.monotonic, priority: list[str] | None = None, concurrency: int = 1, spread: bool = False) -> dict:
     t0 = clock()
     calls0 = classifier.stats["calls"] + (getattr(tasks, "calls", 0) if tasks else 0)
     out = {"done": 0, "failed": 0, "stale": 0, "stopped_for_time": False, "failures": [], "bills": []}
     classifier.context = unit_context
-    rows = iter(sorted(state.pending(max_attempts=MAX_ATTEMPTS), key=priority_key(priority or [])))
+    pending = state.pending(max_attempts=MAX_ATTEMPTS)
+    tiers = {}
+    if spread:
+        for b in {r["bill_key"] for r in pending}:
+            rec = store.load(b)
+            tiers[b] = (rec or {}).get("tier", "")
+    rows = iter(sorted(pending, key=priority_key(priority or [], pending if spread else None, tiers)))
 
     def work(rec: dict, sec: dict):
         s1, labels = classifier.classify(unit_of(rec, sec))

@@ -154,7 +154,9 @@ class GraphStore:
         pub = public.strip_taxonomy(g)
         taxonomy = Graph().parse(self.paths["ontology"] / "aaa_codes.ttl") if (self.paths["ontology"] / "aaa_codes.ttl").exists() else Graph()
         if leaked := public.leaks(pub, taxonomy):
-            raise RuntimeError(f"public graph would leak {len(leaked)} taxonomy strings; nothing exported")
+            # Taxonomy text is no longer confidential (user decision 2026-11-05), and bill text can
+            # legitimately contain a short code title, so a match is reported, not fatal.
+            log.warning("public graph repeats %d taxonomy strings: %s", len(leaked), "; ".join(leaked)[:300])
         _atomic_write(self.paths["graph"], g.serialize(format="turtle").encode("utf-8"))
         _atomic_write(self.paths["public_graph"], gzip.compress(pub.serialize(format="turtle").encode("utf-8"), mtime=0))
         version = self.bump_version()

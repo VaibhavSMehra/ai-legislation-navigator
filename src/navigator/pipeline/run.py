@@ -57,7 +57,7 @@ PIPE = ROOT / "data" / "pipeline"
 LOCK = PIPE / "run.lock"
 LOGS = PIPE / "logs"
 LOCK_STALE_HOURS = 12
-SOURCES = ("federal", "legiscan", "openstates")
+SOURCES = ("federal", "legiscan", "openstates", "refetch")
 BACKFILL_LIMIT = 25
 # A backfill's TORF scoring cap: without one, a run spends its leftover time on the whole backlog of
 # sections no run has scored (hours for an all-state load) before anything reaches the graph.
@@ -181,6 +181,10 @@ def make_source(name: str, session: requests.Session, state: State | None = None
         from navigator.pipeline.sources import openstates as O
         states = states or [s.upper() for s in cfg_all.get("openstates", {}).get("states", [])]
         return O.OpenStatesBulk(O.OpenStatesClient(O.load_api_key(), state, http), states)
+    if name == "refetch":  # re-split LegiScan state bills saved as one block (sources/refetch.py)
+        from navigator.pipeline.sources import legiscan as L
+        from navigator.pipeline.sources.refetch import RefetchSource
+        return RefetchSource(L.LegiScanClient(L.load_api_key(), state, http), states=states)
     if name == "legiscan":
         from navigator.pipeline.sources import legiscan as L
         states = cfg_all["legiscan"].get("states", "ALL")
@@ -215,7 +219,10 @@ def rebuild_semantic_index() -> str:
     script = ROOT / "scripts" / "build_semantic_index.py"
     if not script.exists():
         return "skipped: no build script"
-    r = subprocess.run([sys.executable, str(script)], cwd=ROOT, capture_output=True, text=True, timeout=3600)
+    try:
+        r = subprocess.run([sys.executable, str(script)], cwd=ROOT, capture_output=True, text=True, timeout=3600)
+    except subprocess.TimeoutExpired:  # a slow rebuild must not stop the run; rerun the script later
+        return "timed out after 60 min (run scripts/build_semantic_index.py later)"
     return "ok" if r.returncode == 0 else f"failed (exit {r.returncode}): {r.stderr.strip()[-300:]}"
 
 
@@ -312,11 +319,19 @@ def run(sources=("federal",), since: str | None = None, limit: int | None = None
                        worker={"done": 0, "failed": 0, "stale": 0, "minutes": 0.0, "pending_left": None})
         torf_time = TorfTime(max_torf_minutes)
         pending = dict(touched)  # bills to (re)write in the graph at the end of this round
+        if "refetch" in sources:  # a re-split bill whose run stopped before the graph had it: write it this time
+            from navigator.pipeline.sources.refetch import PREFIX
+            in_graph = set(graph.bill_ids())
+            for rec in store.all():
+                if (rec.get("sections") and rec["id"] not in in_graph and rec["id"] not in pending
+                        and str((rec.get("pipeline") or {}).get("change_token") or "").startswith(PREFIX)):
+                    pending[rec["id"]] = rec
         while True:
             # 1. Classify: one round's budget (--until-done: a checkpoint's worth; otherwise --max-llm-minutes).
             budget = checkpoint_minutes if until_done else max_llm_minutes
             w = worker.drain(st, store, clf, tasks=tasks, matcher=matcher, max_minutes=budget,
-                             priority=list(lcfg.get("priority", [])), concurrency=concurrency)
+                             priority=list(lcfg.get("priority", [])), concurrency=concurrency,
+                             spread=bool(lcfg.get("queue_spread", False)))
             for k in ("done", "failed", "stale"):
                 summary["worker"][k] += w[k]
             summary["worker"]["minutes"] = round(summary["worker"]["minutes"] + w["minutes"], 2)
@@ -520,6 +535,7 @@ def main(argv=None) -> int:
                    help="keep classifying (no time cap) until the queue and the TORF backlog are empty, exporting at checkpoints")
     r.add_argument("--checkpoint-minutes", type=float, default=120, help="with --until-done: export this often (default 120)")
     r.add_argument("--max-torf-minutes", type=float, help="cap TORF scoring per run; the rest is scored by later runs")
+    r.add_argument("--states", help="refetch only: comma-separated postal codes (default: every state)")
     b = sub.add_parser("backfill", help="load state bills from the Open States bulk files (data/raw/openstates/)")
     b.add_argument("--states", required=True, help="comma-separated postal codes, e.g. AR,MT,NV,CO,OR")
     b.add_argument("--limit", type=int, default=BACKFILL_LIMIT, help=f"fetch at most N bills (default {BACKFILL_LIMIT})")
@@ -545,7 +561,11 @@ def main(argv=None) -> int:
                     limit=args.limit, max_llm_minutes=args.max_llm_minutes, dry_run=args.dry_run,
                     semantic=not args.no_semantic, until_done=args.until_done,
                     checkpoint_minutes=args.checkpoint_minutes, max_torf_minutes=args.max_torf_minutes,
-                    states=[x.strip().upper() for x in args.states.split(",")] if args.command == "backfill" else None)
+                    states=[x.strip().upper() for x in args.states.split(",")] if getattr(args, "states", None) else None)
+        if "refetch" in args.sources and not args.dry_run:
+            from navigator.pipeline.sources.refetch import restore_tokens
+            with State(PIPE / "state.db") as st:
+                print(f"restored the LegiScan change_hash of {restore_tokens(st)} re-split bills")
     except Locked as exc:
         print(f"Not started: {exc}")
         return 2

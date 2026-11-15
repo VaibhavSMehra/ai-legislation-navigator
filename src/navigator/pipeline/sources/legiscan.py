@@ -321,6 +321,19 @@ def bill_key_for(b: dict) -> str:
     return ids.bill_id(f"us-{b['state'].lower()}", label, btype, number)
 
 
+def sections_of(text: str, bill_key: str, jurisdiction: str, doc_id: int) -> list[dict]:
+    """A normalized bill text as record sections (split_sections), with stable section ids."""
+    parts = split_sections(text, jurisdiction)
+    node_ids = ids.section_ids(bill_key, [(k, p["label"]) for k, p in enumerate(parts)])
+    sections = []
+    for k, p in enumerate(parts):
+        body = text[p["start"]:p["end"]].strip()
+        sections.append({"id": node_ids[k], "source_ref": f"legiscan:doc/{doc_id}#{k}", "label": p["label"],
+                         "heading": "", "section_index": k, "chars": len(body), "text": body,
+                         "text_sha256": sha256(body)})
+    return sections
+
+
 def build_record(client: LegiScanClient, b: dict, bill_key: str, credit: str, license: str) -> dict:
     """A bill record from LegiScan bill JSON (getBill or a bulk dataset) and its newest text
     (getBillText: one query), in the shape data/bills/*.json uses."""
@@ -341,14 +354,7 @@ def build_record(client: LegiScanClient, b: dict, bill_key: str, credit: str, li
                  "date": t.get("date") or "", "source_url": t.get("state_link") or t.get("url") or "",
                  "content_hash": content_hash if t is latest else None, "doc_id": int(t["doc_id"]),
                  "mime": t.get("mime", "")} for t in texts]
-    parts = split_sections(text, f"US-{b['state']}")
-    node_ids = ids.section_ids(bill_key, [(k, p["label"]) for k, p in enumerate(parts)])
-    sections = []
-    for k, p in enumerate(parts):
-        body = text[p["start"]:p["end"]].strip()
-        sections.append({"id": node_ids[k], "source_ref": f"legiscan:doc/{latest['doc_id']}#{k}", "label": p["label"],
-                         "heading": "", "section_index": k, "chars": len(body), "text": body,
-                         "text_sha256": sha256(body)})
+    sections = sections_of(text, bill_key, f"US-{b['state']}", int(latest["doc_id"]))
     return {
         "schema_version": SCHEMA_VERSION, "id": bill_key, "jurisdiction": jurisdiction, "session": session,
         "chamber": CHAMBERS.get(b.get("body", ""), b.get("body", "")), "bill_type": btype,
