@@ -41,7 +41,7 @@ units:
 # in this laptop's memory; kept loaded between questions and warmed when the app starts.
 chat:
   num_ctx: 4096
-  keep_alive: 2h
+  keep_alive: -1       # never unload while the app runs (stop the app to free the GPU for night runs)
   timeout_seconds: 60
   max_output_tokens:
     plan: 200
