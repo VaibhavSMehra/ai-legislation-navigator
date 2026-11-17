@@ -1,0 +1,7 @@
+# Wording shown on the screens (app/web/navigator.js). Edit it here; no code change is needed.
+# Served to the page by /api/meta as "ui_text". Restart the app to pick up an edit.
+
+# The (i) tooltip beside every generative-to-restrictive color scale: bill view, landscape, compare.
+stance_scale_help: >-
+  This scale shows a section's stance toward AI. Generative = permits or encourages AI use.
+  Restrictive = limits or constrains AI use. Some sections are both.

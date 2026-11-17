@@ -198,6 +198,11 @@ def starters() -> list[dict]:
     return yaml.safe_load((ROOT / "config" / "suggestions.yaml").read_text(encoding="utf-8"))
 
 
+def ui_text() -> dict:
+    """Editable screen wording (config/ui_text.yaml), e.g. the color-scale tooltip."""
+    return yaml.safe_load((ROOT / "config" / "ui_text.yaml").read_text(encoding="utf-8")) or {}
+
+
 def suggestions() -> list[str]:
     return [s["message"] for s in starters()]
 

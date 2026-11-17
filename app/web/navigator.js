@@ -118,9 +118,21 @@
   const statusPill = (s) => `<span class="pill st-${esc(s.toLowerCase())}">${esc(s)}</span>`;
   const codeChip = (c, titles) => `<span class="code" title="${esc((titles || {})[c] || "")}">${esc(c)}</span>`;
 
+  // Editable wording from config/ui_text.yaml (served by /api/meta); render() loads it before any screen.
+  const uiText = (k) => ((cache["/api/meta"] || {}).ui_text || {})[k] || "";
+  let tipN = 0;
+  // A small (i) button whose tooltip shows on hover or keyboard focus; screen readers read it as the button's description.
+  function infoTip(text, label) {
+    if (!text) return "";
+    const id = `tip${++tipN}`;
+    return `<span class="info"><button type="button" class="info-btn" aria-label="${esc(label)}" aria-describedby="${id}">i</button><span role="tooltip" id="${id}" class="info-tip">${esc(text)}</span></span>`;
+  }
+  const stanceTip = () => infoTip(uiText("stance_scale_help"), "What the stance colors mean");
+
   async function render() {
     const r = route();
     nav(r.id);
+    try { await api("/api/meta"); } catch { /* wording falls back to none; the screens still work */ }
     const screen = { bills: billsScreen, bill: billScreen, ask: askScreen, compare: compareScreen, review: reviewScreen, changed: changedScreen, data: dataScreen }[r.id] || soonScreen;
     try {
       await screen(r.q, SCREENS.find((s) => s.id === r.id));
@@ -237,9 +249,9 @@
             <span class="muted small">${b.provisions.length} section${b.provisions.length === 1 ? "" : "s"}${b.tonal ? " · preliminary constants" : ""}</span></div>
           <p class="muted small" style="margin:0 0 12px">Select a provision to inspect it.${b.tonal ? " The zone is TORF's reading of its tone and sentence structure, not a verdict on the bill." : ""}</p>
           <div id="provs">${b.provisions.map((p, i) => `<button class="prov z-${esc(p.zone_key)}" data-i="${i}" aria-pressed="${i === sel}">
-              <span class="pcite">${esc(p.section)}</span>${p.heading ? `<span class="head">${esc(p.heading)}</span>` : ""}${p.flags.length ? '<span class="flagtag">Flagged reading</span>' : ""}
+              <span class="pcite">${esc(p.section)}</span>${p.heading ? `<span class="head">${esc(p.heading)}</span>` : ""}${b.tonal ? `<span class="zonetag">${esc(p.zone || "Not scored")}</span>` : ""}${p.flags.length ? '<span class="flagtag">Flagged reading</span>' : ""}
               <span class="snip">${esc(p.text.slice(0, 220))}${p.text.length > 220 ? "…" : ""}</span></button>`).join("") || '<p class="empty">No AI sections recorded for this bill.</p>'}</div>
-          ${b.tonal ? `<div class="legend">${ZONES.map(([k, n]) => `<span><span class="sw z-${k}"></span>${n}</span>`).join("")}<span><span class="sw z-"></span>Not scored</span></div>` : ""}
+          ${b.tonal ? `<div class="legend"><span class="legend-title">Stance toward AI ${stanceTip()}</span>${ZONES.map(([k, n]) => `<span><span class="sw z-${k}"></span>${n}</span>`).join("")}<span><span class="sw z-"></span>Not scored</span></div>` : ""}
         </section>
         <aside class="card pad side sticky" aria-label="Provision inspector" id="insp"></aside>
       </div>
@@ -256,7 +268,7 @@
       const p = b.provisions[i];
       if (!p) { document.getElementById("insp").innerHTML = '<p class="muted">No provision to inspect.</p>'; return; }
       document.querySelectorAll("#provs .prov").forEach((el) => el.setAttribute("aria-pressed", String(+el.dataset.i === i)));
-      const strip = p.sentences.length ? `<div class="strip" aria-hidden="true">${p.sentences.map((s) => `<span class="z-${esc(s.zone_key)}" style="flex:${Math.max(1, s.chars)}"></span>`).join("")}</div>` : "";
+      const strip = p.sentences.length ? `<div class="strip" aria-hidden="true">${p.sentences.map((s) => `<span class="z-${esc(s.zone_key)}" title="${esc(s.zone || "Not scored")}" style="flex:${Math.max(1, s.chars)}"></span>`).join("")}</div>` : "";
       document.getElementById("insp").innerHTML = `
         <h2>Provision inspector · ${esc(p.section)}</h2>
         <dl>
@@ -526,7 +538,7 @@
       <div class="lnd-grid">
         <div class="lnd-panel"><h4>Bills by topic</h4>${bars(L.by_topic || [], true)}</div>
         <div class="lnd-panel" style="display:grid;gap:16px;align-content:start">
-          <div><h4>Restrictive, enabling or both</h4>${donut(e)}<p class="muted" style="font-size:12.5px;margin:8px 0 0">${EFFECT_NOTE}</p></div>
+          <div><h4>Restrictive, enabling or both ${stanceTip()}</h4>${donut(e)}<p class="muted" style="font-size:12.5px;margin:8px 0 0">${EFFECT_NOTE}</p></div>
           ${(L.by_chamber || []).length ? `<div><h4>By chamber</h4>${bars(L.by_chamber)}</div>` : ""}</div></div>
       <div class="lnd-grid">
         <div class="lnd-panel"><h4>Bills introduced per month</h4>${months(L.by_month || [])}</div>
@@ -629,7 +641,7 @@
       ["Parties and terms it names", (c) => list(c.actors, (k) => `<div>${esc(k.label)}${cite(k.cite)}</div>`)],
       ["AI sections", (c) => `${c.sections}`],
     ];
-    if (d.tonal) rows.push(["Tonal zones (preliminary)", (c) => list(c.zones, (z) => `<div><span class="sw z-${esc(z.zone_key)}"></span>${esc(z.zone)} <span class="muted small">(${z.count})</span></div>`)]);
+    if (d.tonal) rows.push([["Tonal zones (preliminary)", stanceTip()], (c) => list(c.zones, (z) => `<div><span class="sw z-${esc(z.zone_key)}"></span>${esc(z.zone)} <span class="muted small">(${z.count})</span></div>`)]);
     rows.push(["Flagged readings", (c) => c.flagged ? `<a href="#/review?bill=${enc(c.id)}" class="flagcount">${c.flagged} to weigh</a>` : '<span class="muted">none</span>']);
     document.getElementById("cmpbody").innerHTML = `
       <div class="card tablewrap"><table class="cmp" style="min-width:${220 + 260 * d.columns.length}px">
@@ -637,7 +649,7 @@
           <button class="ghost xs" data-rm="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove</button>
           <div class="cmptitle">${esc(c.title)}</div></th>`).join("")}</tr></thead>
         <tbody>${d.columns.some((c) => c.pitch) ? `<tr><th scope="row">In one line</th>${d.columns.map((c) => `<td class="pitch">${esc(c.pitch || "")}</td>`).join("")}</tr>` : ""}
-          ${rows.map(([label, f]) => `<tr><th scope="row">${esc(label)}</th>${d.columns.map((c) => `<td>${f(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+          ${rows.map(([label, f]) => `<tr><th scope="row">${Array.isArray(label) ? `${esc(label[0])} ${label[1]}` : esc(label)}</th>${d.columns.map((c) => `<td>${f(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
       ${d.findings.length ? `<div class="findings">${d.findings.map((f) => `<div class="fcard f-${esc(f.kind)}"><div class="fkind">${esc({ converge: "Converge", diverge: "Diverge", review: "For review" }[f.kind] || f.kind)}</div><div>${esc(f.text)}</div></div>`).join("")}</div>` : ""}
       <section class="card pad" id="writeup"><h2>Write-up</h2><p class="muted small" style="margin:6px 0 0">Writing a cited summary from the same facts…</p></section>`;
     document.querySelectorAll("[data-rm]").forEach((b) => { b.onclick = () => go(ids.filter((i) => i !== b.dataset.rm)); });

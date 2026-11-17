@@ -288,7 +288,7 @@ def meta():
         "versions": [onto.version_of(ROOT / "ontology" / f) for f in ("nav.ttl", "vocab.ttl", "shapes.ttl")],
         "decisions_reset_on_restart": os.environ.get("DEMO_EPHEMERAL", "") == "1",
         "suggestions": service.suggestions(), "request_timeout_seconds": service.request_timeout(),
-        "counts": service.counts(s), "starters": service.starters(),
+        "counts": service.counts(s), "starters": service.starters(), "ui_text": service.ui_text(),
     }
 
 
