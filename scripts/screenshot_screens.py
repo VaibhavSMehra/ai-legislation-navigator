@@ -4,7 +4,8 @@
         --shot "bill-view=#/bill?id=us-ca/2025-2026/sb/53" --hover ".legend .info-btn"
 
 Each --shot is name=hash-route. --hover (optional, same order as --shot, "-" for none) hovers a selector
-before the shot so its tooltip shows. --ask "question" types into Ask and waits for the answer.
+before the shot so its tooltip shows. --ready waits for a selector; --clip crops to one.
+In Git Bash set MSYS_NO_PATHCONV=1, or it rewrites "=#/route" arguments into Windows paths.
 """
 
 from __future__ import annotations
@@ -33,12 +34,11 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge")
         page = browser.new_page(viewport={"width": args.width, "height": args.height}, device_scale_factor=1.5)
-        page.goto(f"{args.url}/navigator")
-        page.evaluate(f"localStorage.setItem('nav.theme', JSON.stringify('{args.theme}'))")
+        page.add_init_script(f"try {{ localStorage.setItem('nav.theme', JSON.stringify('{args.theme}')); }} catch {{}}")
         for i, spec in enumerate(args.shot):
             name, route = spec.split("=", 1)
-            page.goto("about:blank")  # a full load each time; a hash-only change can leave the old screen up
-            page.goto(f"{args.url}/navigator{route}")
+            # a distinct query string forces a full page load: a hash-only change can leave the old screen up
+            page.goto(f"{args.url}/navigator?shot={i}{route}")
             page.wait_for_load_state("networkidle", timeout=args.timeout * 1000)
             page.wait_for_function("!document.querySelector('#main .loading')", timeout=args.timeout * 1000)
             ready = args.ready[i] if i < len(args.ready) else "-"

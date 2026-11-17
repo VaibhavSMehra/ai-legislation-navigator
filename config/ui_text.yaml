@@ -5,3 +5,8 @@
 stance_scale_help: >-
   This scale shows a section's stance toward AI. Generative = permits or encourages AI use.
   Restrictive = limits or constrains AI use. Some sections are both.
+
+# The line at the top of the Interpretation Notes screen (the screen's code name stays "review").
+notes_intro: >-
+  Flag an ambiguous section, choose a reading, and explain why. Notes show the name you enter,
+  if any, and never change the tool's answers.

@@ -272,7 +272,7 @@ def sweep_screens(client: Client, index: list[dict], seed: int = 7) -> list[Resu
                              ("P-bills", "Bills screen (/api/bills)", "/api/bills"),
                              ("P-changed", "What's Changed screen (/api/changes)", "/api/changes?days=30"),
                              ("P-data", "Data screen (/api/data)", "/api/data"),
-                             ("P-review", "Review queue (/api/review/cases)", "/api/review/cases")):
+                             ("P-review", "Interpretation Notes (/api/review/cases)", "/api/review/cases")):
         probe(rid, label, lambda path=path: client.get(path), j200)
 
     # Every bill page.

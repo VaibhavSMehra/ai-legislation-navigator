@@ -7,7 +7,7 @@
     { id: "bills", label: "Bills" },
     { id: "bill", label: "Bill view" },
     { id: "compare", label: "Compare" },
-    { id: "review", label: "Review queue" },
+    { id: "review", label: "Interpretation Notes" },  // labels only: the route, API and files keep "review"
     { id: "data", label: "Data" },
   ];
   const PROFILES = [
@@ -281,7 +281,7 @@
           ${f.sentence ? `<div class="small" style="margin-top:4px;font-family:var(--serif)">“${esc(f.sentence)}”</div>` : ""}
           <div class="muted small" style="margin-top:4px">Readings to weigh. None is selected; a person decides.</div>
           ${f.readings.map((r) => `<div class="reading"><strong>Reading ${esc(r.id)}</strong> ${esc(r.text)}${r.zone ? ` <span class="muted small">· ${esc(r.zone)}</span>` : ""}</div>`).join("")}
-          <a href="#/review?case=${enc(f.review_id)}" style="display:inline-block;margin-top:8px;font-weight:600">Open in review queue</a></div>`).join("")}
+          <a href="#/review?case=${enc(f.review_id)}" style="display:inline-block;margin-top:8px;font-weight:600">Open in Interpretation Notes</a></div>`).join("")}
         <dt style="margin-top:16px">Text</dt><div class="fulltext">${esc(p.text)}</div>`;
     };
     document.getElementById("provs").addEventListener("click", (e) => {
@@ -454,7 +454,7 @@
       ${flagged.map(([pid, rs]) => `<div class="flagbox"><div style="font-weight:600">Flagged reading in ${esc((C[pid] || {}).chip || pid)}</div>
         <div class="muted small">Readings to weigh. None is selected; a person decides.</div>
         ${rs.map((x) => `<div class="reading"><strong>Reading ${esc(x.label || x.id)}</strong> ${esc(x.text || "")}</div>`).join("")}
-        <a href="#/review?case=${enc(pid)}" style="display:inline-block;margin-top:8px;font-weight:600">Open case in the review queue</a></div>`).join("")}
+        <a href="#/review?case=${enc(pid)}" style="display:inline-block;margin-top:8px;font-weight:600">Open in Interpretation Notes</a></div>`).join("")}
       ${(r.notes || []).length ? `<ul class="notes">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
       <div class="actions" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:flex-start">
         <details class="how"><summary class="ghost">How we got this</summary><ol>
@@ -670,13 +670,14 @@
   const rq = { q: "", shown: 60, note: "" };
 
   async function reviewScreen(q) {
-    main.innerHTML = loadingBox("Loading the review queue…");
+    main.innerHTML = loadingBox("Loading Interpretation Notes…");
     const [{ cases }, { decisions }] = await Promise.all([fresh("/api/review/cases"), fresh("/api/review/decisions")]);
     const onlyBill = q.get("bill") || "";
     const pool = onlyBill ? cases.filter((c) => c.bill_id === onlyBill) : cases;
     let cur = q.get("case") || (pool[0] && pool[0].id) || "";
     main.innerHTML = `
-      <div class="billhead"><div><h1>Review queue</h1>
+      <div class="billhead"><div><h1>Interpretation Notes</h1>
+          <p class="notes-intro">${esc(uiText("notes_intro"))}</p>
           <p class="muted" style="margin:4px 0 0">Readings the system cannot settle. A person decides; the system never preselects one.</p></div>
         <button class="ghost" id="rexport"${decisions.length ? "" : " disabled"}>Export decisions (${decisions.length})</button></div>
       ${rq.note ? `<div class="okbox" role="status">${esc(rq.note)}</div>` : ""}
@@ -832,7 +833,7 @@
         </section>
         <aside class="side" style="display:flex;flex-direction:column;gap:16px">
           <div class="card pad"><h2>Open cases for review</h2><p class="muted small" style="margin:6px 0 10px">Flagged readings no one has decided yet.</p>
-            <div class="tnum">${counter(d.open_cases)}</div><a class="btn" href="#/review" style="margin-top:10px">Open review queue</a></div>
+            <div class="tnum">${counter(d.open_cases)}</div><a class="btn" href="#/review" style="margin-top:10px">Open Interpretation Notes</a></div>
           <div class="card pad"><h2>Bills you follow</h2>
             ${w.size ? `<ul class="wl">${[...w].filter((id) => rows[id]).map((id) => `<li><a href="#/bill?id=${enc(id)}">${esc(rows[id].name)}</a> <span class="muted small">· ${esc(rows[id].status)}</span></li>`).join("")}</ul>`
               : '<p class="muted small" style="margin:6px 0 0">None yet. Press Follow on a bill to add it here.</p>'}
@@ -869,7 +870,7 @@
         <div class="card tile"><div class="muted small">Jurisdictions</div><div class="tnum">${counter(d.jurisdictions.length)}</div></div>
         <div class="card tile"><div class="muted small">Graph version</div><div class="tnum">${esc(g.version ?? "?")}</div><div class="muted small">${esc(g.exported_at || "")}</div></div></div>
       <div class="card pad"><h2>What's loaded</h2>
-        <p class="muted small" style="margin:6px 0 10px">${esc(g.file)} · ${g.codes_only ? "codes only (hosted build)" : "with AAA code titles"} · tonal scores ${g.tonal ? "on (local, preliminary)" : "off"} · ${g.pitches} one-line pitches · ${g.decisions} reviewer decision(s)</p>
+        <p class="muted small" style="margin:6px 0 10px">${esc(g.file)} · ${g.codes_only ? "codes only (hosted build)" : "with AAA code titles"} · tonal scores ${g.tonal ? "on (local, preliminary)" : "off"} · ${g.pitches} one-line pitches · ${g.decisions} interpretation note(s)</p>
         <div class="tablewrap"><table><thead><tr><th>Jurisdiction</th><th>Bills</th><th>AI sections</th><th>Law</th><th>Pending</th><th>Vetoed or died</th></tr></thead>
           <tbody>${d.jurisdictions.map((j) => `<tr><td>${esc(j.jurisdiction)}</td><td>${j.bills}</td><td>${j.sections}</td><td>${j.law}</td><td>${j.pending}</td><td>${j.other}</td></tr>`).join("")}</tbody></table></div></div>
       <div class="row">

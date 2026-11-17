@@ -83,7 +83,7 @@ function Item({ it, index }) {
 export default function ReviewQueue() {
   const items = props.items || [];
   return (
-    <div aria-label="Review queue">
+    <div aria-label="Interpretation Notes">
       {items.length === 0 && <div className="ln-card ln-in" style={{ textAlign: "center" }}>Nothing waiting for review.</div>}
       {items.map((it, i) => <Item key={it.id} it={it} index={i} />)}
       {props.ephemeral && <div className="ln-foot" style={{ textAlign: "center" }}>Demo: review decisions reset on restart.</div>}

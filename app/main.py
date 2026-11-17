@@ -268,7 +268,7 @@ def review_decision(body: ReviewDecisionBody):
         return service.decide(state(), body.provision_id, body.choice, body.rationale,
                               body.cited or [body.provision_id], body.reviewer)
     except KeyError:
-        raise HTTPException(404, "not in the review queue") from None
+        raise HTTPException(404, "not an open case in Interpretation Notes") from None
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
 
@@ -351,7 +351,7 @@ def review_decide(provision: str, body: DecisionBody):
     try:
         return service.decide(state(), provision, body.choice, body.rationale, body.cited, body.reviewer)
     except KeyError:
-        raise HTTPException(404, "not in the review queue") from None
+        raise HTTPException(404, "not an open case in Interpretation Notes") from None
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
 

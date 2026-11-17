@@ -150,8 +150,8 @@ def test_states_question_says_only_federal_is_loaded(browser, base_url):
 def test_review_decision_leaves_queue_with_toast(browser, base_url):
     page, errors = _page(browser, base_url)
     page.locator("#chat-profiles").click()
-    page.get_by_role("option", name="Reviewer").click()
-    queue = page.get_by_label("Review queue")
+    page.get_by_role("option", name="Interpretation Notes").click()
+    queue = page.get_by_label("Interpretation Notes")
     queue.wait_for(timeout=30000)
     queue.get_by_role("radio", name="Reading A").first.click()
     queue.get_by_label("Rationale").first.fill("Subsection (a)(1) lists research-type uses; (a)(2) reads with them.")

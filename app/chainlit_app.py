@@ -44,20 +44,20 @@ async def profiles(_user=None):
                        markdown_description="Ask about AI bills in Congress. Every sentence is cited to bill text.",
                        starters=[cl.Starter(label=x["label"], message=x["message"], icon=f"/public/icons/{x['icon']}.svg")
                                  for x in service.starters()]),
-        cl.ChatProfile(name="Reviewer", icon="/public/icons/check.svg",
+        cl.ChatProfile(name="Interpretation Notes", icon="/public/icons/check.svg",
                        markdown_description="Decide between competing readings of provisions on the boundary."),
     ]
 
 
 @cl.on_chat_start
 async def start():
-    if cl.user_session.get("chat_profile") == "Reviewer":
+    if cl.user_session.get("chat_profile") == "Interpretation Notes":
         await show_review_queue()
 
 
 @cl.on_message
 async def on_message(message: cl.Message):
-    if cl.user_session.get("chat_profile") == "Reviewer":
+    if cl.user_session.get("chat_profile") == "Interpretation Notes":
         await cl.Message(author=AUTHOR, content="This is the reviewer page. Switch to **Research** to ask "
                                                 "questions.").send()
         return
@@ -164,7 +164,7 @@ async def show_review_queue() -> None:
     el = cl.CustomElement(name="ReviewQueue", display="inline",
                           props={"items": items, "ephemeral": os.environ.get("DEMO_EPHEMERAL") == "1"})
     cl.user_session.set("queue", el)
-    await cl.Message(author=AUTHOR, content=f"**Review queue**: {len(items)} provision"
+    await cl.Message(author=AUTHOR, content=f"**Interpretation Notes**: {len(items)} provision"
                                             f"{'s' if len(items) != 1 else ''} waiting for a decision.",
                      elements=[el]).send()
 
