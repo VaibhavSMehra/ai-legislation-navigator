@@ -36,6 +36,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 BANK = ROOT / "tests" / "readiness" / "prompts.yaml"
+ROLE = "aaa"  # the screens always send the reader under "Viewing as"; AAA staff is the default
 WARN_SECONDS, FAIL_SECONDS, TIMEOUT = 20, 60, 180
 
 STATES = {
@@ -230,7 +231,7 @@ def ask(client: Client, p: dict, history: list, index_by_id, labels) -> tuple[Re
     res = Result(p["id"], p["cat"], p["q"], after=p.get("after", ""))
     t0 = time.perf_counter()
     try:
-        resp = client.post("/api/ask", {"question": p["q"], "profile": "legal", "history": history})
+        resp = client.post("/api/ask", {"question": p["q"], "profile": "legal", "history": history, "role": ROLE})
         res.seconds, res.http = round(time.perf_counter() - t0, 2), resp.status_code
     except requests.RequestException as exc:
         res.seconds = round(time.perf_counter() - t0, 2)

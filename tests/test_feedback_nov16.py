@@ -188,20 +188,26 @@ def test_ask_carries_the_role_and_ignores_an_unknown_one(client):
     assert client.post("/api/ask", json={"question": "Explain H.R. 9715 in plain English"}).json()["role"] is None
 
 
-def test_role_reaches_the_model_prompt(monkeypatch):
-    """The conversational provider hands the role to the narrator, which puts its angle in the prompt."""
+def test_role_reaches_the_model_prompt_only_for_a_bill_question(monkeypatch):
+    """Decision 2026-11-17 (option A): the role shapes a one-bill answer only. Every other answer
+    gets the prompt and checks it had before roles (role=None), so it stays on the tested path."""
     from app import llm, narrator
-    seen = {}
+    seen = []
 
     class Fake:
         def write(self, question, facts, role=None):
-            seen["role"] = role
+            seen.append(role)
             return []
 
     monkeypatch.setattr(narrator, "narrator", lambda: Fake())
     p = llm.ConversationalProvider(state=None, profile="legal", role="lawyer")
-    p.narrate("q", [{"cite": "x", "fact": "f", "kind": "place"}])
-    assert seen["role"] == "lawyer"
+    fact = [{"cite": "x", "fact": "f", "kind": "place"}]
+    p.narrate("Which states regulate deepfakes?", fact)  # a general question
+    p.narrate("Tell me about CA SB 53", fact, as_reader=True)  # answer._bill_summary
+    assert seen == [None, "lawyer"]
+    src = (ROOT / "src" / "navigator" / "slice" / "answer.py").read_text(encoding="utf-8")
+    assert src.count("as_reader=True") == 1  # only the one-bill path asks as the reader
+    assert narrator.role_system(None) == narrator.SYSTEM and "Reader:" not in narrator.user_prompt("q", fact, None)
 
 
 def test_role_answers_drop_invented_names_and_commentary():

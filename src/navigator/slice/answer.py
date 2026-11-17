@@ -346,7 +346,7 @@ def _bill_summary(ans: Answer, ctx, bill_id: str, tasks=None, question: str = ""
                     + sum(e in lead.get("effects", []) for s_ in secs for e in s_["effects"]))
         facts.sort(key=weight, reverse=True)
         try:
-            led = tasks.narrate(question or f"Tell me about {p['bill']}", facts)
+            led = tasks.narrate(question or f"Tell me about {p['bill']}", facts, as_reader=True)
         except Exception as exc:  # noqa: BLE001 - a failed model call keeps the stored summary
             log.warning("role narration failed (%s); keeping the stored summary", exc)
             led = []

@@ -98,7 +98,10 @@ class ConversationalProvider(RuleProvider):
         from app import planner
         return planner.route(question, self.state, self.history)
 
-    def narrate(self, question: str, facts: list[dict]) -> list[str]:
+    def narrate(self, question: str, facts: list[dict], as_reader: bool = False) -> list[str]:
+        """The model's sentences over the facts. The reader's role reaches the prompt only when
+        `as_reader` (a question about one bill, answer._bill_summary); every other answer is written
+        exactly as before roles existed, with no role rules and no role checks (decision 2026-11-17)."""
         from app import narrator
         from navigator.slice import answer as A
         from navigator.slice import status as ST
@@ -107,7 +110,7 @@ class ConversationalProvider(RuleProvider):
             if f.get("kind") in ("place", "landscape", "trend", "comparison", "companion", "recent"):
                 return f
             return {**f, "status": ST.bill_status(A._latest(self.state, narrator._bill(f["cite"])))}
-        return narrator.narrator().write(question, [with_status(f) for f in facts], role=self.role)
+        return narrator.narrator().write(question, [with_status(f) for f in facts], role=self.role if as_reader else None)
 
 
 def chat_mode() -> str:
