@@ -822,6 +822,7 @@
     const rows = Object.fromEntries(idx.bills.map((b) => [b.id, b]));
     main.innerHTML = `
       <div class="billhead"><div><h1>What's Changed</h1>
+          <p class="audience">${esc(uiText("audience"))}</p>
           <p class="muted" style="margin:4px 0 0">Movement on the loaded bills since ${esc(d.since)}, ranked for ${esc(reader.label)}. Change the reader under Viewing as.</p></div>
         <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
           <label class="small" style="display:flex;gap:8px;align-items:center;min-height:40px"><input type="checkbox" class="check" id="onlyw"${onlyWatch ? " checked" : ""}${w.size ? "" : " disabled"}> Only bills I follow</label>
@@ -870,7 +871,7 @@
       a.download = "navigator-bills.csv"; a.click();
     };
     main.innerHTML = `
-      <div class="billhead"><div><h1>Data</h1><p class="muted" style="margin:4px 0 0">What the screens are showing, where it came from, and when it was last updated.</p></div>
+      <div class="billhead"><div><h1>Data</h1><p class="audience">${esc(uiText("audience"))}</p><p class="muted" style="margin:4px 0 0">What the screens are showing, where it came from, and when it was last updated.</p></div>
         <button class="ghost" id="dcsv">Download the bill list (CSV)</button></div>
       <div class="tiles">
         <div class="card tile"><div class="muted small">Bills</div><div class="tnum">${counter(g.bills)}</div></div>

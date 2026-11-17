@@ -6,6 +6,10 @@ stance_scale_help: >-
   This scale shows a section's stance toward AI. Generative = permits or encourages AI use.
   Restrictive = limits or constrains AI use. Some sections are both.
 
+# Who the tool is for: under the heading of the home page (What's Changed) and of the Data screen,
+# which says what the tool shows and where it comes from (the screens have no separate About page).
+audience: Built for AAA staff tracking AI legislation. Others can use it as a reference.
+
 # The line at the top of the Interpretation Notes screen (the screen's code name stays "review").
 notes_intro: >-
   Flag an ambiguous section, choose a reading, and explain why. Notes show the name you enter,

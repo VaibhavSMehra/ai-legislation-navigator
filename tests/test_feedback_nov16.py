@@ -236,3 +236,28 @@ def test_aaa_staff_keeps_the_fast_stored_bill_summary():
         "aaa": "stored", "arbitrator": "model", "lawyer": "model", "aide": "model"}
     assert not llm.ConversationalProvider(None, "legal", role="aaa").role_bill_model
     assert llm.ConversationalProvider(None, "legal", role="lawyer").role_bill_model
+
+
+# Step 4: name the main user --------------------------------------------------------------------
+
+AUDIENCE = "Built for AAA staff tracking AI legislation. Others can use it as a reference."
+
+
+def test_audience_line_on_home_and_data_screens(client):
+    assert UI_TEXT["audience"] == AUDIENCE
+    assert client.get("/api/meta").json()["ui_text"]["audience"] == AUDIENCE
+    assert "<h1>What's Changed</h1>\n          <p class=\"audience\">${esc(uiText(\"audience\"))}</p>" in JS  # home page
+    assert '<h1>Data</h1><p class="audience">${esc(uiText("audience"))}</p>' in JS  # the about-the-data screen
+
+
+def test_no_login_or_access_change():
+    """Step 4 is wording only: the sign-in code and its routes are as before this branch."""
+    import subprocess
+    if subprocess.run(["git", "rev-parse", "--verify", "-q", "screens"], cwd=ROOT, capture_output=True).returncode:
+        pytest.skip("needs the screens branch to compare against")
+    changed = subprocess.run(["git", "diff", "--name-only", "screens", "--", "app/auth.py"], cwd=ROOT,
+                             capture_output=True, text=True).stdout.strip()
+    assert changed == ""
+    main_src = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    assert main_src.count("auth.") == subprocess.run(
+        ["git", "show", "screens:app/main.py"], cwd=ROOT, capture_output=True, text=True).stdout.count("auth.")

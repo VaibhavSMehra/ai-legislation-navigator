@@ -409,6 +409,8 @@ table.cmp thead .name { font: 500 17px var(--display); text-transform: none; let
   opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s; }
 .info:hover .info-tip, .info:focus-within .info-tip { opacity: 1; visibility: visible; }
 .lnd-panel .info-tip { left: auto; right: -10px; }
+.audience { margin: 6px 0 0; font-weight: 500; }
+.audience:empty { display: none; }
 .notes-intro { margin: 6px 0 0; font-weight: 500; max-width: 760px; }
 .legend-title { font-weight: 600; margin-right: 4px; }
 .zonetag { display: inline-block; margin-left: 8px; font: 600 11px var(--sans); letter-spacing: .02em; padding: 1px 8px; border-radius: 99px;
