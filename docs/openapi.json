@@ -245,6 +245,12 @@
             "title": "Profile",
             "default": "legal"
           },
+          "role": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Role",
+            "default": ""
+          },
           "overrides": {
             "additionalProperties": {
               "type": "string"

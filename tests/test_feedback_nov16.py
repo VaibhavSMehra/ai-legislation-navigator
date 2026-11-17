@@ -136,3 +136,103 @@ def test_recording_notes_changes_no_answer_and_no_classification(tmp_path):
     assert not removed
     notes = set(g.subjects(RDF.type, NAV.ReviewDecision))
     assert notes and all(s in notes or p == NAV.selectedBy for s, p, _ in added)
+
+
+# Step 3: role views ----------------------------------------------------------------------------
+
+ROLES_CFG = yaml.safe_load((ROOT / "config" / "roles.yaml").read_text(encoding="utf-8"))["roles"]
+ROLE_LINES = {
+    "aaa": "What the bill means for AAA's services, operations and policy positions.",
+    "arbitrator": "Effects on arbitration and other out-of-court proceedings, such as disclosure, AI in "
+                  "decision-making, and evidence.",
+    "lawyer": "Compliance duties, liability, litigation and courtroom effects.",
+    "aide": "Effects on legal services organizations and the people they serve.",
+}
+
+
+def test_roles_config_has_the_four_roles_in_order_with_their_lines():
+    assert list(ROLES_CFG) == ["aaa", "arbitrator", "lawyer", "aide"]
+    assert [r["label"] for r in ROLES_CFG.values()] == ["AAA staff", "Arbitrator", "Lawyer", "Legal aid"]
+    for k, line in ROLE_LINES.items():
+        assert " ".join(ROLES_CFG[k]["description"].split()) == line
+        assert ROLES_CFG[k]["angle"].strip()
+    raw = (ROOT / "config" / "roles.yaml").read_text(encoding="utf-8")
+    assert re.search(r"aide:.*\n(?:.*\n)*?\s*# TODO: confirm the meaning with Jennifer", raw)  # Legal aid is marked TODO
+
+
+def test_meta_serves_roles_and_the_toggle_shows_the_line(client):
+    roles = client.get("/api/meta").json()["roles"]
+    assert [r["id"] for r in roles] == ["aaa", "arbitrator", "lawyer", "aide"]
+    assert {r["id"]: r["description"] for r in roles} == ROLE_LINES
+    html = (ROOT / "app" / "web" / "navigator.html").read_text(encoding="utf-8")
+    assert '<p class="viewing-desc" id="profile-desc"></p>' in html and 'aria-describedby="profile-desc"' in html
+    assert 'load("profile", "aaa")' in JS  # AAA staff is the default; nothing asks the reader to choose
+    assert 'role: load("profile", "aaa")' in JS  # Ask sends the role with the question
+
+
+def test_each_role_gets_its_own_angle_and_the_same_rules():
+    from app import narrator
+    systems = {r: narrator.role_system(r) for r in ROLES_CFG}
+    assert len(set(systems.values())) == 4
+    for r, s in systems.items():
+        assert s.startswith(narrator.SYSTEM)  # every rule still applies: only facts, cited, no verdicts
+        assert " ".join(ROLES_CFG[r]["angle"].split())[:60] in " ".join(s.split())
+        assert "State only what the facts say" in s and "never infer an effect" in s
+    assert narrator.role_system(None) == narrator.SYSTEM and narrator.role_system("nobody") == narrator.SYSTEM
+
+
+def test_ask_carries_the_role_and_ignores_an_unknown_one(client):
+    r = client.post("/api/ask", json={"question": "Explain H.R. 9715 in plain English", "role": "arbitrator"}).json()
+    assert r["role"] == "arbitrator"
+    assert client.post("/api/ask", json={"question": "Explain H.R. 9715 in plain English", "role": "x"}).json()["role"] is None
+    assert client.post("/api/ask", json={"question": "Explain H.R. 9715 in plain English"}).json()["role"] is None
+
+
+def test_role_reaches_the_model_prompt(monkeypatch):
+    """The conversational provider hands the role to the narrator, which puts its angle in the prompt."""
+    from app import llm, narrator
+    seen = {}
+
+    class Fake:
+        def write(self, question, facts, role=None):
+            seen["role"] = role
+            return []
+
+    monkeypatch.setattr(narrator, "narrator", lambda: Fake())
+    p = llm.ConversationalProvider(state=None, profile="legal", role="lawyer")
+    p.narrate("q", [{"cite": "x", "fact": "f", "kind": "place"}])
+    assert seen["role"] == "lawyer"
+
+
+def test_role_answers_drop_invented_names_and_commentary():
+    """With a reader's angle the model reaches for names and "what this means for you" lines; code
+    drops any sentence naming a body its facts don't name, or commenting on the reader."""
+    from app.narrator import names_grounded, no_commentary
+    sec = "added to Division 8 of the Business and Professions Code; the Government Operations Agency"
+    assert not names_grounded("It is enforced by the Business and Professions Commission. [cite:x]", sec)
+    assert names_grounded("It sits within the Government Operations Agency. [cite:x]", sec)
+    facts = "parties must consent to the use of ai by an arbitrator"
+    assert not no_commentary("It requires consent, which affects AAA's services. [cite:x]", facts)
+    assert not no_commentary("The bill does not establish a private right of action. [cite:x]", facts)
+    assert not no_commentary("It protects legal aid clients. [cite:x]", facts)
+    assert no_commentary("Parties must consent before an arbitrator uses AI. [cite:x]", facts)
+
+
+def test_roles_order_a_bills_facts_by_their_own_labels():
+    """Each role's lead codes are real taxonomy codes, so ordering uses existing labels only."""
+    codes = set(re.findall(r"^\s*-?\s*code:\s*([A-K]\d\d)", (ROOT / "config" / "taxonomy.yaml").read_text(encoding="utf-8"), re.M))
+    effects = {"restrictive", "obligative", "generative", "constraintive", "extinctive", "amendatory", "clarificative", "non_binding"}
+    for r in ROLES_CFG.values():
+        assert set(r["lead_codes"]) <= codes or not codes
+        assert set(r["lead_effects"]) <= effects
+    assert len({tuple(r["lead_codes"]) + tuple(r["lead_effects"]) for r in ROLES_CFG.values()}) == 4
+
+
+def test_aaa_staff_keeps_the_fast_stored_bill_summary():
+    """Decision 2026-11-16 (option b): AAA staff, the default reader, sees the bill's stored summary;
+    the other three get it written live for them."""
+    from app import llm
+    assert {r: c["bill_answer"] for r, c in ROLES_CFG.items()} == {
+        "aaa": "stored", "arbitrator": "model", "lawyer": "model", "aide": "model"}
+    assert not llm.ConversationalProvider(None, "legal", role="aaa").role_bill_model
+    assert llm.ConversationalProvider(None, "legal", role="lawyer").role_bill_model

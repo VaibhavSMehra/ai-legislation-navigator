@@ -1,0 +1,64 @@
+# The reader roles under "Viewing as" on the screens (app/web/navigator.js), in toggle order.
+# The default is aaa, and choosing a role is never required. Edit the wording here; restart the app.
+#
+#   label        what the toggle shows
+#   description  the line shown under the toggle
+#   angle        what the local model is told to lead with when it writes an answer for this
+#                reader (app/narrator.py). It changes the order and framing only: every sentence
+#                still states only what the cited sections say, and code drops any that don't.
+#   lead_codes   AAA codes (config/taxonomy.yaml) that put a section first for this reader, and
+#   lead_effects legal effects (requires, prohibits ...) that do: about a bill, the model is given
+#                the bill's facts in this order and leads with the first. Existing labels only;
+#                nothing here changes a classification.
+#   bill_answer  "stored": a question about one bill shows the bill's stored summary (under 1 s).
+#                "model": the local model writes it for this reader from the bill's facts (~15 s).
+#                AAA staff, the default, keeps the stored summary (decision 2026-11-16).
+#
+# The ids (aaa, arbitrator, lawyer, aide) are code names saved in browsers; keep them.
+
+roles:
+  aaa:
+    label: AAA staff
+    description: What the bill means for AAA's services, operations and policy positions.
+    angle: >-
+      an AAA staff member. Lead with what the cited sections do that touches dispute resolution
+      services, an organization that runs them, or the policy questions a provider of those
+      services would take a position on: who must do what, and by when.
+    lead_codes: [H05, H06, E04, A08, A14, B02, C04, F05]
+    lead_effects: []
+    bill_answer: stored
+
+  arbitrator:
+    label: Arbitrator
+    description: >-
+      Effects on arbitration and other out-of-court proceedings, such as disclosure, AI in
+      decision-making, and evidence.
+    angle: >-
+      an arbitrator. Lead with what the cited sections say about how a decision is made or
+      reviewed: AI used in making or supporting decisions, disclosure to the people affected,
+      human review or appeal, records, evidence and confidentiality.
+    lead_codes: [H05, H06, E04, B02, C01, B01, A12]
+    lead_effects: []
+    bill_answer: model
+
+  lawyer:
+    label: Lawyer
+    description: Compliance duties, liability, litigation and courtroom effects.
+    angle: >-
+      a lawyer. Lead with who is covered and the duties the cited sections impose, then
+      enforcement: penalties, who enforces, private rights of action, defenses and exemptions.
+    lead_codes: [A14, A08, A01, A05]
+    lead_effects: [obligative, restrictive, constraintive]
+    bill_answer: model
+
+  aide:   # the id predates the rename from "Legal aide"
+    label: Legal aid
+    # TODO: confirm the meaning with Jennifer (wording proposed 2026-11-16, not yet confirmed).
+    description: Effects on legal services organizations and the people they serve.
+    angle: >-
+      someone at a legal services organization. Lead with the people the cited sections
+      protect or affect (consumers, patients, workers, children, residents), the rights,
+      notices or remedies they get, and any duties on public bodies or service providers.
+    lead_codes: [B01, B02, B03, B04, C02, C03, C05, C06, E02, G01, H08, D01]
+    lead_effects: []
+    bill_answer: model

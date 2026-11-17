@@ -16,8 +16,9 @@
   <a class="brand" href="#/changed"><img src="/public/favicon.svg" alt="" width="22" height="22"><span>AI Legislation Navigator</span></a>
   <nav class="nav" aria-label="Main" id="nav"></nav>
   <div class="viewing">
-    <label for="profile">Viewing as</label>
-    <select id="profile"></select>
+    <div class="viewing-row"><label for="profile">Viewing as</label>
+      <select id="profile" aria-describedby="profile-desc"></select></div>
+    <p class="viewing-desc" id="profile-desc"></p>
   </div>
   <button class="themebtn" id="theme" type="button" aria-label="Switch to light theme"></button>
 </header>

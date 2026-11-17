@@ -64,6 +64,50 @@ Rules:
 - Call a label "pending review" when its fact does.
 - Do not mention facts, citations or these rules in the text."""
 
+# The reader's angle (config/roles.yaml): order and framing only, never new facts. The checks below
+# apply unchanged, so a sentence claiming an effect no fact states is still dropped.
+ROLE_RULES = """
+
+The reader is {angle}
+- Your first sentence gives the fact that matters most to this reader, framed for them.
+- Choose and order the facts for this reader; leave out facts that don't bear on their angle when others do.
+- State only what the facts say. If no fact touches the reader's angle, say plainly what the bill does; never infer an effect on them.
+- Never name an agency, court, office, law or enforcer the facts don't name, and never say who benefits or why: that is commentary, not the bill."""
+
+# A run of capitalised words ("Business and Professions Commission"): with a reader's angle the model
+# reaches for names to sound specific, so each must appear in the facts the sentence cites.
+NAME = re.compile(r"\b[A-Z][a-z]+(?:\s+(?:of|and|for|the|on|in)\s+|\s+)[A-Z][a-z]+(?:(?:\s+(?:of|and|for|the|on|in))?\s+[A-Z][a-z]+)*")
+
+
+# With a reader's angle the model also adds commentary on what the bill means for that reader
+# ("..., which affects AAA's services"), or claims what a bill lacks: neither is in the facts.
+COMMENTARY = re.compile(r"\bwhich (?:may |could |can |would |will )?(?:affect|impact|benefit|help|influence|shape|align|support|matter)"
+                        r"|\b(?:does|do) not (?:establish|specify|include|provide|create|address|mention|set)", re.I)
+READER = re.compile(r"\b(?:AAA|legal aid|legal services|arbitrators?|lawyers?|attorneys?|clients?)\b", re.I)
+
+
+def no_commentary(sentence: str, cited_text: str) -> bool:
+    """No "which affects ..." clause, no claim about what a bill lacks, and no mention of the reader
+    (AAA, arbitrators, clients ...) unless the cited facts themselves say it."""
+    plain, known = CITE.sub("", sentence), cited_text.lower()
+    return not COMMENTARY.search(plain) and all(m.group(0).lower() in known for m in READER.finditer(plain))
+
+
+def names_grounded(sentence: str, cited_text: str) -> bool:
+    """Every multi-word proper name in the sentence appears in the text of the facts it cites."""
+    plain, known = CITE.sub("", sentence), " ".join(cited_text.lower().split())
+    names = [m.group(0) for m in NAME.finditer(plain)]
+    names = [re.sub(r"^(?:The|It|This|Its|A|An)\s+", "", n) for n in names]  # a sentence's first word isn't a name
+    return all(n.lower() in known for n in names if " " in n)
+
+
+def role_system(role: str | None) -> str:
+    """SYSTEM plus the reader's angle, or SYSTEM alone for no role (or an unknown one)."""
+    from app import service
+    angle = (service.roles().get(role or "") or {}).get("angle", "").strip()
+    return SYSTEM + ROLE_RULES.format(angle=angle.rstrip(".") + ".") if angle else SYSTEM
+
+
 SCHEMA = {"type": "object", "required": ["sentences"], "properties": {
     "sentences": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string"}}}}
 
@@ -90,8 +134,16 @@ def fact_lines(facts: list[dict]) -> str:
                      for n, f in enumerate(facts[:MAX_FACTS], 1))
 
 
-def user_prompt(question: str, facts: list[dict]) -> str:
-    return f"Question: {question.strip()}\n\nFacts:\n{fact_lines(facts)}\n\nAnswer:"
+def user_prompt(question: str, facts: list[dict], role: str | None = None) -> str:
+    """With a reader role, the question names the reader again (the model weighs the user turn more
+    than the system rules) and says the facts come in that reader's order (answer._bill_summary)."""
+    from app import service
+    r = service.roles().get(role or "") or {}
+    ask = question.strip()
+    if r.get("angle"):
+        ask += (f"\nReader: {r.get('label', role)}. The facts are in this reader's order: begin with fact 1, "
+                "and say only what the facts say.")
+    return f"Question: {ask}\n\nFacts:\n{fact_lines(facts)}\n\nAnswer:"
 
 
 def pieces(text: str) -> list[str]:
@@ -106,7 +158,8 @@ def tagged(sentence: str, facts: list[dict]) -> str:
     nums = [int(n) for n in MARK.findall(sentence)]
     if not nums or not all(1 <= n <= min(len(facts), MAX_FACTS) for n in nums):
         return ""
-    text = MARK.sub("", sentence).strip()
+    text = MARK.sub("", sentence).strip().rstrip(",;:").rstrip()  # "the Commission, [1]" ends "Commission."
+    text = text[:1].upper() + text[1:]  # a piece split after "...," starts lower-case
     text = text if text[-1:] in ".?!" else text + "."
     tags: list[str] = []
     for n in dict.fromkeys(nums):
@@ -151,16 +204,17 @@ class Narrator:
         self.max_tokens, self.version = s["max_tokens"], s["version"]
         self.last_seconds = 0.0
 
-    def write(self, question: str, facts: list[dict]) -> list[str]:
-        """Model sentences, tagged and passing grounded(); [] if the model gives nothing usable."""
+    def write(self, question: str, facts: list[dict], role: str | None = None) -> list[str]:
+        """Model sentences, tagged and passing grounded(); [] if the model gives nothing usable.
+        `role` (config/roles.yaml) sets the reader's angle; the cache keys on it through the prompt."""
         from navigator.llm.cache import DiskCache
-        user = user_prompt(question, facts)
-        k = DiskCache.key(task="narrate", version=self.version, model=self.client.model, system=SYSTEM, user=user)
+        user, system = user_prompt(question, facts, role), role_system(role)
+        k = DiskCache.key(task="narrate", version=self.version, model=self.client.model, system=system, user=user)
         if (hit := self.cache.get(k)) is not None:
             self.last_seconds = 0.0
             data = hit["data"]
         else:
-            r = self.client.chat_json(SYSTEM, user, SCHEMA, self.max_tokens, retries=1)
+            r = self.client.chat_json(system, user, SCHEMA, self.max_tokens, retries=1)
             self.last_seconds = r.seconds
             log.info("narrate: %.1fs, %d prompt + %d output tokens: %s", r.seconds, r.prompt_tokens,
                      r.output_tokens, r.raw[:800])
@@ -169,11 +223,17 @@ class Narrator:
                 self.cache.put(k, {"data": data, "user": user})
         texts = {f["cite"]: f["fact"] for f in facts}
         texts.update({a: f["fact"] for f in facts for a in f.get("also", [])})
+        every: dict[str, str] = {}  # several facts can share a cite (a summary sentence and its section)
+        for f in facts:
+            for c in [f["cite"], *f.get("also", [])]:
+                every[c] = every.get(c, "") + " " + f["fact"]
         places = any(f.get("kind") == "place" for f in facts)
         out = []
         for raw in (p for x in (data or {}).get("sentences", []) for p in pieces(str(x))):
             s = tagged(raw, facts)
-            if s and grounded(s, texts, question, _bill) and allowed(s, places):
+            if s and grounded(s, texts, question, _bill) and allowed(s, places) and (
+                    not role or (names_grounded(s, cited := " ".join(every.get(c, "") for c in CITE.findall(s)))
+                                 and no_commentary(s, cited))):
                 out.append(s)
             elif str(raw).strip():
                 log.info("narrate: dropped (no valid fact number, an unsupported number, or a verdict): %s", str(raw)[:200])

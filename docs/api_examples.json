@@ -11,8 +11,8 @@
         "graph": {
           "ok": true,
           "file": "graph.public.ttl.gz",
-          "triples": 1575358,
-          "bills": 722
+          "triples": 3708237,
+          "bills": 2086
         },
         "ollama": {
           "required": false,
@@ -32,7 +32,7 @@
         "suggestions": [
           "Give me the landscape of data privacy",
           "Summarize federal AI bills on hiring",
-          "Which bills address AI in arbitration?",
+          "Explain CA SB 574 in plain English",
           "What's happening with deepfakes?",
           "Which bills deal with AI chatbots and children?",
           "Give me the overall federal landscape"
@@ -47,8 +47,14 @@
       "status": 200,
       "response": {
         "answer": {
-          "text": "H.R. 4640 Sec. 3 (Prohibition on surveillance-based wage setting) addresses arbitration and uses \"pre-dispute arbitration agreement\" (Limits on arbitration, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more. H.R. 9715 Sec. 2 (Use of artificial intelligence in arbitration) is labeled H05 (pending review). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more. H.R. 4640 Sec. 2 (Prohibition on surveillance-based price setting) addresses arbitration and uses \"pre-dispute arbitration agreement\" (Limits on arbitration, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more. H.R. 8516 Sec. 522 (Anti-retaliation protection for AI whistleblowers) addresses arbitration and uses \"may not be waived\" (Limits on arbitration, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more. H.R. 3460 Sec. 3 (Anti-retaliation protection for AI whistleblowers) addresses arbitration and uses \"may not be waived\" (Limits on arbitration, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more. S. 1792 Sec. 3 (Anti-retaliation protection for AI whistleblowers) addresses arbitration and uses \"may not be waived\" (Limits on arbitration, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more. Also matched, not covered above: H.R. 8229 Sec. 2 ; S. 4855 Sec. 4 ; H.R. 6266 Sec. 2 ; S. 3193 Sec. 2 ; S. 4833 Sec. 9 ; H.R. 6646 Sec. 13 ; S. 2488 Sec. 13 ; H.R. 6371 Sec. 7.",
+          "text": "H.R. 3916 Sec. 6 (Enforcement) addresses arbitration and uses \"pre-dispute arbitration agreements\" (Limits on arbitration, high impact); \"delegate\" (AI used by the arbitrator, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more. H.R. 4640 Sec. 3 (Prohibition on surveillance-based wage setting) addresses arbitration and uses \"pre-dispute arbitration agreement\" (Limits on arbitration, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more. H.R. 9715 Sec. 2 (Use of artificial intelligence in arbitration) is labeled H05 (pending review). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more. H.R. 4640 Sec. 2 (Prohibition on surveillance-based price setting) addresses arbitration and uses \"pre-dispute arbitration agreement\" (Limits on arbitration, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more. H.R. 8516 Sec. 522 (Anti-retaliation protection for AI whistleblowers) addresses arbitration and uses \"may not be waived\" (Limits on arbitration, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more. H.R. 3460 Sec. 3 (Anti-retaliation protection for AI whistleblowers) addresses arbitration and uses \"may not be waived\" (Limits on arbitration, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more. Also matched, not covered above: S. 1792 Sec. 3 ; H.R. 8229 Sec. 2 ; S. 4855 Sec. 4 ; H.R. 6266 Sec. 2 ; S. 3193 Sec. 2 ; S. 4833 Sec. 9 ; H.R. 6646 Sec. 13 ; S. 2488 Sec. 13 ; H.R. 6371 Sec. 7.",
           "sentences": [
+            {
+              "text": "H.R. 3916 Sec. 6 (Enforcement) addresses arbitration and uses \"pre-dispute arbitration agreements\" (Limits on arbitration, high impact); \"delegate\" (AI used by the arbitrator, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.",
+              "cites": [
+                "us-fed/119/hr/3916/sec-6"
+              ]
+            },
             {
               "text": "H.R. 4640 Sec. 3 (Prohibition on surveillance-based wage setting) addresses arbitration and uses \"pre-dispute arbitration agreement\" (Limits on arbitration, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 2 more.",
               "cites": [
@@ -80,14 +86,9 @@
               ]
             },
             {
-              "text": "S. 1792 Sec. 3 (Anti-retaliation protection for AI whistleblowers) addresses arbitration and uses \"may not be waived\" (Limits on arbitration, high impact). Legal effect: prohibits or restricts, requires, creates rights or powers and 3 more.",
+              "text": "Also matched, not covered above: S. 1792 Sec. 3 ; H.R. 8229 Sec. 2 ; S. 4855 Sec. 4 ; H.R. 6266 Sec. 2 ; S. 3193 Sec. 2 ; S. 4833 Sec. 9 ; H.R. 6646 Sec. 13 ; S. 2488 Sec. 13 ; H.R. 6371 Sec. 7.",
               "cites": [
-                "us-fed/119/s/1792/sec-3"
-              ]
-            },
-            {
-              "text": "Also matched, not covered above: H.R. 8229 Sec. 2 ; S. 4855 Sec. 4 ; H.R. 6266 Sec. 2 ; S. 3193 Sec. 2 ; S. 4833 Sec. 9 ; H.R. 6646 Sec. 13 ; S. 2488 Sec. 13 ; H.R. 6371 Sec. 7.",
-              "cites": [
+                "us-fed/119/s/1792/sec-3",
                 "us-fed/119/hr/8229/sec-2",
                 "us-fed/119/s/4855/sec-4",
                 "us-fed/119/hr/6266/sec-2",
@@ -105,6 +106,33 @@
           "narration": "provider"
         },
         "citations": [
+          {
+            "id": "us-fed/119/hr/3916/sec-6",
+            "bill": "H.R. 3916",
+            "bill_id": "us-fed/119/hr/3916",
+            "section": "Sec. 6",
+            "heading": "Enforcement",
+            "chip": "US H.R. 3916 · Sec. 6",
+            "jurisdiction": "US-federal",
+            "jurisdiction_label": "U.S. federal",
+            "status": "Referred to the House Committee on Energy and Commerce.",
+            "status_date": "2025-06-11",
+            "quote": "pre-dispute arbitration agreements",
+            "start": 1926,
+            "end": 1960,
+            "official_url": "https://www.congress.gov/bill/119th-congress/house-bill/3916",
+            "deep_link": "https://www.congress.gov/bill/119th-congress/house-bill/3916/text#:~:text=pre%2Ddispute%20arbitration%20agreements",
+            "url_status": null,
+            "url_checked": null,
+            "on_boundary": false,
+            "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119hr3916ih/html/BILLS-119hr3916ih.htm",
+            "topic": "",
+            "context": {
+              "before": "… information constitutes a concrete and particularized injury in fact to the individual to whom such information relates. (4) Invalidity of ",
+              "match": "pre-dispute arbitration agreements",
+              "after": " and pre-dispute joint action waivers (A) In general Notwithstanding any other provision of law, no pre-dispute arbitration agreement or pre…"
+            }
+          },
           {
             "id": "us-fed/119/hr/4640/sec-3",
             "bill": "H.R. 4640",
@@ -125,6 +153,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119hr4640ih/html/BILLS-119hr4640ih.htm",
+            "topic": "",
             "context": {
               "before": "…Notwithstanding chapter 1 of title 9, United States Code (commonly known as the Federal Arbitration Act ), or any other provision of law, a ",
               "match": "pre-dispute arbitration agreement",
@@ -151,6 +180,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119hr9715ih/html/BILLS-119hr9715ih.htm",
+            "topic": "",
             "context": null
           },
           {
@@ -173,6 +203,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119hr4640ih/html/BILLS-119hr4640ih.htm",
+            "topic": "",
             "context": {
               "before": "…Notwithstanding chapter 1 of title 9, United States Code (commonly known as the Federal Arbitration Act ), or any other provision of law, a ",
               "match": "pre-dispute arbitration agreement",
@@ -199,6 +230,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119hr8516ih/html/BILLS-119hr8516ih.htm",
+            "topic": "",
             "context": {
               "before": "…f paragraph (1) or by the court in an action under subparagraph (B) of such paragraph. The rights and remedies provided for in this section ",
               "match": "may not be waived",
@@ -225,6 +257,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119hr3460ih/html/BILLS-119hr3460ih.htm",
+            "topic": "",
             "context": {
               "before": "…f paragraph (1) or by the court in an action under subparagraph (B) of such paragraph. The rights and remedies provided for in this section ",
               "match": "may not be waived",
@@ -251,6 +284,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119s1792is/html/BILLS-119s1792is.htm",
+            "topic": "",
             "context": {
               "before": "…f paragraph (1) or by the court in an action under subparagraph (B) of such paragraph. The rights and remedies provided for in this section ",
               "match": "may not be waived",
@@ -277,6 +311,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119hr8229ih/html/BILLS-119hr8229ih.htm",
+            "topic": "",
             "context": {
               "before": "…Notwithstanding chapter 1 of title 9, United States Code (commonly known as the Federal Arbitration Act ), or any other provision of law, a ",
               "match": "pre-dispute arbitration agreement",
@@ -303,6 +338,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119s4855is/html/BILLS-119s4855is.htm",
+            "topic": "",
             "context": {
               "before": "…r address the misconduct; (C) the Commission; or (D) any member or committee of Congress. The rights and remedies described in this section ",
               "match": "may not be waived",
@@ -329,6 +365,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119hr6266ih/html/BILLS-119hr6266ih.htm",
+            "topic": "",
             "context": {
               "before": "…rotection Subsection (c)(1) shall not apply to a provider of a social media platform that violates paragraph (1)(A) of this subsection. (B) ",
               "match": "Private right of action",
@@ -355,6 +392,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119s3193is/html/BILLS-119s3193is.htm",
+            "topic": "",
             "context": {
               "before": "…rotection Subsection (c)(1) shall not apply to a provider of a social media platform that violates paragraph (1)(A) of this subsection. (B) ",
               "match": "Private right of action",
@@ -381,6 +419,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": false,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119s4833is/html/BILLS-119s4833is.htm",
+            "topic": "",
             "context": {
               "before": "…tion. (D) Litigation The Solicitor of Labor may appear for and represent the Secretary on any litigation brought under this subsection. (3) ",
               "match": "Private right of action",
@@ -407,6 +446,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": false,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119hr6646ih/html/BILLS-119hr6646ih.htm",
+            "topic": "",
             "context": {
               "before": "…d worker and a covered digital labor platform provider shall not be valid or enforceable. (5) No waiver The rights and remedies in this Act ",
               "match": "may not be waived",
@@ -433,6 +473,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": false,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119s2488is/html/BILLS-119s2488is.htm",
+            "topic": "",
             "context": {
               "before": "…d worker and a covered digital labor platform provider shall not be valid or enforceable. (5) No waiver The rights and remedies in this Act ",
               "match": "may not be waived",
@@ -459,6 +500,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": false,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119hr6371ih/html/BILLS-119hr6371ih.htm",
+            "topic": "",
             "context": {
               "before": "…tion. (D) Litigation The Solicitor of Labor may appear for and represent the Secretary on any litigation brought under this subsection. (3) ",
               "match": "Private right of action",
@@ -544,6 +586,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119hr6266ih/html/BILLS-119hr6266ih.htm",
+            "topic": "",
             "context": {
               "before": "",
               "match": "Section 230 of the Communications Act of 1934 ( 47 U.S.C. 230 ) is amended— (1) by redesignating subsection (f) as subsection (g); and (2) by inserting after subsection (e) the following: (f) Algorithmic product design accountability (1) Duty of care in algorithmic design (A) In general A provider o",
@@ -570,6 +613,7 @@
             "url_checked": "2026-10-25",
             "on_boundary": true,
             "source_url": "https://www.govinfo.gov/content/pkg/BILLS-119s3193is/html/BILLS-119s3193is.htm",
+            "topic": "",
             "context": {
               "before": "",
               "match": "Section 230 of the Communications Act of 1934 ( 47 U.S.C. 230 ) is amended— (1) by redesignating subsection (f) as subsection (g); and (2) by inserting after subsection (e) the following: (f) Algorithmic product design accountability (1) Duty of care in algorithmic design (A) In general A provider o",
@@ -663,6 +707,7 @@
               "url_checked": "2026-10-25",
               "on_boundary": false,
               "source_url": "",
+              "topic": "",
               "context": {
                 "before": "",
                 "match": "Chapter 1 of title 9, United States Code, is amended by inserting after section 2 the following: 2a. Artificial intelligence (a) Purposes Except as provided in subsection (d), a party to an arbitration may use artificial intelligence for— (1) the purpose of— (A) identifying any law that is relevant ",
@@ -709,7 +754,7 @@
       },
       "status": 200,
       "response": {
-        "id": "us-fed/119/hr/9715/sec-2/decision/2026-11-04T205459Z",
+        "id": "us-fed/119/hr/9715/sec-2/decision/2026-11-17T040730Z",
         "provision": "us-fed/119/hr/9715/sec-2",
         "choice": "A",
         "rationale": "Subsection (a)(1) lists research-type uses; (a)(2) reads with them.",
@@ -717,7 +762,7 @@
           "us-fed/119/hr/9715/sec-2"
         ],
         "reviewer": "",
-        "at": "2026-11-04T20:54:59Z"
+        "at": "2026-11-17T04:07:30Z"
       }
     }
   ]

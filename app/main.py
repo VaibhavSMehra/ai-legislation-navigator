@@ -171,6 +171,7 @@ def logout():
 class AskBody(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     profile: str = "legal"
+    role: str = Field(default="", max_length=20)  # the reader under "Viewing as" (config/roles.yaml); optional
     overrides: dict[str, str] = Field(default_factory=dict)
     # Earlier turns, oldest first, each the "turn" an answer returned (CHAT_MODE=conversational).
     history: list[dict] = Field(default_factory=list, max_length=10)
@@ -289,13 +290,15 @@ def meta():
         "decisions_reset_on_restart": os.environ.get("DEMO_EPHEMERAL", "") == "1",
         "suggestions": service.suggestions(), "request_timeout_seconds": service.request_timeout(),
         "counts": service.counts(s), "starters": service.starters(), "ui_text": service.ui_text(),
+        "roles": [{"id": k, "label": v.get("label", k), "description": " ".join(str(v.get("description", "")).split())}
+                  for k, v in service.roles().items()],
     }
 
 
 @app.post("/api/ask", include_in_schema=False)
 def ask(body: AskBody):
     s = state()
-    r = service.ask(s, body.question.strip(), body.profile, body.overrides, history=body.history[-3:])
+    r = service.ask(s, body.question.strip(), body.profile, body.overrides, history=body.history[-3:], role=body.role or None)
     key = uuid.uuid4().hex
     _answers[key] = r
     while len(_answers) > KEEP_ANSWERS:

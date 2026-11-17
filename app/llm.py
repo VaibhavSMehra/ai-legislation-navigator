@@ -83,9 +83,16 @@ class ConversationalProvider(RuleProvider):
 
     name = "conversational"
 
-    def __init__(self, state, profile: str = "legal", history: list[dict] | None = None) -> None:
+    def __init__(self, state, profile: str = "legal", history: list[dict] | None = None, role: str | None = None) -> None:
         super().__init__(state, profile)
-        self.history = list(history or [])
+        self.history, self.role = list(history or []), role
+        from app import service
+        cfg = service.roles().get(role or "") or {}
+        # which of a bill's sections this reader sees first (answer._bill_summary orders facts by it)
+        self.role_lead = {"codes": list(cfg.get("lead_codes") or []), "effects": list(cfg.get("lead_effects") or [])}
+        # bill_answer: model -> a bill question is written live for this reader (~15 s); stored -> the
+        # bill's stored summary (under 1 s). AAA staff, the default reader, keeps the fast stored one.
+        self.role_bill_model = cfg.get("bill_answer") == "model"
 
     def route(self, question: str, codes_text: str, request_types: list[str]) -> dict:
         from app import planner
@@ -100,7 +107,7 @@ class ConversationalProvider(RuleProvider):
             if f.get("kind") in ("place", "landscape", "trend", "comparison", "companion", "recent"):
                 return f
             return {**f, "status": ST.bill_status(A._latest(self.state, narrator._bill(f["cite"])))}
-        return narrator.narrator().write(question, [with_status(f) for f in facts])
+        return narrator.narrator().write(question, [with_status(f) for f in facts], role=self.role)
 
 
 def chat_mode() -> str:
@@ -117,7 +124,8 @@ def provider_name() -> str:
     return name
 
 
-def get_provider(state, profile: str = "legal", history: list[dict] | None = None) -> Provider:
+def get_provider(state, profile: str = "legal", history: list[dict] | None = None, role: str | None = None) -> Provider:
+    """`role`: the reader under "Viewing as" (config/roles.yaml); only the model's narration uses it."""
     if chat_mode() == "conversational":
-        return ConversationalProvider(state, profile, history)
+        return ConversationalProvider(state, profile, history, role)
     return OllamaProvider(state, profile) if provider_name() == "ollama" else RuleProvider(state, profile)

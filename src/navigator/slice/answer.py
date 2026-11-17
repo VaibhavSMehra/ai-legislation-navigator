@@ -218,7 +218,7 @@ def ask(question: str, ctx, tasks, overrides: dict | None = None, fallback=None,
             ans.follow_up = "Which bill? Name it the way Congress does, for example H.R. 9715 or S. 3193."
             return ans
         progress("narrate")
-        _bill_summary(ans, ctx, bill_ids[0])
+        _bill_summary(ans, ctx, bill_ids[0], tasks, question)
         return ans
     if kind == "companions":  # House and Senate versions of the same bill
         _companions(ans, ctx, _bill_ids(route.get("bills", []), ctx))
@@ -303,21 +303,59 @@ def ask(question: str, ctx, tasks, overrides: dict | None = None, fallback=None,
     return ans
 
 
-def _bill_summary(ans: Answer, ctx, bill_id: str) -> None:
+ROLE_FACT_CHARS = 300  # per section: enough of the text for the model to frame it for a reader
+
+
+def _bill_summary(ans: Answer, ctx, bill_id: str, tasks=None, question: str = "") -> None:
     """A bill's plain-language summary (drafted offline by the local model, each sentence citing the
     sections it rests on) and a sentence from its record, verified like any other answer; every AI
-    section is cited so the reader can open it."""
+    section is cited so the reader can open it. With a reader role (the provider's `role`), the
+    model instead writes the opening from the sections' own text, led by that reader's angle
+    (config/roles.yaml); the record sentence stays, and if no role sentence survives the checks the
+    stored summary is used."""
     p = B.profile(ctx.graph, bill_id)
     for prov in p["provisions"]:
         effects = ", ".join(B.FORCE_WORDS.get(f, f) for f in prov["effects"][:3])
         ans.citations[prov["id"]] = {**_prov_meta(ctx, prov["id"]), "kind": "provision",
                                      "fact": f"{p['bill']} {prov['section']} ({prov['heading']})"
                                              + (f": {effects}." if effects else ".")}
-    sentences = [s["text"].rstrip() + "".join(f" [cite:{c}]" for c in s["cites"]) for s in B.blurb(p)]
+    blurb = B.blurb(p)
+    sentences = [s["text"].rstrip() + "".join(f" [cite:{c}]" for c in s["cites"]) for s in blurb]
     bills = {b["bill"]: b["id"] for b in ctx.bills}
     ans.sentences, ans.rejected = verify(sentences, set(ans.citations), bills)
     ans.narration = "summary" if p["summary"] else "record"
     ans.route["bill_id"] = bill_id
+    if getattr(tasks, "role_bill_model", False) and p["provisions"]:  # not for AAA staff: config/roles.yaml
+        # The checked summary sentences first (each already cites its sections), then each section's
+        # own words, past the "SEC. 2." boilerplate: the model reframes these, it adds nothing.
+        facts = [{"cite": x["cites"][0], "also": x["cites"][1:], "kind": "provision", "fact": f"{p['bill']}: {x['text']}"}
+                 for x in blurb if x["method"] == "model" and x["cites"]]
+        for prov in p["provisions"][:8 - len(facts) if len(facts) < 4 else 4]:
+            text = re.sub(r"^\W*(?:SECTION|SEC)\.?\s*\d+[A-Za-z.]*\s*", "", " ".join(str(ctx.graph.value(iri(prov["id"]), NAV.text) or "").split()))
+            facts.append({"cite": prov["id"], "kind": "provision",
+                          "fact": f"{p['bill']} {prov['section']}" + (f" ({prov['heading']})" if prov["heading"] else "")
+                                  + f": \"{text[:ROLE_FACT_CHARS]}\""})
+        # The reader's sections first (their lead codes and effects, config/roles.yaml); ties keep the
+        # bill's own order. The model leads with fact 1, so this is what makes the views differ.
+        lead = getattr(tasks, "role_lead", None) or {}
+        by_id = {x["id"]: x for x in p["provisions"]}
+
+        def weight(f: dict) -> int:
+            secs = [by_id[c] for c in [f["cite"], *f.get("also", [])] if c in by_id]
+            return (2 * sum(t["code"] in lead.get("codes", []) for s_ in secs for t in s_["topics"])
+                    + sum(e in lead.get("effects", []) for s_ in secs for e in s_["effects"]))
+        facts.sort(key=weight, reverse=True)
+        try:
+            led = tasks.narrate(question or f"Tell me about {p['bill']}", facts)
+        except Exception as exc:  # noqa: BLE001 - a failed model call keeps the stored summary
+            log.warning("role narration failed (%s); keeping the stored summary", exc)
+            led = []
+        kept, dropped = verify(led, set(ans.citations), bills)
+        if kept:
+            record = [x["text"].rstrip() + "".join(f" [cite:{c}]" for c in x["cites"]) for x in blurb if x["method"] != "model"]
+            ans.sentences = kept + verify(record, set(ans.citations), bills)[0]
+            ans.rejected += dropped
+            ans.narration = "provider"
 
 
 def _choices(ctx, choices: list[str]) -> list[str]:

@@ -72,7 +72,10 @@ a:hover { color: var(--accent-hover); }
   background: linear-gradient(90deg, hsl(38 92% 62%), hsl(28 85% 52%)); box-shadow: 0 0 12px hsl(38 92% 62% / .7);
   animation: grow .4s var(--ease) both; transform-origin: left; }
 .nav a .soon { font-size: 11px; margin-left: 6px; opacity: .7; }
-.viewing { display: flex; align-items: center; gap: 8px; color: var(--top-muted); font-size: 14px; }
+.viewing { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; color: var(--top-muted); font-size: 14px; }
+.viewing-row { display: flex; align-items: center; gap: 8px; }
+.viewing-desc { margin: 0; max-width: 300px; font-size: 12px; line-height: 1.35; text-align: right; color: var(--top-muted); }
+.viewing-desc:empty { display: none; }
 .viewing select { background: hsl(226 20% 14%); color: var(--top-text); border-color: hsl(226 16% 24%); }
 .themebtn { background: transparent; border: 1px solid hsl(226 16% 26%); color: var(--top-text); border-radius: 99px;
   width: 40px; height: 40px; display: inline-grid; place-items: center; cursor: pointer; transition: border-color .2s, transform .25s var(--ease); }

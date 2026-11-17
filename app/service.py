@@ -198,6 +198,11 @@ def starters() -> list[dict]:
     return yaml.safe_load((ROOT / "config" / "suggestions.yaml").read_text(encoding="utf-8"))
 
 
+def roles() -> dict:
+    """{id: {label, description, angle}} in toggle order (config/roles.yaml)."""
+    return (yaml.safe_load((ROOT / "config" / "roles.yaml").read_text(encoding="utf-8")) or {}).get("roles") or {}
+
+
 def ui_text() -> dict:
     """Editable screen wording (config/ui_text.yaml), e.g. the color-scale tooltip."""
     return yaml.safe_load((ROOT / "config" / "ui_text.yaml").read_text(encoding="utf-8")) or {}
@@ -215,7 +220,7 @@ def counts(state: AppState) -> dict:
 
 
 def ask(state: AppState, question: str, profile: str = "legal", overrides: dict | None = None,
-        progress=None, history: list[dict] | None = None) -> dict:
+        progress=None, history: list[dict] | None = None, role: str | None = None) -> dict:
     """`history`: the conversation's earlier turns, oldest first, as each answer's "turn" returned
     them (used in CHAT_MODE=conversational; the rules ignore it)."""
     import time
@@ -228,10 +233,11 @@ def ask(state: AppState, question: str, profile: str = "legal", overrides: dict 
         if progress:
             progress(name)
 
-    ans = A.ask(question, state, llm.get_provider(state, profile, history), overrides,
+    role = role if role in roles() else None
+    ans = A.ask(question, state, llm.get_provider(state, profile, history, role), overrides,
                 fallback=lambda facts: templates.narrate(question, facts), progress=stage)
     marks.append(("answer", time.perf_counter()))
-    out = answer_json(state, ans, question, profile)
+    out = {**answer_json(state, ans, question, profile), "role": role}
     marks.append(("json", time.perf_counter()))
     log.info("ask stages: %s (%d facts); steps: %s", ", ".join(f"{n} {t - p:.1f}s" for (_, p), (n, t) in zip(marks, marks[1:])),
              len(ans.citations), ", ".join(f"{n} {s}s" for n, s in ans.timings))

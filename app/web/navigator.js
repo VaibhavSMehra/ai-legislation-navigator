@@ -10,9 +10,11 @@
     { id: "review", label: "Interpretation Notes" },  // labels only: the route, API and files keep "review"
     { id: "data", label: "Data" },
   ];
-  const PROFILES = [
-    { id: "aaa", label: "AAA staff" }, { id: "lawyer", label: "Lawyer" },
-    { id: "arbitrator", label: "Arbitrator" }, { id: "aide", label: "Legal aide" },
+  // The reader roles; labels, order and the line under the toggle come from config/roles.yaml
+  // (via /api/meta) once it loads. These ids are saved in browsers: keep them.
+  let PROFILES = [
+    { id: "aaa", label: "AAA staff" }, { id: "arbitrator", label: "Arbitrator" },
+    { id: "lawyer", label: "Lawyer" }, { id: "aide", label: "Legal aid" },
   ];
   const ZONES = [
     ["sg", "Strongly generative"], ["mg", "Mildly generative"], ["n", "Neutral"],
@@ -50,10 +52,16 @@
   }
 
   function profiles() {
-    const sel = document.getElementById("profile");
-    sel.innerHTML = PROFILES.map((p) => `<option value="${p.id}">${esc(p.label)}</option>`).join("");
-    sel.value = load("profile", "aaa");
-    sel.onchange = () => { save("profile", sel.value); render(); };
+    const sel = document.getElementById("profile"), desc = document.getElementById("profile-desc");
+    const draw = () => {
+      sel.innerHTML = PROFILES.map((p) => `<option value="${p.id}">${esc(p.label)}</option>`).join("");
+      if (!PROFILES.some((p) => p.id === load("profile", "aaa"))) save("profile", "aaa");
+      sel.value = load("profile", "aaa");
+      desc.textContent = (PROFILES.find((p) => p.id === sel.value) || {}).description || "";
+    };
+    draw();
+    sel.onchange = () => { save("profile", sel.value); draw(); render(); };
+    api("/api/meta").then((m) => { if ((m.roles || []).length) { PROFILES = m.roles; draw(); } }).catch(() => {});
   }
 
   const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -372,7 +380,7 @@
         if (n >= 5) document.getElementById("askslow").hidden = false;
       }, 1000);
       try {
-        const r = await post("/api/ask", { question: asked, profile: ANSWER_PROFILE[load("profile", "aaa")] || "legal",
+        const r = await post("/api/ask", { question: asked, profile: ANSWER_PROFILE[load("profile", "aaa")] || "legal", role: load("profile", "aaa"),
           overrides: { status: conv.scope }, history: conv.turns.filter((t) => t.r).slice(-3).map((t) => t.r.turn) });
         Object.assign(pending, { loading: false, r });
       } catch (err) {
@@ -666,7 +674,7 @@
   }
 
   // Review queue -------------------------------------------------------------------------------
-  const ROLES = { aaa: "AAA staff", lawyer: "Lawyer", arbitrator: "Arbitrator", aide: "Legal aide" };
+  const ROLES = { aaa: "AAA staff", lawyer: "Lawyer", arbitrator: "Arbitrator", aide: "Legal aid" };
   const rq = { q: "", shown: 60, note: "" };
 
   async function reviewScreen(q) {
