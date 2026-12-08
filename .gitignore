@@ -74,3 +74,7 @@ data/decisions.jsonl
 # Chainlit runtime files (uploads, generated translations)
 .files/
 .chainlit/translations/
+
+# Local assistant config (not part of the project)
+CLAUDE.md
+.claude/

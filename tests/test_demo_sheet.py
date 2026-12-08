@@ -6,7 +6,7 @@ Every test runs in both chat modes: rules (CHAT_MODE=rules, the default) and con
 local model reads the question into a plan, app/planner.py; skipped when Ollama isn't running).
 @fails marks what fails today in each mode, with the step expected to flip it: "demo step n" is the
 paused demo-sheet fix plan (pipeline-v2), "chat step n" the chat-v2 plan.
-Wording for S1, S2, S3, S7 and S8 isn't on the sheet given to Claude: replace it with the sheet's.
+Wording for S1, S2, S3, S7 and S8 isn't on the sheet we were given: replace it with the sheet's.
 The C tests are conversation follow-ups; the rules have no memory of earlier turns.
 
 Local only: skipped without data/graph.ttl (gitignored, rebuilt by the pipeline). The graph takes

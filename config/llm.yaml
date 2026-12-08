@@ -1,5 +1,5 @@
 # Model settings for taxonomy classification (scripts/classify_units.py).
-# The app and pipeline use the local model; external model calls are allowed since 2026-11-05 (see CLAUDE.md).
+# The app and pipeline use the local model; external model calls are allowed since 2026-11-05 (see docs/PROJECT_RULES.md).
 
 provider: ollama
 

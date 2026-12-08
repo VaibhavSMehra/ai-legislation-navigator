@@ -185,7 +185,6 @@ def render(report: dict) -> str:
     mode = "local model (conversational)" if report.get("chat_mode") == "conversational" else (report.get("chat_mode") or "")
 
     return f"""<title>Navigator Demo Readiness</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,400&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>{CSS}</style>

@@ -40,7 +40,7 @@ def main() -> int:
 
     data = json.loads(args.src.read_text(encoding="utf-8"))
 
-    # Group versions by bill, keyed on (congress, bill_type, number) as CLAUDE.md specifies.
+    # Group versions by bill, keyed on (congress, bill_type, number) as docs/PROJECT_RULES.md specifies.
     bills: dict[tuple, list[dict]] = defaultdict(list)
     for p in data["packages"]:
         congress, btype, number, _ = parse_package_id(p["package_id"])

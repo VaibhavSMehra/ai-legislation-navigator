@@ -2,7 +2,7 @@
 
 Student-team prototype (Northwestern, fall 2026) for a client in alternative dispute
 resolution: find U.S. bills that substantively address AI, classify their provisions against
-the client's taxonomy, and cite every answer to the exact bill text. See `CLAUDE.md` for the
+the client's taxonomy, and cite every answer to the exact bill text. See `docs/PROJECT_RULES.md` for the
 data pipeline and project rules.
 
 This README covers the **web app**: FastAPI with a Chainlit UI over a prebuilt knowledge graph
